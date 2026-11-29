@@ -290,9 +290,9 @@
     <string name="value_none">—</string>
     <string name="aosp_transition_page_title">AOSP 过渡动画</string>
     <string name="aosp_transition_master_title">总开关</string>
-    <string name="aosp_transition_master_desc">开启后 activity 转场动画回退至 AOSP 原生（重启系统界面后生效）</string>
+    <string name="aosp_transition_master_desc">开启后 activity 转场动画回退至 AOSP 原生（开关即时生效；首次安装或更新后需重启系统界面）</string>
     <string name="aosp_transition_group_sub">子设置</string>
-    <string name="aosp_transition_note">恢复 AOSP 跨 Activity 动画和预返回动画。实验性功能，需要重启系统。</string>
+    <string name="aosp_transition_note">恢复 AOSP 跨 Activity 动画和预返回动画。实验性功能；开关即时生效，首次安装或更新后需重启系统界面。</string>
     <string name="feature_module_group">模块功能</string>
 
     <!-- v285：仿Pixel桌面动画（v283 时名为「锁屏进入桌面动画」，单开关无档位） -->

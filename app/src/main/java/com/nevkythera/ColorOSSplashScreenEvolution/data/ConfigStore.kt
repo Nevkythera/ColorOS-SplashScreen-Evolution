@@ -411,7 +411,7 @@ data class CseConfig(
          */
         const val DEFAULT_PB_BG_BLUR = 60
 
-        /** 预测返回默认关闭。 */
+        /** 预测返回默认开启；总闸仍由 AOSP_TRANSITION 控制。 */
         const val PREDICTIVE_BACK_DEFAULT = true
 
         const val KEY_DETAILED_LOG = "detailed_log"

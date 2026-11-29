@@ -18927,8 +18927,8 @@ class CoSSplashModule : XposedModule() {
      *
      * 历史：v247 移植 AOSP 动画（补位）→ v248 取证（ColorOS 占满 key 1/2/3）
      * → v249 强占注册。实机验证后用户决定不要这套动画（ColorOS 自己的
-     * type=1 动画保留原样），相关 hook / 配置 / UI / `AospBackToHomeAnimation`
-     * 全部删除。type=1 链路现在只保留 K2 的入口诊断（`pb_start_gesture` /
+     * type=1 动画保留原样），相关 hook / 配置 / UI / 动画实现全部删除。
+     * type=1 链路现在只保留 K2 的入口诊断（`pb_start_gesture` /
      * `pb_diag_type`），方便后续排查。
      */
 

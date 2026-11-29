@@ -293,9 +293,9 @@
     <string name="value_none">—</string>
     <string name="aosp_transition_page_title">AOSP transition animations</string>
     <string name="aosp_transition_master_title">Master switch</string>
-    <string name="aosp_transition_master_desc">Revert activity transitions to native AOSP (takes effect after restarting System UI)</string>
+    <string name="aosp_transition_master_desc">Revert activity transitions to native AOSP (applies immediately; restart System UI after first install or update)</string>
     <string name="aosp_transition_group_sub">Sub settings</string>
-    <string name="aosp_transition_note">Restore AOSP cross-Activity animations and preback animations. Experimental feature; a system restart is required.</string>
+    <string name="aosp_transition_note">Restore AOSP cross-Activity animations and preback animations. Experimental feature; applies immediately, restart System UI after first install or update.</string>
     <string name="feature_module_group">Module features</string>
 
     <!-- v285: Pixel-style desktop animation (was "Launcher unlock animation" in v283; single switch, no styles) -->

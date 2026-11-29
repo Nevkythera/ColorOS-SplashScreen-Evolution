@@ -10747,6 +10747,16 @@ class CoSSplashModule : XposedModule() {
         // ── ext 渲染入口静音（6 个） ──
         // 前三个是 v158 起的跟手/弹簧入口；后三个是 v166 补的收尾弹簧渲染出口
         // （弹簧本身要放行 —— 它的 EndListener 承载 finish 时机，只杀画面）。
+        //
+        // v537【跨 task 松手后黑屏】注意：这里的「只杀画面」只适用于**窗口卡片**。
+        // `applyTransformForCommitOpeningTargetScrimAlpha` 写的不是卡片，而是
+        // CrossTaskBackAnimation 的原生 `mScrimLayer` —— 一块黑色 ColorLayer
+        // （dex 实证：深色模式 mMaxScrimAlpha=0.8、浅色 0.2，setRelativeLayer
+        // 锚在 closingLeash 之下）。静音它 = 收尾期 scrim alpha 停在拖拽末值
+        // 再也不淡出，直到 finishAnimation 才被硬拆；用户看到的就是「退出到
+        // 上一个 task 后背景黑一下」。该层的淡出现由 pb_commit_native 每帧按
+        // `mMaxScrimAlpha * (1 - f)` 补回（AOSP 同款），这里维持静音以免与
+        // 我方事务争用。
         pbMuteExtMethod(extCls, "updateGestureBackProgress", 4, "pb_ext_mute_progress")
         pbMuteExtMethod(extCls, "initSpringAnimationOnProgress", 3, "pb_ext_mute_spring_progress")
         pbMuteExtMethod(extCls, "initSpringAnimationOnCancelProgress", 3, "pb_ext_mute_spring_cancel")
@@ -10831,6 +10841,35 @@ class CoSSplashModule : XposedModule() {
                         mPostClosing.invoke(host, f)
                         mPostEntering.invoke(host, f)
                         mApplyTransaction.invoke(host)
+                        // v537【跨 task 松手后黑屏·根修】补回被静音的原生 scrim 淡出。
+                        //
+                        // dex 实证（C17 SystemUI 17.99.x）：
+                        //  · CrossTaskBackAnimation.ensureScrimLayer 建一块名为
+                        //    "Cross-Task back animation scrim" 的黑色 ColorLayer，
+                        //    深色模式 mMaxScrimAlpha=0.8、浅色 0.2，
+                        //    setRelativeLayer(层, closing.leash, -1) 后 show；
+                        //  · 原生收尾帧回调 lambda$initSpringAnimationOnCommit$4
+                        //    依次写 closing / entering / **scrimAlpha** /
+                        //    applyTransaction。我们静音了这组 ext 渲染出口，其中
+                        //    applyTransformForCommitOpeningTargetScrimAlpha 正是
+                        //    唯一会让这块黑层淡出的路径 —— 静音后 alpha 冻结在
+                        //    拖拽末值，直到 finishAnimation 才硬拆。用户看到的
+                        //    「退出到上一个 task 后黑一下」就是它。
+                        //
+                        // 按 AOSP 同款线性淡出补回：alpha = mMaxScrimAlpha*(1-f)，
+                        // f 为 ValueAnimator.getAnimatedFraction()（0→1，500ms）。
+                        // 用**独立事务**并立即 apply：绝不写宿主 mTransaction，
+                        // 避免与 applyTransaction 争用 / 把失效层引用塞进原生事务
+                        // （v234 SIGSEGV 同款教训）。
+                        val scrim = pbFieldOf(host, "mScrimLayer")?.get(host) as? android.view.SurfaceControl
+                        if (scrim != null && scrim.isValid) {
+                            val maxAlpha = runCatching {
+                                pbFieldOf(host, "mMaxScrimAlpha")?.getFloat(host)
+                            }.getOrDefault(0.5f).coerceIn(0f, 1f)
+                            android.view.SurfaceControl.Transaction()
+                                .setAlpha(scrim, maxAlpha * (1f - f.coerceIn(0f, 1f)))
+                                .apply()
+                        }
                     }
                     // v349：跨 task「播放间隔」兜底 —— 对齐 K4 的
                     // `pbCommitTimes{启动时刻, 450+50ms}` + `pb_finish_guard` 语义
@@ -10846,6 +10885,14 @@ class CoSSplashModule : XposedModule() {
                     //
                     // 正常轮次此刻 removeBackground 早已收层 → 缓存为空 → 空转。
                     // 新一轮建层会推进 pbWpLayerEpoch → 迟到兜底自动作废。
+                    //
+                    // v537【跨 task 松手后黑屏】这里**不可强拆**色块：本轮 t3
+                    // 的原生背景色块（浅色模式纯白、深色模式纯黑，z=-1）在收尾
+                    // 后仍可能被 WM 的窗口切换事务引用约 2~3s；1s 到点的兜底
+                    // 若 force=true 拆掉它，桌面/上一个 task 的透明窗口就会
+                    // 短暂露出 SurfaceFlinger 底色 = 用户看到的「黑一下」。
+                    // 改为 force=false：只拆旧批次 / 超龄孤儿色块，本轮活跃块
+                    // 交给原生 removeBackground 收，真漏收的由 8s 看门狗兜底。
                     val myEpoch = pbWpLayerEpoch
                     mainHandlerOf()?.postDelayed({
                         if (pbWpLayerEpoch != myEpoch) return@postDelayed
@@ -10863,7 +10910,7 @@ class CoSSplashModule : XposedModule() {
                                 "native_blocks=$hasBlock " +
                                 "(round teardown missing -> orphan wallpaper layer/block)"
                         )
-                        pbWallpaperSweep("t3_commit_interval")
+                        pbWallpaperSweep("t3_commit_interval", forceNativeBlocks = false)
                     }, PB_T3_COMMIT_INTERVAL_MS)
                     if (pbHitLogged.add("commit")) {
                         cseLog(
@@ -12800,7 +12847,22 @@ class CoSSplashModule : XposedModule() {
                 if (pbOnLauncher()) {
                     // v351：在桌面 ⇒ 所有跨任务动画都已结束（新手势不可能从
                     // 桌面发起），册里的色块必是孤儿 —— 含纯白块，强拆。
-                    pbWallpaperSweep("orphan_on_launcher", forceNativeBlocks = true)
+                    //
+                    // v537【跨 task 松手后 ~2~3s 黑屏·延迟源】但 watchdog 的
+                    // 2s 到点与 WM 窗口切换事务的收尾并不严格同步：用户松手
+                    // 退出到上一个 task 后大约 2~3s 画面才稳定，这段时间本轮
+                    // 背景色块（深色主题纯黑 / 浅色纯白，z=-1）仍可能被引用；
+                    // 此刻 force=true 拆块，桌面/上一个 task 的透明窗口就会
+                    // 短暂露出 SurfaceFlinger 底色 = 用户看到的「黑一下」。
+                    // 判据：我方模糊层或收尾动画仍在 ⇒ 本轮尚未收完，只按
+                    // 旧批次 / 超龄拆真孤儿；层组确已清空才强拆。
+                    val blurAlive = pbBlur.sc != null ||
+                        pbBlur.scFront != null || pbBlur.scFrontHost != null ||
+                        pbBlur.animator?.isRunning == true
+                    pbWallpaperSweep(
+                        "orphan_on_launcher",
+                        forceNativeBlocks = !blurAlive
+                    )
                     return
                 }
                 if (oldest >= PB_WALLPAPER_ORPHAN_AGE_MS) {
@@ -16024,7 +16086,12 @@ class CoSSplashModule : XposedModule() {
                             // 触发点少一大截 —— 这就是「跨 task 容易留孤儿层」的
                             // 结构性原因。这里把模糊收尾（500ms 播放间隔的自然
                             // 终点）也变成壁纸层的销毁点。
-                            if (pbBlur.epoch == myEpoch) pbWallpaperSweep("t3_post_commit_end")
+                            // v537：同 t3_commit_interval —— 这里只收壁纸层，
+                            // 本轮色块仍可能被 WM 窗口切换事务引用，交给原生
+                            // removeBackground 收；force=false 只拆旧批次/超龄孤儿。
+                            if (pbBlur.epoch == myEpoch) {
+                                pbWallpaperSweep("t3_post_commit_end", forceNativeBlocks = false)
+                            }
                         }
                         override fun onAnimationCancel(animation: android.animation.Animator) {}
                         override fun onAnimationRepeat(animation: android.animation.Animator) {}

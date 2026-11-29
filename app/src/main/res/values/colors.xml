@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  浅色模式兜底（API < 31；minSdk=35 实际走不到）：亮底 + 暗字。
+  v312 起 CSE 字样从烘焙位图拆出独立染色层（ic_launcher_foreground）。
+-->
+<resources>
+    <color name="ic_launcher_background">#FFC2E8FC</color>
+    <color name="ic_launcher_foreground">#FF1A708E</color>
+</resources>

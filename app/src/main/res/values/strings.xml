@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">COS遮罩进化</string>
+    <string name="module_name">COS遮罩进化</string>
+    <string name="module_description">自定义 ColorOS 的 Splash Screen</string>
+
+    <!-- 激活状态 -->
+    <string name="activated">已激活</string>
+    <string name="module_not_activated">模块未激活</string>
+    <string name="root_not_available">Root 权限不可用</string>
+    <string name="activation_hint">请在 LSPosed 中启用本模块，并勾选作用域：com.android.systemui、系统框架、com.android.launcher（桌面）</string>
+
+    <!-- v284：LSPosed 作用域完整性检测（首页状态卡黄色态） -->
+    <string name="scope_incomplete">作用域不完整</string>
+    <string name="scope_incomplete_hint">缺失：%1$s，点击卡片向 LSPosed 申请作用域</string>
+    <string name="scope_request_approved">作用域申请已通过</string>
+    <string name="scope_request_failed">作用域申请失败</string>
+    <string name="scope_request_failed_reason">作用域申请失败：%1$s</string>
+    <string name="scope_launcher_requested_title">已申请桌面作用域</string>
+    <string name="scope_launcher_requested_desc">已向 LSPosed 框架申请「桌面」作用域（com.android.launcher），请在随后弹出的审批框中确认。若审批被拒绝，桌面动画将无法生效，可重新打开总开关再次申请。</string>
+
+    <!-- 分组标题 -->
+    <string name="group_app_config">应用配置</string>
+    <string name="group_module_function">模块功能</string>
+    <string name="group_about">关于</string>
+    <string name="group_author">作者</string>
+    <string name="group_predecessors">鸣谢</string>
+    <string name="group_device_info">设备信息</string>
+    <string name="group_general">一般</string>
+    <string name="group_personalize">个性化</string>
+    <string name="group_branding">品牌图</string>
+    <string name="group_credits">鸣谢</string>
+    <string name="group_material_you">喜欢 Material You 设计？</string>
+    <string name="group_extra_features">附加功能（自用）</string>
+    <string name="material_you_intro_title">不妨试试这些！</string>
+    <string name="material_you_intro_desc">他们同样是在 ColorOS 上展现 Material You 设计的模块</string>
+
+    <!-- 底部页签 -->
+    <string name="tab_home">首页</string>
+    <string name="tab_setting">功能</string>
+    <string name="tab_about">关于</string>
+
+    <!-- 应用配置 -->
+    <string name="root_manager">Root 管理器</string>
+    <string name="root_manager_version">Root 管理器版本</string>
+    <string name="show_launcher_icon">显示桌面图标</string>
+    <string name="use_backup_icon">使用备用图标</string>
+    <string name="use_backup_icon_desc">切换为四叶草备用桌面图标（莫奈取色），主图标与人物像素画原样保留</string>
+
+    <!-- 设备信息 -->
+    <string name="android_version">安卓版本</string>
+    <string name="device_model">机型</string>
+
+    <!-- 模块功能 -->
+    <string name="force_native_sc">总开关</string>
+    <string name="force_native_sc_desc">强制使用 Android 原生 Splash Screen API</string>
+    <string name="disable_snapshot_overlay">忽略应用SplashScreen动画</string>
+    <string name="disable_snapshot_overlay_desc">让所有带 SplashScreen 动画的应用回落到系统原生大图标动画</string>
+
+    <!-- 功能入口 -->
+    <string name="feature_icon">图标</string>
+    <string name="feature_icon_desc">图标样式、尺寸与获取方式</string>
+    <string name="feature_bottom">底部</string>
+    <string name="feature_bottom_desc">底部品牌图相关设置</string>
+    <string name="feature_background">背景</string>
+    <string name="feature_background_desc">替换启动遮罩背景颜色</string>
+    <string name="feature_animation">动画</string>
+    <string name="feature_animation_desc">启动与退出时的过渡动画</string>
+    <string name="feature_misc">杂项</string>
+    <string name="feature_misc_desc">热启动行为等进阶选项</string>
+
+    <!-- 动画页 / 退出动画页 -->
+    <string name="exit_animation">退出动画</string>
+    <string name="exit_animation_desc">启动遮罩消失时播放的动画效果</string>
+    <string name="exit_anim_mode">退出动画效果</string>
+    <string name="exit_anim_default">默认</string>
+    <string name="exit_anim_particle">粒子扩散</string>
+    <string name="exit_anim_dissolve">粒子消散</string>
+    <string name="exit_particle_params">动画参数</string>
+    <string name="exit_particle_duration">动画时长</string>
+    <string name="exit_particle_duration_desc">动画的持续时间</string>
+    <string name="exit_particle_duration_value">%1$d ms</string>
+    <string name="exit_particle_speed">粒子速度</string>
+    <string name="exit_particle_speed_desc">单个粒子自身的运动时长</string>
+    <string name="exit_particle_speed_value">%1$d ms</string>
+    <string name="exit_particle_gpu">GPU hardware acceleration</string>
+    <string name="exit_particle_gpu_desc">Use GPU rendering when a custom animation is selected</string>
+    <string name="exit_gpu_render">GPU 渲染</string>
+
+    <!-- 图标页 -->
+    <string name="draw_round_corner">绘制图标圆角</string>
+    <string name="draw_round_corner_desc">为启动遮罩上的图标绘制圆角</string>
+    <string name="icon_size">图标大小</string>
+    <string name="icon_size_desc">更改图标大小</string>
+    <string name="value_input_hint">输入数值</string>
+    <string name="morph_shape">加载动画</string>
+    <string name="morph_shape_desc">选择启动遮罩上的加载动画效果</string>
+    <string name="loading_anim_off">不启用</string>
+    <string name="loading_anim_shape">几何图形</string>
+    <string name="loading_anim_bar">加载条</string>
+    <string name="loading_bar_length">加载条长度</string>
+    <string name="loading_bar_length_desc">加载条的宽度</string>
+    <string name="loading_bar_thickness">加载条粗细</string>
+    <string name="loading_bar_thickness_desc">加载条的厚度</string>
+    <string name="offset_value">%1$d dp</string>
+    <string name="icon_offset_x">图标水平位移</string>
+    <string name="icon_offset_x_desc">图标相对原位置的水平偏移（默认 0）</string>
+    <string name="icon_offset_y">图标垂直位移</string>
+    <string name="icon_offset_y_desc">图标相对原位置的垂直偏移（默认 0）</string>
+    <string name="indicator_offset_x">指示器水平位移</string>
+    <string name="indicator_offset_x_desc">加载动画指示器相对原位置的水平偏移（默认 0）</string>
+    <string name="indicator_offset_y">指示器垂直位移</string>
+    <string name="indicator_offset_y_desc">加载动画指示器相对原位置的垂直偏移（默认 0）</string>
+    <string name="morph_shape_size">指示器大小</string>
+    <string name="morph_shape_size_desc">指示器直径相对于图标的倍率</string>
+    <string name="morph_shape_size_value">%.2f×</string>
+    <string name="morph_shape_color">指示器颜色</string>
+    <string name="morph_shape_color_desc">指示器的取色来源</string>
+    <string name="morph_color_monet">跟随系统取色</string>
+    <string name="morph_color_icon">跟随应用图标（实验性）</string>
+    <string name="replace_icon">替换图标获取方式</string>
+    <string name="replace_icon_desc">忽略应用自带图标，改由系统包服务获取（可跟随主题图标包）；应用自带 SplashScreen 动画时保留动画</string>
+
+    <!-- 背景页 -->
+    <string name="change_bg_color">替换背景颜色</string>
+    <string name="not_change_bg_color">不替换背景颜色</string>
+    <string name="from_icon">跟随图标取色</string>
+    <string name="from_monet">跟随系统取色</string>
+    <string name="from_custom">自定义颜色</string>
+    <string name="icon_bg_tint">背景染色浓度</string>
+    <string name="color_mode">颜色模式</string>
+    <string name="light_color">浅色</string>
+    <string name="dark_color">暗色</string>
+    <string name="follow_system">跟随系统</string>
+    <string name="set_custom_bg_color">自定义背景颜色</string>
+    <string name="set_custom_bg_color_light">浅色自定义颜色</string>
+    <string name="set_custom_bg_color_dark">暗色自定义颜色</string>
+
+    <!-- 通用 -->
+    <string name="back">返回</string>
+
+    <!-- 杂项页 -->
+    <string name="misc_placeholder">敬请期待</string>
+    <string name="remove_icon">移除图标</string>
+    <string name="remove_icon_desc">隐藏启动遮罩上的应用图标</string>
+    <string name="remove_branding_image">移除底部图片</string>
+    <string name="remove_branding_image_desc">隐藏启动遮罩底部的品牌图</string>
+
+    <!-- 底部页 · 应用名称 -->
+    <string name="group_app_name">应用名称</string>
+    <string name="show_app_name">显示应用名称</string>
+    <string name="show_app_name_desc">在启动遮罩上显示被启动应用的名称</string>
+    <string name="app_name_text_size">文本大小</string>
+    <string name="app_name_text_size_desc">应用名称的字号</string>
+    <string name="app_name_text_size_value">%1$d sp</string>
+    <string name="app_name_offset_x">水平偏移</string>
+    <string name="app_name_offset_x_desc">应用名称相对默认位置的水平偏移（默认 0）</string>
+    <string name="app_name_offset_y">垂直偏移</string>
+    <string name="app_name_offset_y_desc">应用名称相对默认位置的垂直偏移（默认 0）</string>
+    <string name="app_name_color">颜色</string>
+    <string name="app_name_color_desc">应用名称的取色来源</string>
+    <string name="app_name_color_icon">跟随图标取色</string>
+    <string name="app_name_color_custom">自定义颜色</string>
+    <string name="app_name_color_system">跟随系统取色</string>
+    <string name="app_name_custom_color">自定义颜色</string>
+    <string name="app_name_position">显示位置</string>
+    <string name="app_name_position_desc">更改默认显示位置</string>
+    <string name="app_name_position_below_icon">图标正下方</string>
+    <string name="app_name_position_bottom">底部</string>
+    <string name="app_name_font_weight">文字粗细</string>
+    <string name="app_name_font_weight_desc">应用名称的字重（100~900）</string>
+    <string name="app_name_use_english">使用英语文本</string>
+    <string name="app_name_use_english_desc">应用支持英语时显示英文名称，否则使用默认</string>
+    <string name="app_name_font">自定义字体</string>
+    <string name="app_name_font_none">未选择</string>
+    <string name="app_name_font_clear">清除自定义字体</string>
+    <string name="app_name_font_failed">字体加载失败</string>
+    <string name="enable_hot_start_splash">热启动也适用启动遮罩</string>
+    <string name="enable_hot_start_splash_desc">应用从后台恢复时同样显示启动遮罩，而非直接使用任务快照</string>
+    <string name="min_splash_show">自定义最小遮罩显示时长</string>
+    <string name="min_splash_show_desc">这可能会拖慢启动速度</string>
+    <string name="min_splash_show_ms">显示时长</string>
+    <string name="min_splash_show_ms_desc">以毫秒为单位直接输入数值</string>
+    <string name="min_splash_show_warn_title">数值偏大</string>
+    <string name="min_splash_show_warn_message">该数值较大，会明显拖慢进入应用的速度。确定要设置为该值吗？</string>
+
+    <!-- 关于 -->
+    <string name="module_version">模块版本</string>
+    <string name="open_source_address">开源地址</string>
+    <string name="open_source_url">https://github.com/Nevkythera/ColorOS-SplashScreen-Evolution</string>
+    <string name="coming_soon">敬请期待</string>
+    <string name="module_author">模块作者</string>
+    <string name="coolapk_homepage">酷安主页链接</string>
+    <string name="telegram_group">群组链接</string>
+    <string name="telegram_group_desc">Telegram群组</string>
+
+    <!-- 应用展示区（关于页顶部） -->
+    <string name="about_hero_title">COS遮罩进化</string>
+    <!-- 主标题下方的英文缩写（ColorOS SplashScreen Evolution） -->
+    <string name="about_hero_title_en">CSE</string>
+    <!--
+        首页顶栏的标题（当前页签为「首页」时使用）。
+
+        为什么单独开一条资源而不复用 about_hero_title：
+          - 顶栏高度有限，且要与「设置 / 关于」两个页签视觉等宽，
+            用全称必然被截断成 "COS SplashScreen Evol…"，比缩写更难
+            看；
+          - 关于页大图标下方那一行本来就要在**两个**名称间切换
+            （中文环境补英文名、英文环境补全称），复用 about_hero_title
+            会让这个分支判断自相矛盾。
+        各语言取值：中文「COS遮罩进化」/ 英文「CSE」。
+    -->
+    <string name="about_hero_short">COS遮罩进化</string>
+    <string name="about_hero_subtitle">在 ColorOS 上恢复并自定义原生 SplashScreen 界面</string>
+    <string name="about_hero_subtitle_en">Restore and customize the native SplashScreen on ColorOS</string>
+    <!-- 版本号后缀：形如「1.1(60)」—— 版本名 + 括号包裹的版本 ID -->
+    <string name="about_version_with_id">%1$s(%2$d)</string>
+
+    <!-- 语言切换（应用配置） -->
+    <string name="language">语言</string>
+    <string name="language_desc">设置模块界面的显示语言</string>
+    <string name="language_follow_system">跟随系统</string>
+    <string name="language_zh_cn">简体中文</string>
+    <string name="language_en">English</string>
+    <string name="language_ai_note">由AI翻译，可能存在误差</string>
+    <string name="feature_extra">还原AOSP过渡动画</string>
+    <string name="feature_extra_desc">还原 AOSP 的 activity 转场与预返回动画</string>
+    <string name="pb_bg_blur_enabled">预返回背景模糊</string>
+    <string name="pb_bg_blur_enabled_desc">对预返回背景施加高斯模糊，开启后自动使用默认半径，可再微调半径与分层模糊</string>
+    <string name="aosp_transition">还原 AOSP 过渡动画</string>
+    <string name="aosp_transition_desc">将activity转场动画回退至AOSP</string>
+    <string name="color_hex_label">十六进制（#AARRGGBB）</string>
+    <string name="color_hex_invalid">请输入 8 位十六进制，如 #00000000</string>
+    <string name="pb_bg_blur">模糊半径</string>
+    <string name="pb_bg_blur_desc" formatted="false">模糊半径（内部按 dp 存储，显示为实际生效的像素值），0 为不显示模糊，无级连续调节；收尾/回落动画时半径动态收至 0</string>
+    <string name="pb_bg_blur_px_fmt" formatted="false">%1$d dp · 实际 %2$d px</string>
+    <string name="pb_bg_blur_off">已关闭</string>
+    <string name="pb_layer_blur">完整模糊效果</string>
+    <string name="pb_layer_blur_desc">预返回动画播放时，模糊整个界面（实验性功能）</string>
+    <string name="detailed_log">详细日志</string>
+    <string name="detailed_log_desc">输出模块运行细节到 logcat，便于排查问题；关闭后仅保留警告与错误</string>
+    <string name="splash_image">自定义背景图片</string>
+    <string name="splash_image_desc">用PNG图片、GIF图片或MP4视频作为遮罩背景</string>
+    <string name="splash_image_pick">选择图片</string>
+    <string name="splash_image_alpha">图片不透明度</string>
+    <string name="splash_image_none">未选择</string>
+    <string name="splash_image_kind_png">PNG图片</string>
+    <string name="splash_image_kind_gif">GIF图片</string>
+    <string name="splash_image_kind_video">MP4视频</string>
+    <string name="splash_image_save_failed">图片保存失败</string>
+    <string name="crop_rotate">旋转</string>
+
+    <string name="donate">赞助</string>
+    <string name="donate_desc">支持模块开发！</string>
+    <string name="donate_thanks">谢谢你的支持呀</string>
+    <string name="donate_hint">长按图片保存到相册</string>
+    <string name="donate_saved">已保存到相册</string>
+    <string name="donate_save_failed">保存失败</string>
+
+    <!-- 鸣谢 -->
+    <string name="credits_title">鸣谢</string>
+    <string name="credits_desc">以下项目为本模块提供了参考与灵感，欢迎前往支持</string>
+    <string name="project_splash_evolution">启动遮罩进化</string>
+    <string name="project_splash_evolution_url">https://github.com/GSWXXN/RestoreSplashScreen/tree/Compose</string>
+    <string name="project_mcga">MCGA</string>
+    <string name="project_mcga_url">https://github.com/JiaGuZhuangZhi/MCGA</string>
+
+    <!-- 重启菜单 -->
+    <string name="restart_systemui">重启系统界面</string>
+    <string name="restart_title">重启</string>
+    <string name="restart_device">重启系统</string>
+    <string name="restart_launcher">重启桌面</string>
+    <string name="reboot_done">已请求重启系统</string>
+    <string name="reboot_confirm_message">确定要重启系统吗？</string>
+    <string name="restart_confirm_message">确定要重启系统界面吗？</string>
+    <string name="restart_launcher_confirm_message">确定要重启桌面吗？桌面会闪一下后自动恢复，动画设置随即生效。</string>
+    <string name="restart_done">已请求重启系统界面</string>
+    <string name="restart_failed">重启失败：需要 root 权限</string>
+
+    <!-- 通用状态 / 对话框 -->
+    <string name="dialog_cancel">取消</string>
+    <string name="dialog_confirm">确定</string>
+    <string name="state_detecting">检测中…</string>
+    <string name="switch_failed">切换失败，请重试</string>
+    <string name="root_not_detected">未检测到</string>
+    <string name="root_unknown_scheme">未知 Root 方案</string>
+    <string name="root_unknown_version">未知</string>
+    <string name="value_none">—</string>
+    <string name="aosp_transition_page_title">AOSP 过渡动画</string>
+    <string name="aosp_transition_master_title">总开关</string>
+    <string name="aosp_transition_master_desc">开启后 activity 转场动画回退至 AOSP 原生（重启系统界面后生效）</string>
+    <string name="aosp_transition_group_sub">子设置</string>
+    <string name="aosp_transition_note">恢复 AOSP 跨 Activity 动画和预返回动画。实验性功能，需要重启系统。</string>
+    <string name="feature_module_group">模块功能</string>
+
+    <!-- v285：仿Pixel桌面动画（v283 时名为「锁屏进入桌面动画」，单开关无档位） -->
+    <string name="feature_systemui">系统界面</string>
+    <string name="feature_lockscreen">锁屏界面</string>
+    <string name="pin_m3e_title">M3E密码输入盘</string>
+    <string name="pin_m3e_desc">Pixel样式的锁屏密码输入界面</string>
+    <string name="feature_launcher_unlock_anim">系统桌面</string>
+        <string name="unlock_anim_enter_title">类Pixel进入桌面动画</string>
+    <string name="unlock_anim_enter_desc">解锁进入桌面的逐图标动画参数</string>
+    <string name="unlock_anim_enter_note">解锁进入桌面时的逐图标动画（以屏幕中心为锚点收缩回位 + 逐层错峰 + 淡入）。曲线固定为陡减速（快→慢）。所有参数改动下一轮解锁即时生效，无需重启桌面；总开关关闭时本页不生效。</string>
+<string name="unlock_anim_master_title">总开关</string>
+    <string name="unlock_anim_group_shape">缩放与位移</string>
+    <string name="unlock_anim_group_stagger">错峰（逐层）</string>
+    <string name="unlock_anim_group_motion">动画节奏</string>
+    <string name="unlock_anim_start_scale">起始缩放</string>
+    <string name="unlock_anim_start_scale_desc">图标起始大小（%），同时决定起点离屏幕中心多近</string>
+    <string name="unlock_anim_trans_factor">位移系数</string>
+    <string name="unlock_anim_trans_factor_desc">向屏幕中心收缩的位移倍率（%），0 = 只缩放不位移</string>
+    <string name="unlock_anim_ring_count">错峰环数</string>
+    <string name="unlock_anim_ring_count_desc">按到网格中心距离分的层数，1 = 全部同时</string>
+    <string name="unlock_anim_ring_delay">环间延迟</string>
+    <string name="unlock_anim_icon_duration">单图标动画时长</string>
+    <string name="unlock_anim_fade_duration">单图标淡入时长</string>
+    <string name="unlock_anim_start_delay">整体起始延迟</string>
+
+    <string name="icon_dynamic_radius_title">禁止使用图标拉伸形变动画</string>
+    <string name="icon_dynamic_radius_desc">使用不规则图标包时，禁止桌面图标在播放应用打开/退出动画时使用图标拉伸形变，仅保留缩放。</string>
+    <string name="scope_title">作用域</string>
+    <string name="scope_desc">SplashScreen作用域</string>
+    <string name="splash_acquire_scope_title">Block app SplashScreen access</string>
+    <string name="splash_acquire_scope_desc">Choose whether apps can obtain the SplashScreen view. This may fix apps that fail to properly dismiss their SplashScreen.</string>
+    <string name="scope_mode_whitelist">白名单模式</string>
+    <string name="scope_mode_blacklist">黑名单模式</string>
+    <string name="scope_whitelist_hint">仅勾选的应用由本模块接管</string>
+    <string name="scope_blacklist_hint">勾选的应用不接管，其余全部接管</string>
+    <string name="scope_show_system_apps">显示系统应用</string>
+    <string name="scope_loading">正在加载应用列表…</string>
+    <string name="scope_no_apps">没有可选应用</string>
+    <string name="more">更多</string>
+    <string name="scope_search_hint">搜索应用名称或包名</string>
+    <string name="unlock_anim_master_desc">进入桌面时的图标动画。</string>
+    <string name="author_dialog_script">（唉...）\n\n怎么啦？\n\n校本课程好麻烦呀...作业好多...\n\n诶...校本课程...话说云涵酱选的是什么课程呀？\n\n嗯...是生物学呢。\n\n你居然选的是生物学诶，我也喜欢！\n\n是啊...但是他们给的作业我有点不太会写啊...\n\n没关系呀，我们一起写嘛。恰好这个作业是小组作业呢，我们一起组个小组吧？\n\n诶...诶...真的嘛！？\n\n真的呢！\n\n好...好呀。\n\n那我们放学后一起完成吧！\n\n嗯。</string>
+    <string name="author_dialog_title"></string>
+    <string name="ok">确定</string>
+
+    <!-- v494：强制显示遮罩 -->
+    <string name="force_show_splash_title">强制显示遮罩</string>
+    <string name="force_show_splash_desc">为勾选的应用强制显示启动遮罩，即使应用声明了不显示预览。作用于系统框架，安装新版本后需重启手机。</string>
+    <string name="force_show_splash_scope_title">选择强制显示遮罩的应用</string>
+    <string name="force_show_splash_scope_desc">勾选需要强制显示遮罩的应用，未勾选的应用保持系统默认行为</string>
+    <string name="force_show_splash_reduce">减少不必要的遮罩</string>
+    <string name="force_show_splash_reduce_desc">仅在从桌面、通知等系统界面启动时显示，避免应用内跳转误弹出遮罩</string>
+    <!-- v518: 应用主题 / 外观 -->
+    <string name="feature_appearance">外观</string>
+    <string name="feature_appearance_desc">应用主题风格与取色方式</string>
+    <string name="appearance_title">外观</string>
+    <string name="ui_theme">应用主题</string>
+    <string name="ui_theme_m3e">Material 3 Expressive（默认）</string>
+    <string name="ui_theme_coui">COUI 17（ColorOS 风格）</string>
+    <string name="coui_monet">启用莫奈取色</string>
+    <string name="coui_monet_desc">从壁纸动态取色，仅在 COUI 主题下生效</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  备用图标单色层·暗色（v309 起）：与日间同一份纯白剪影
+  （drawable-nodpi/ic_bu_mono.png）——主题图标模式下由系统统一染色，
+  与日/夜无关，无需分开维护。
+-->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_bu_mono" />

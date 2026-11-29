@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    English localization.
+
+    Terminology convention (agreed with the project owner):
+    - 遮罩 / 启动遮罩  -> "SplashScreen" (the platform's native splash screen surface),
+                         NOT the literal "mask"/"overlay". Chinese sources in this
+                         module occasionally use 遮罩 loosely to mean any startup
+                         cover, but the technical referent is always Android's
+                         SplashScreen API surface.
+    - 热启动          -> "warm start" (activity already alive in the background)
+    - 冷启动          -> "cold start"
+    - 莫奈 / 动态取色 -> "Material You dynamic color"
+    - 几何形变        -> "morph" (Material 3 Expressive morph-shaped loading indicator)
+    - 指示器          -> "indicator"
+-->
+<resources>
+    <string name="app_name">CSE</string>
+    <string name="module_name">COS SplashScreen Evolution</string>
+    <string name="module_description">Customize the Splash Screen on ColorOS</string>
+
+    <!-- Activation state -->
+    <string name="activated">Activated</string>
+    <string name="module_not_activated">Module not activated</string>
+    <string name="root_not_available">Root access unavailable</string>
+    <string name="activation_hint">Enable this module in LSPosed and select the following scopes: com.android.systemui, System Framework, com.android.launcher (launcher)</string>
+
+    <!-- v284: LSPosed scope completeness check (yellow state on the home status card) -->
+    <string name="scope_incomplete">Scope incomplete</string>
+    <string name="scope_incomplete_hint">Missing: %1$s. Tap this card to request scope from LSPosed</string>
+    <string name="scope_request_approved">Scope request approved</string>
+    <string name="scope_request_failed">Scope request failed</string>
+    <string name="scope_request_failed_reason">Scope request failed: %1$s</string>
+    <string name="scope_launcher_requested_title">Launcher scope requested</string>
+    <string name="scope_launcher_requested_desc">Requested the Launcher scope (com.android.launcher) from LSPosed — please approve it in the following dialog. If declined, the launcher animation will not take effect; toggle the master switch on again to re-request.</string>
+
+    <!-- Group titles -->
+    <string name="group_app_config">App configuration</string>
+    <string name="group_module_function">Module features</string>
+    <string name="group_about">About</string>
+    <string name="group_author">Author</string>
+    <string name="group_predecessors">Credits</string>
+    <string name="group_device_info">Device information</string>
+    <string name="group_general">General</string>
+    <string name="group_personalize">Personalization</string>
+    <string name="group_branding">Branding image</string>
+    <string name="group_credits">Credits</string>
+    <string name="group_material_you">Like Material You design?</string>
+    <string name="group_extra_features">Extra features (personal)</string>
+    <string name="material_you_intro_title">Why not give these a try!</string>
+    <string name="material_you_intro_desc">They are also modules that showcase Material You design on ColorOS</string>
+
+    <!-- Bottom tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_setting">Features</string>
+    <string name="tab_about">About</string>
+
+    <!-- App configuration -->
+    <string name="root_manager">Root manager</string>
+    <string name="root_manager_version">Root manager version</string>
+    <string name="show_launcher_icon">Show launcher icon</string>
+    <string name="use_backup_icon">Use backup icon</string>
+    <string name="use_backup_icon_desc">Switch to the clover backup launcher icon (Monet colors). The main icon and its pixel-art character stay untouched</string>
+
+    <!-- Device information -->
+    <string name="android_version">Android version</string>
+    <string name="device_model">Device model</string>
+
+    <!-- Module features -->
+    <string name="force_native_sc">Master switch</string>
+    <string name="force_native_sc_desc">Force the use of the native Android SplashScreen API</string>
+    <string name="disable_snapshot_overlay">Ignore app SplashScreen animation</string>
+    <string name="disable_snapshot_overlay_desc">Fall back to the native large icon animation for apps with their own SplashScreen animation</string>
+
+    <!-- Feature entries -->
+    <string name="feature_icon">Icon</string>
+    <string name="feature_icon_desc">Icon style, size and retrieval method</string>
+    <string name="feature_bottom">Bottom</string>
+    <string name="feature_bottom_desc">Options for the bottom branding image</string>
+    <string name="feature_background">Background</string>
+    <string name="feature_background_desc">Replace the SplashScreen background color</string>
+    <string name="feature_animation">Animation</string>
+    <string name="feature_animation_desc">Transition animations for startup and exit</string>
+    <string name="feature_misc">Miscellaneous</string>
+    <string name="feature_misc_desc">Advanced options such as warm-start behavior</string>
+
+    <!-- Animation page / Exit animation page -->
+    <string name="exit_animation">Exit animation</string>
+    <string name="exit_animation_desc">Animation played when the SplashScreen disappears</string>
+    <string name="exit_anim_mode">Exit animation effect</string>
+    <string name="exit_anim_default">Default</string>
+    <string name="exit_anim_particle">Particle diffusion</string>
+    <string name="exit_anim_dissolve">Particle dissolve</string>
+    <string name="exit_particle_params">Animation parameters</string>
+    <string name="exit_particle_duration">Animation duration</string>
+    <string name="exit_particle_duration_desc">Duration of the animation</string>
+    <string name="exit_particle_duration_value">%1$d ms</string>
+    <string name="exit_particle_speed">Particle speed</string>
+    <string name="exit_particle_speed_desc">Motion duration of each individual particle</string>
+    <string name="exit_particle_speed_value">%1$d ms</string>
+
+    <!-- Icon page -->
+    <string name="draw_round_corner">Round icon corners</string>
+    <string name="draw_round_corner_desc">Draw rounded corners on the icon shown on the SplashScreen</string>
+    <string name="icon_size">Icon size</string>
+    <string name="icon_size_desc">Change the icon size</string>
+    <string name="value_input_hint">Enter a value</string>
+    <string name="morph_shape">Loading animation</string>
+    <string name="morph_shape_desc">Choose the loading animation shown on the splash screen</string>
+    <string name="loading_anim_off">Disabled</string>
+    <string name="loading_anim_shape">Geometric shapes</string>
+    <string name="loading_anim_bar">Loading bar</string>
+    <string name="loading_bar_length">Loading bar length</string>
+    <string name="loading_bar_length_desc">Width of the loading bar</string>
+    <string name="loading_bar_thickness">Loading bar thickness</string>
+    <string name="loading_bar_thickness_desc">Thickness of the loading bar</string>
+    <string name="offset_value">%1$d dp</string>
+    <string name="icon_offset_x">Icon horizontal offset</string>
+    <string name="icon_offset_x_desc">Horizontal offset of the icon from its original position (default 0)</string>
+    <string name="icon_offset_y">Icon vertical offset</string>
+    <string name="icon_offset_y_desc">Vertical offset of the icon from its original position (default 0)</string>
+    <string name="indicator_offset_x">Indicator horizontal offset</string>
+    <string name="indicator_offset_x_desc">Horizontal offset of the loading indicator from its original position (default 0)</string>
+    <string name="indicator_offset_y">Indicator vertical offset</string>
+    <string name="indicator_offset_y_desc">Vertical offset of the loading indicator from its original position (default 0)</string>
+    <string name="morph_shape_size">Indicator size</string>
+    <string name="morph_shape_size_desc">Indicator diameter as a multiple of the icon size</string>
+    <string name="morph_shape_size_value">%.2f×</string>
+    <string name="morph_shape_color">Indicator color</string>
+    <string name="morph_shape_color_desc">Where the indicator takes its color from</string>
+    <string name="morph_color_monet">Follow system color</string>
+    <string name="morph_color_icon">Follow app icon (experimental)</string>
+    <string name="replace_icon">Replace icon retrieval method</string>
+    <string name="replace_icon_desc">Ignore the app-provided icon and fetch it from the system package service (follows themed icon packs); keep the SplashScreen animation provided by the app when present</string>
+
+    <!-- Background page -->
+    <string name="change_bg_color">Replace background color</string>
+    <string name="not_change_bg_color">Do not replace background color</string>
+    <string name="from_icon">Sample from icon</string>
+    <string name="from_monet">Follow system color</string>
+    <string name="from_custom">Custom color</string>
+    <string name="color_mode">Color mode</string>
+    <string name="light_color">Light</string>
+    <string name="dark_color">Dark</string>
+    <string name="follow_system">Follow system</string>
+    <string name="set_custom_bg_color">Custom background color</string>
+    <string name="set_custom_bg_color_light">Custom light color</string>
+    <string name="set_custom_bg_color_dark">Custom dark color</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+
+    <!-- Miscellaneous page -->
+    <string name="misc_placeholder">Coming soon</string>
+    <string name="remove_icon">Remove icon</string>
+    <string name="remove_icon_desc">Hide the app icon on the SplashScreen</string>
+    <string name="remove_branding_image">Remove bottom image</string>
+    <string name="remove_branding_image_desc">Hide the branding image at the bottom of the SplashScreen</string>
+
+    <!-- Bottom page · app name -->
+    <string name="group_app_name">App name</string>
+    <string name="show_app_name">Show app name</string>
+    <string name="show_app_name_desc">Show the app name on the SplashScreen</string>
+    <string name="app_name_text_size">Text size</string>
+    <string name="app_name_text_size_desc">Font size of the app name</string>
+    <string name="app_name_text_size_value">%1$d sp</string>
+    <string name="app_name_offset_x">Horizontal offset</string>
+    <string name="app_name_offset_x_desc">Horizontal offset of the app name from its default position (default 0)</string>
+    <string name="app_name_offset_y">Vertical offset</string>
+    <string name="app_name_offset_y_desc">Vertical offset of the app name from its default position (default 0)</string>
+    <string name="app_name_color">Color</string>
+    <string name="app_name_color_desc">Color source for the app name</string>
+    <string name="app_name_color_icon">Follow icon color</string>
+    <string name="app_name_color_custom">Custom color</string>
+    <string name="app_name_color_system">Follow system color</string>
+    <string name="app_name_custom_color">Custom color</string>
+    <string name="app_name_position">Display position</string>
+    <string name="app_name_position_desc">Change the default display position</string>
+    <string name="app_name_position_below_icon">Directly below the icon</string>
+    <string name="app_name_position_bottom">Bottom</string>
+    <string name="app_name_font_weight">Font weight</string>
+    <string name="app_name_font_weight_desc">Font weight of the app name (100-900)</string>
+    <string name="app_name_use_english">Use English text</string>
+    <string name="app_name_use_english_desc">Use the English name when the app provides it, otherwise the default</string>
+    <string name="app_name_font">Custom font</string>
+    <string name="app_name_font_none">Not selected</string>
+    <string name="app_name_font_clear">Clear custom font</string>
+    <string name="app_name_font_failed">Failed to load font</string>
+    <string name="enable_hot_start_splash">Apply SplashScreen to warm starts</string>
+    <string name="enable_hot_start_splash_desc">Also show the SplashScreen when an app is restored from the background, instead of using its task snapshot</string>
+    <string name="min_splash_show">Custom minimum splash duration</string>
+    <string name="min_splash_show_desc">This may slow down app startup</string>
+    <string name="min_splash_show_ms">Duration</string>
+    <string name="min_splash_show_ms_desc">Enter the value in milliseconds</string>
+    <string name="min_splash_show_warn_title">Large value</string>
+    <string name="min_splash_show_warn_message">This value is large and will noticeably slow down app launches. Set it anyway?</string>
+
+    <!-- About -->
+    <string name="module_version">Module version</string>
+    <string name="open_source_address">Source code</string>
+    <string name="open_source_url">https://github.com/Nevkythera/ColorOS-SplashScreen-Evolution</string>
+    <string name="coming_soon">Coming soon</string>
+    <string name="module_author">Module author</string>
+    <string name="coolapk_homepage">Coolapk profile</string>
+    <string name="telegram_group">Group link</string>
+    <string name="telegram_group_desc">Telegram group</string>
+
+    <!-- About hero (top of the About page) -->
+    <string name="about_hero_title">CSE</string>
+    <!--
+        Secondary line shown under the main title.
+        ★ 英文主标题本身就是缩写 CSE，所以这里补的是全称；
+          中文主标题是"COS遮罩进化"，副行给缩写 CSE 起到补英文名的作
+          用。见 MainScreen 里决定取哪个字符串的分支。
+    -->
+    <string name="about_hero_title_en">ColorOS SplashScreen Evolution</string>
+    <!-- Home top app bar title (English) -->
+    <string name="about_hero_short">CSE</string>
+    <string name="about_hero_subtitle">Restore and customize the native SplashScreen on ColorOS</string>
+    <string name="about_hero_subtitle_en">Restore and customize the native SplashScreen on ColorOS</string>
+    <!-- Version suffix, rendered as "1.1(60)" — version name + version ID in parentheses -->
+    <string name="about_version_with_id">%1$s(%2$d)</string>
+
+    <!-- Language switcher (App configuration) -->
+    <string name="language">Language</string>
+    <string name="language_desc">Set the display language of the module interface</string>
+    <string name="language_follow_system">Follow system</string>
+    <string name="language_zh_cn">简体中文</string>
+    <string name="language_en">English</string>
+    <string name="language_ai_note">Translated by AI, may contain inaccuracies.</string>
+    <string name="feature_extra">Restore AOSP transitions</string>
+    <string name="feature_extra_desc">Restore AOSP activity transitions and preback animation</string>
+    <string name="color_hex_label">Hex (#AARRGGBB)</string>
+    <string name="color_hex_invalid">Enter 8 hex digits, e.g. #00000000</string>
+    <string name="pb_bg_blur_enabled">Preback background blur</string>
+    <string name="pb_bg_blur_enabled_desc">Apply a gaussian blur to the preback background; a default radius is applied automatically, and you can fine-tune the radius and layer blur</string>
+    <string name="pb_bg_blur">Blur radius</string>
+    <string name="pb_bg_blur_desc">Blur radius (stored in dp, shown as the effective pixel value); 0 shows no blur. Radius animates down to 0 on commit / cancel</string>
+    <string name="pb_bg_blur_px_fmt" formatted="false">%1$d dp · %2$d px actual</string>
+    <string name="pb_bg_blur_off">Off</string>
+    <string name="pb_layer_blur">Full blur effect</string>
+    <string name="pb_layer_blur_desc">Blur the whole screen while the preback animation plays (experimental)</string>
+    <string name="aosp_transition">Restore AOSP transition animations</string>
+    <string name="aosp_transition_desc">Restore activity transitions to AOSP</string>
+    <string name="detailed_log">Detailed logging</string>
+    <string name="detailed_log_desc">Write module runtime details to logcat for troubleshooting; when off only warnings and errors are kept</string>
+    <string name="splash_image">Custom background image</string>
+    <string name="splash_image_desc">Use a PNG image, GIF or MP4 video as the splash background</string>
+    <string name="splash_image_pick">Pick image</string>
+    <string name="splash_image_alpha">Image opacity</string>
+    <string name="splash_image_none">Not selected</string>
+    <string name="splash_image_kind_png">PNG image</string>
+    <string name="splash_image_kind_gif">GIF image</string>
+    <string name="splash_image_kind_video">MP4 video</string>
+    <string name="splash_image_save_failed">Failed to save the image</string>
+    <string name="crop_rotate">Rotate</string>
+
+    <string name="donate">Donate</string>
+    <string name="donate_desc">Support the development!</string>
+    <string name="donate_thanks">Thank you for your support!</string>
+    <string name="donate_hint">Long-press the image to save to gallery</string>
+    <string name="donate_saved">Saved to gallery</string>
+    <string name="donate_save_failed">Failed to save</string>
+
+    <!-- Credits -->
+    <string name="credits_title">Credits</string>
+    <string name="credits_desc">The following projects provided reference and inspiration for this module — please consider supporting them</string>
+    <string name="project_splash_evolution">RestoreSplashScreen</string>
+    <string name="project_splash_evolution_url">https://github.com/GSWXXN/RestoreSplashScreen/tree/Compose</string>
+    <string name="project_mcga">MCGA</string>
+    <string name="project_mcga_url">https://github.com/JiaGuZhuangZhi/MCGA</string>
+
+    <!-- Restart menu -->
+    <string name="restart_systemui">Restart System UI</string>
+    <string name="restart_title">Restart</string>
+    <string name="restart_device">Reboot system</string>
+    <string name="restart_launcher">Restart launcher</string>
+    <string name="reboot_done">Reboot requested</string>
+    <string name="reboot_confirm_message">Reboot the system?</string>
+    <string name="restart_confirm_message">Restart System UI?</string>
+    <string name="restart_launcher_confirm_message">Restart the launcher? It will blink and come back automatically, then the animation settings take effect.</string>
+    <string name="restart_done">System UI restart requested</string>
+    <string name="restart_failed">Restart failed: root access required</string>
+
+    <!-- Common states / dialogs -->
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_confirm">OK</string>
+    <string name="state_detecting">Detecting…</string>
+    <string name="switch_failed">Switch failed, please try again</string>
+    <string name="root_not_detected">Not detected</string>
+    <string name="root_unknown_scheme">Unknown root solution</string>
+    <string name="root_unknown_version">Unknown</string>
+    <string name="value_none">—</string>
+    <string name="aosp_transition_page_title">AOSP transition animations</string>
+    <string name="aosp_transition_master_title">Master switch</string>
+    <string name="aosp_transition_master_desc">Revert activity transitions to native AOSP (takes effect after restarting System UI)</string>
+    <string name="aosp_transition_group_sub">Sub settings</string>
+    <string name="aosp_transition_note">Restore AOSP cross-Activity animations and preback animations. Experimental feature; a system restart is required.</string>
+    <string name="feature_module_group">Module features</string>
+
+    <!-- v285: Pixel-style desktop animation (was "Launcher unlock animation" in v283; single switch, no styles) -->
+    <string name="feature_systemui">System UI</string>
+    <string name="feature_lockscreen">Lock screen</string>
+    <string name="pin_m3e_title">md3 password keypad</string>
+    <string name="pin_m3e_desc">Replace the lockscreen PIN keypad with M3E-style buttons (deform on press).</string>
+    <string name="feature_launcher_unlock_anim">Launcher</string>
+        <string name="unlock_anim_enter_title">Pixel-style enter-launcher animation</string>
+    <string name="unlock_anim_enter_desc">Per-icon unlock-to-home animation parameters</string>
+    <string name="unlock_anim_enter_note">Per-icon unlock-to-home animation (shrink back from screen center + staggered rings + fade-in). Curve fixed to steep decelerate. All changes take effect on the next unlock without restarting; ignored while the master switch is off.</string>
+<string name="unlock_anim_master_title">Master switch</string>
+    <string name="unlock_anim_group_shape">Scale &amp; translation</string>
+    <string name="unlock_anim_group_stagger">Stagger (rings)</string>
+    <string name="unlock_anim_group_motion">Timing</string>
+    <string name="unlock_anim_start_scale">Start scale</string>
+    <string name="unlock_anim_start_scale_desc">Icon start size (%); also how close it starts to screen center</string>
+    <string name="unlock_anim_trans_factor">Translation factor</string>
+    <string name="unlock_anim_trans_factor_desc">Shrink-toward-center translation multiplier (%), 0 = scale only</string>
+    <string name="unlock_anim_ring_count">Stagger rings</string>
+    <string name="unlock_anim_ring_count_desc">Layers by distance to grid center; 1 = all together</string>
+    <string name="unlock_anim_ring_delay">Ring delay</string>
+    <string name="unlock_anim_icon_duration">Per-icon duration</string>
+    <string name="unlock_anim_fade_duration">Per-icon fade duration</string>
+    <string name="unlock_anim_start_delay">Overall start delay</string>
+
+    <string name="icon_dynamic_radius_title">Disable icon stretch deformation</string>
+    <string name="icon_dynamic_radius_desc">When using irregular icon packs, prevent launcher icons from being stretched during app open/close animations; scale only.</string>
+    <string name="scope_title">Scope</string>
+    <string name="scope_desc">SplashScreen scope</string>
+    <string name="scope_mode_whitelist">Whitelist mode</string>
+    <string name="scope_mode_blacklist">Blacklist mode</string>
+    <string name="scope_whitelist_hint">Only selected apps are taken over by this module</string>
+    <string name="scope_blacklist_hint">Selected apps are NOT taken over; all others are</string>
+    <string name="scope_show_system_apps">Show system apps</string>
+    <string name="scope_loading">Loading app list…</string>
+    <string name="scope_no_apps">No apps to show</string>
+    <string name="more">More</string>
+    <string name="scope_search_hint">Search apps or packages</string>
+    <string name="unlock_anim_master_desc">Icon animation when entering the home screen.</string>
+    <string name="author_dialog_script"></string>
+    <string name="author_dialog_title"></string>
+    <string name="ok">OK</string>
+
+    <!-- v494: Force show splash screen -->
+    <string name="force_show_splash_title">Force show splash screen</string>
+    <string name="force_show_splash_desc">Force a splash screen for selected apps even when they opt out of the launch preview. Runs in the system framework; reboot the phone after installing this version.</string>
+    <string name="force_show_splash_scope_title">Apps to force splash screen</string>
+    <string name="force_show_splash_scope_desc">Select the apps that need a splash screen. Unselected apps keep the system default behavior.</string>
+    <string name="force_show_splash_reduce">Reduce unnecessary splash screens</string>
+    <string name="force_show_splash_reduce_desc">Only show when launched from the home screen, notifications or other system surfaces, avoiding unwanted splashes on in-app transitions</string>
+    <!-- v518: App theme / appearance -->
+    <string name="feature_appearance">Appearance</string>
+    <string name="feature_appearance_desc">App theme style and color source</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="ui_theme">App theme</string>
+    <string name="ui_theme_m3e">Material 3 Expressive (default)</string>
+    <string name="ui_theme_coui">COUI 17 (ColorOS style)</string>
+    <string name="coui_monet">Enable Monet colors</string>
+    <string name="coui_monet_desc">Dynamic colors from wallpaper, COUI theme only</string>
+</resources>

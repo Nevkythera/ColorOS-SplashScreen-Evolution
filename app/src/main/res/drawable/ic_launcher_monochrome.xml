@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主图标单色层（v309）：纯白剪影（人物 + CSE），**仅 alpha 参与系统取色**。
+
+  规范（Android 自适应图标文档 / Material You 主题图标）：monochrome 层必须
+  是纯白填充的剪影，系统/启动器在主题图标模式下用壁纸派生的主题色整体染色，
+  填充色本身被忽略。v296-v300 直接引用带烘焙色的前景位图，部分启动器
+  （ColorOS）的染色非完全替换式，烘焙的蓝绿色素会透出，表现为「不跟随
+  系统取色、都是墨蓝色」（用户反馈）。本版改为规范纯白剪影。
+
+  资源：drawable-nodpi/ic_main_mono.png（192x192，build_icon_v309.py 从
+  psp 源重放生成，与前景 alpha 逐像素一致）。
+  主题图标模式与日/夜无关（系统统一染色），drawable-night 变体同引此资源。
+-->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_main_mono" />

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        v345：基础主题不能钉死 Light —— App 内部 Compose 会跟随系统深色，
+        但 Activity 的 window / 系统栏层面属性仍来自这里。用 Material3 的
+        DayNight 主题，让窗口背景、系统栏图标配色随系统自动切换，
+        避免深色模式下残留黑色文字/按钮。
+    -->
+    <style name="Theme.CSE" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <!--
+            v528：输入框位于 overlay 承载（与 Activity 同一个全屏窗口）。用 adjustNothing
+            保证 Activity 绝不随键盘平移/缩放；由 COUI DialogContentLayout 自己读取
+            WindowInsets.ime 把面板抬到键盘之上（defaultWindowInsetsPadding=true）。
+            v527 的 adjustResize 下 edge-to-edge 不重排、且 COUI padding 被关掉，
+            真机表现就是「dialog 不上移、被键盘遮住」。
+        -->
+        <item name="android:windowSoftInputMode">adjustNothing</item>
+    </style>
+</resources>

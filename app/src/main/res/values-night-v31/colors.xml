@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  v312：桌面图标**跟随系统明暗方案**取色（API 31+）：
+    · 深色模式：背景暗（system_accent1_700）+ 文字亮（system_accent1_200）
+  与应用内 DynamicLauncherIcon / Compose dynamicColorScheme 的取色**逐档对齐**：
+  反编译 material3 1.4.0-alpha16 DynamicTonalPaletteKt 实证——
+  浅色 primaryContainer=accent1_100、primary=accent1_600；
+  深色 primaryContainer=Primary30=accent1_700、primary=Primary80=accent1_200。
+-->
+<resources>
+    <color name="ic_launcher_background">@android:color/system_accent1_700</color>
+    <color name="ic_launcher_foreground">@android:color/system_accent1_200</color>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  v317：桌面图标取色**与应用内 Compose 主题逐档对齐**（v312 曾偏一档：
+    accent1_200/_0，桌面四叶草近白、与模块内深青四叶草不一致）：
+    · 浅色模式：背景=primaryContainer=accent1_100 + 图形=primary=accent1_600
+  机制同 LSPosed Manager（adaptive-icon 各层引 color 资源，v31 配置指
+  @android:color/system_accent1_*），launcher 渲染即取色，不依赖主题图标开关。
+-->
+<resources>
+    <color name="ic_launcher_background">@android:color/system_accent1_100</color>
+    <color name="ic_launcher_foreground">@android:color/system_accent1_600</color>
+</resources>

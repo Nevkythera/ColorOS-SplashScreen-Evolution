@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主图标前景（v312 拆层动态染色）：
+    · 人物像素画（含浅蓝圆底）原样保留，不参与染色；
+    · CSE 字样由烘焙暗蓝改为**纯白剪影 + tint 动态取色**
+      （@color/ic_launcher_foreground：浅色模式 system_accent1_0 暗字，
+       深色模式 system_accent1_100 亮字，跟随壁纸 monet 派生）。
+  拆层前后 alpha 与原合成位图 ic_launcher_pixel_fg 逐像素一致
+  （person | cse 并集 0 差异，自检通过），仅 CSE 颜色由烘焙改动态。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <bitmap android:src="@drawable/ic_main_person" />
+    </item>
+    <item>
+        <bitmap
+            android:src="@drawable/ic_main_cse"
+            android:tint="@color/ic_launcher_foreground" />
+    </item>
+</layer-list>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色模式兜底（API < 31；minSdk=35 实际走不到）：暗底 + 亮字。
+-->
+<resources>
+    <color name="ic_launcher_background">#FF0B3E50</color>
+    <color name="ic_launcher_foreground">#FF77D2FA</color>
+</resources>

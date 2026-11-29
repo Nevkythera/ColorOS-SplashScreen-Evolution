@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  备用图标前景（v312 拆层动态染色）：
+    · 四叶草染 @color/ic_launcher_foreground（浅色暗 / 深色亮，monet 取色）；
+    · CSE knockout 染 @color/ic_launcher_background（与背景同色透字母）。
+  拆层前后 alpha 与原合成位图 ic_launcher_pixel_fg_backup 逐像素一致
+  （clover | cse 并集 0 差异，自检通过）。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <bitmap
+            android:src="@drawable/ic_bu_clover"
+            android:tint="@color/ic_launcher_foreground" />
+    </item>
+    <item>
+        <bitmap
+            android:src="@drawable/ic_bu_cse"
+            android:tint="@color/ic_launcher_background" />
+    </item>
+</layer-list>

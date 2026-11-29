@@ -1,0 +1,207 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.Nevkythera.ColorOSSplashScreenEvolution"
+    compileSdk = 37
+    // 离线沙箱内只安装了 36.0.0，显式指定避免 AGP 回落到默认的 35.0.0
+    buildToolsVersion = "36.0.0"
+
+    defaultConfig {
+        applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
+        minSdk = 36
+        targetSdk = 37
+        versionCode = 536
+        // v536：重启菜单改用 COUI 原生 OverlayListDialog；修应用列表顶栏硬切模糊；
+        //       恢复顶栏 action 按钮按压形变（屏蔽整栏 draggable）；应用列表行控件全量 COUI 化。
+        //       v535：COUI 悬浮底栏随容器滚动显隐（复用原生 FloatingNavigationBar 的 visible）。
+        versionName = "2.2.14"
+
+        // 仅打包 arm64-v8a 原生库
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    buildTypes {
+        release {
+            // 开启 R8 收缩 + 混淆：把 material3/compose 等依赖的未用代码裁掉，
+            // 体积从 ~43MB 压到 10MB 级别。proguard-rules.pro 已保留 libxposed 入口类。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// 仅把 androidx.compose.material3:material3 钉在 1.4.0-alpha16（保留 MD3E
+// expressive API）。material-kolor 5.x 传递依赖 material3 1.12（要求 AGP 9.1），
+// 这里强制回落到工程版本即可规避，而不去动其余 androidx.compose.*（否则会破坏
+// miuix-blur 经 Compose Multiplatform 映射来的 runtime-retain 等构件的正常解析）。
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "androidx.compose.material3" && requested.name == "material3") {
+            useVersion("1.4.0-alpha16")
+        }
+    }
+}
+
+dependencies {
+    // AOSP 版预测返回动画实现（纯 JVM 模块编译，内含移植的 CrossActivityBackAnimation）
+    implementation(project(":hidden-api"))
+    // LSPosed (libxposed) API 102 —— 仅编译期依赖，运行期由框架注入实现
+    compileOnly("io.github.libxposed:api:102.0.0")
+    // 模块设置界面侧的框架服务桥接：用于判定"模块是否已激活"
+    // （XposedServiceHelper 绑定成功 = 已激活）、读写远程偏好。
+    //
+    //  - 102.0.0 的 AAR 元数据声明 minCompileSdk=37，而 AGP 8.13 上限是 36，
+    //    直接依赖会报 "requires compile against version 37 or later"。
+    //    已通过 gradle.properties 里的 android.experimental.disableCompileSdkChecks
+    //    关闭该元数据校验——102 的字节码实际并未引用 API 37 的符号。
+    //    若以后补装了 android-37 平台，可去掉该开关并改回 compileSdk 37。
+    //  - 102 与 101 的 POM 都把 kotlin-stdlib 写死为 2.2.10（compile 作用域），
+    //    其元数据版本 2.2.0 与工程使用的 Kotlin 2.0.21 编译器不兼容，
+    //    会导致 "Module was compiled with an incompatible version of Kotlin"。
+    //    因此显式 exclude —— 工程自身的 Kotlin 版本已由 kotlin-android 插件注入。
+    implementation("io.github.libxposed:service:102.0.0") {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
+
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
+    // v284：LifecycleResumeEffect —— 首页「作用域完整性检测」在回到前台时刷新
+    // （用户在 LSPosed 管理器里补完作用域再返回 App，卡片应立即反映新状态）。
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
+    // 应用内语言切换（AppCompatDelegate.setApplicationLocales）。
+    //
+    //   本模块的 Activity 并不继承 AppCompatActivity（用的是 ComponentActivity +
+    //   Compose 原生主题），所以 appcompat 不参与界面渲染，不会有主题冲突。
+    //   若以后要换成纯 AndroidX 方案，可改用
+    //   `androidx.core:core` 的 LocaleManagerCompat + 手动 recreate。
+    implementation("androidx.appcompat:appcompat:1.7.1")
+
+    // 图标取色（从图标提取主色做背景色）—— 与 RestoreSplashScreen 一致
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
+    // 导航 + 共享元素过渡动画（MCGA 式页面跳转）
+    implementation("androidx.navigation:navigation-compose:2.9.6")
+
+    // 顶栏 / 底栏实时玻璃模糊：miuix-blur 的「记录端 LayerBackdrop + 采样端 drawBackdrop」。
+    //   ⚠️ 版本不能随便抬：0.9.2 起是用 Kotlin 2.4.0 编的，元数据版本超出了本工程
+    //   Kotlin 2.2.0 能读的上限（其上限是 2.3.0），编译会报 “incompatible version of
+    //   Kotlin”。0.9.1 用的是 Kotlin 2.3.21（元数据 2.3.0），可直接用。
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.1")
+
+    // 背景自定义颜色选择器（MCGA 同款）
+    implementation("com.github.skydoves:colorpicker-compose:1.1.2")
+
+    // ===================== COUI 17（主题 B：ColorOS 17 风格）=====================
+    // KMP→androidx 坐标映射在本工程已有先例（miuix-blur-android），可直接使用。
+    // 2.1.0 = ColorOS 17 设计；其色通过桥接映射给现有 M3E 组件，外观页用 COUI 原生组件。
+    val coui = "2.1.0"
+    implementation("io.github.suqi8.coui.kmp:coui-ui-android:$coui") {
+        // 工程已源码 vendoring material-kolor 6.0.0（包名 com.materialkolor.*）。
+        // COUI 传递的 material-color-utilities 5.0.0 存在同类名冲突风险，先排除；
+        // 若 Monet 模式运行期报 NoClassDefFoundError 再去掉 exclude。
+        exclude(group = "com.materialkolor", module = "material-color-utilities")
+    }
+    // Preference 系列是独立模块：外观页用到 PreferenceCategory/Card/*Preference，
+    // 显式声明，避免 coui-ui 未传递导致编译找不到类。
+    implementation("io.github.suqi8.coui.kmp:coui-preference-android:$coui") {
+        exclude(group = "com.materialkolor", module = "material-color-utilities")
+    }
+    // v522：COUI 内部模糊引擎（coui-blur）。COUI 原生控件（FloatingNavigationBar /
+    // SegmentButton / SearchBar / ListPopup / Dialog）的完整材质与动效依赖
+    // LocalMaterialBackdrop / LocalPopupMaterialBlur 两个 provider；本模块用 coui-blur
+    // 记录页面内容并实现这两个 provider，从而让所有 COUI 控件拿到 ColorOS 17 原生模糊。
+    // 项目专为 ColorOS 17 设计，统一走 COUI 内部方案（不再使用 OPPO 私有 API 反射）。
+    implementation("io.github.suqi8.coui.kmp:coui-blur-android:$coui") {
+        exclude(group = "com.materialkolor", module = "material-color-utilities")
+    }
+    // COUI 原生 FloatingNavigationBarItem 只接受 ImageVector；coui-icons 提供 ColorOS 17
+    // 官方 Home/Settings/Info 矢量图标（COUIIcons.Home 等），保证导航栏观感与系统一致。
+    implementation("io.github.suqi8.coui.kmp:coui-icons-android:$coui") {
+        exclude(group = "com.materialkolor", module = "material-color-utilities")
+    }
+
+    // v525：COUI 的 OverlayDialog / OverlayDropdownPopup 内部用 NavigationBackHandler，
+    // 需要 LocalNavigationEventDispatcherOwner。COUI 2.1.0 只以 runtime scope 传递
+    // navigationevent-compose，编译期 classpath 不可见，这里显式声明（版本与 COUI 对齐）。
+    implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
+
+    // Jetpack Compose —— 不使用 compose-bom。
+    //
+    // 原因：compose-bom 2025.10.00 对 material3 施加了 `strictly 1.4.0` 约束，
+    // 会把任何显式指定的 alpha 版本强制解析回 1.4.0；而 material3 1.4.0 正式版
+    // 把 MaterialExpressiveTheme / MotionScheme / expressiveXxxColorScheme /
+    // ExperimentalMaterial3ExpressiveApi 全部标为 internal，模块侧无法引用。
+    // 因此这里放弃 BOM，逐项显式固定版本。
+    val composeUi = "1.9.3"
+    implementation("androidx.compose.material3:material3:1.4.0-alpha16")
+    implementation("androidx.compose.ui:ui:$composeUi")
+    implementation("androidx.compose.ui:ui-graphics:$composeUi")
+    // MD3E 加载指示器的官方形状库（RoundedPolygon / Morph / MaterialShapes）。
+    // material3 只是传递依赖它，这里显式声明以便直接 import 使用官方形状。
+    implementation("androidx.graphics:graphics-shapes:1.0.1")
+    implementation("androidx.compose.ui:ui-tooling-preview:$composeUi")
+    debugImplementation("androidx.compose.ui:ui-tooling:$composeUi")
+
+    // M3E 配色引擎：复刻 Amalor 所使用的 material-kolor（Material 3 Expressive 动态配色）。
+    //
+    //   工具链已升到 **Kotlin 2.4.10**（见根目录 build.gradle.kts），取色引擎随之切到
+    //   **material-kolor 6.0.0** —— 6.0 起库拆成多模块，仍沿用**源码 vendoring**方式引入，
+    //   避免预编译 AAR 反向拉入 material3 1.12（要求 AGP 9.1）打乱本工程的版本锁定：
+    //     · material-color-utilities 6.0.0 —— 取色引擎（由 Google 上游 Kotlin 源码生成），
+    //       含 SPEC_2021 / SPEC_2025 / **SPEC_2026** 三档 ColorSpec；
+    //     · material-kolor-core 6.0.0      —— PaletteStyle、MaterialKolors 等（不含 material3）；
+    //     · material-kolor-material3 6.0.0 —— dynamicColorScheme / DynamicMaterialExpressiveTheme。
+    //   三者以 `com.materialkolor` 包名整棵放入 app/src/main/java/com/materialkolor/，
+    //   由工程自身的 Kotlin 2.4.10 + Compose 1.9.3 编译。AppTheme 当前使用 SPEC_2026。
+    //
+    //   vendoring 时做的两处裁剪（否则无法在本工程编译）：
+    //     · 删除 `dev.drewhamilton.poko.Poko` 注解（7 个文件）—— 只是给 data class 生成
+    //       equals/hashCode，编译期注解，去掉后语义不变；
+    //     · 删除 `serialization/` 子模块 —— 依赖 kotlinx.serialization，本工程未引入也未使用。
+    //
+    // 引擎的纯-Kotlin 运行时依赖（保持库完整、未用控件可编译）：
+    //   colormath：ktx/Color.kt 与 internal/ColorMath.kt 用于 HSL/RGB/LAB 互转。
+    //   排除其 kotlin-stdlib，改由工程自有 Kotlin 版本提供。
+    implementation("com.github.ajalt.colormath:colormath-jvm:3.6.1") {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
+
+    // v317：纯 JVM 单测（只有用到无 Android 依赖的工具类）
+    // —— SqliteRawReader 全靠手写的位运算去读 LSPosed 的模块库，必须对着
+    //    真实 SQLite 产物在单测里验证，否则错一个字节就是静默失效。
+    testImplementation("junit:junit:4.13.2")
+}
+

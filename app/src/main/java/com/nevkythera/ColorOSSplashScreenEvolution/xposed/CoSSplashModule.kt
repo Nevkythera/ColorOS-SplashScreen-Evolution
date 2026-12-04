@@ -17547,11 +17547,15 @@ class CoSSplashModule : XposedModule() {
     /** 切进密码盘——登记入场（真正开播等视图露出）+ 遮罩淡入。 */
     private fun onPinResumed(controller: Any) {
         val kb = pinControllerKeyboards[controller] ?: return
+        // v538：无条件登记入场。原实现在 keyboard 尚未 attach 时直接 return，
+        // 连 pendingAppear 都不置——冷启动 onResume 早于 attach 时入场信号
+        // 彻底丢失。requestAppear 只置标志，未 attach 也安全；attach 后由
+        // tickVisibility（OnPreDraw + 独立 watchdog 双驱动）消费。
+        kb.requestAppear()
         if (!kb.isAttachedToWindow) return
         refreshPinColors(controller)
         // v409：滑回 PIN 页时容器常已重建，目标引用失效就重扫一次。
         ensurePinTintTargets(controller, kb)
-        kb.requestAppear()
     }
 
     /**

@@ -1717,7 +1717,54 @@ class M3EPinKeyboard(
     /** v416b：第二个需逐帧压制的 COUI 遗留 view（可变长 PIN 的右上角确认箭头）。 */
     var suppressViewExtra: View? = null
 
-    private val preDrawListener = ViewTreeObserver.OnPreDrawListener { onPreDrawTick() }
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener { tickVisibility() }
+
+    /**
+     * v538：独立可见性看门狗——不依赖 ViewTreeObserver。
+     *
+     * 冷启动实测故障：密码盘只剩遮罩、所有按键不可见但触摸有效。根因是
+     * v434/v455 把「入场触发」与「卡死兜底」全部挂在同一个 [preDrawListener]
+     * 上，而它只在 [onAttachedToWindow] 注册一次且当时用 runCatching 静默吞
+     * 异常。SystemUI 冷启动时 PIN 页会被反复重建，一旦这次注册落在已经
+     * 失效的 observer 上（addOnPreDrawListener 抛 IllegalStateException），
+     * 或页面 GONE 期间 pendingAppear 始终无法被消费，键盘就永久停在
+     * alpha=0；遮罩则由独立的 [M3EScrimDriver] Choreographer 循环照常显示，
+     * 于是呈现「只有遮罩、没有键盘」。
+     *
+     * 这里用与遮罩同款的 Choreographer 帧循环做第二驱动源，和 OnPreDraw
+     * 共用同一个 [tickVisibility] 状态机（状态字段共用，天然去重），
+     * 任一驱动源存活即可保证入场一定执行。旧实例 detach 即自行收手，
+     * 不会把动画跑在已下树的键盘上。
+     */
+    private val visibilityChoreographer = Choreographer.getInstance()
+
+    @Volatile
+    private var visibilityWatchdogRunning = false
+
+    private val visibilityWatchdogFrame = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!visibilityWatchdogRunning) return
+            if (!isAttachedToWindow) {
+                stopVisibilityWatchdog()
+                return
+            }
+            tickVisibility()
+            if (visibilityWatchdogRunning) {
+                visibilityChoreographer.postFrameCallback(this)
+            }
+        }
+    }
+
+    private fun startVisibilityWatchdog() {
+        if (visibilityWatchdogRunning) return
+        visibilityWatchdogRunning = true
+        visibilityChoreographer.postFrameCallback(visibilityWatchdogFrame)
+    }
+
+    private fun stopVisibilityWatchdog() {
+        visibilityWatchdogRunning = false
+        visibilityChoreographer.removeFrameCallback(visibilityWatchdogFrame)
+    }
 
     init {
         orientation = VERTICAL
@@ -1847,7 +1894,7 @@ class M3EPinKeyboard(
     /**
      * 请求入场逐层动画。
      *
-     * **v434：改为只登记 [pendingAppear]**，真正的开播交由 [onPreDrawTick]
+     * **v434：改为只登记 [pendingAppear]**，真正的开播交由 [tickVisibility]
      * 每帧在 `isShown` 成立时驱动——不再走 `postDelayed(doStartAppear, 120)`。
      * 原因：冷启动 SystemUI 早期 OPPO 会反复重建 PIN 页，postDelayed 的入场
      * 任务偶发跑在已下树的旧键盘实例上，新键盘的按钮/指示器永远收不到 appear
@@ -1859,7 +1906,7 @@ class M3EPinKeyboard(
     }
 
     /**
-     * 落定入场时机（v434 起开播由 [onPreDrawTick] 每帧驱动，这里仅登记
+     * 落定入场时机（v434 起开播由 [tickVisibility] 每帧驱动，这里仅登记
      * [pendingAppear] 以复用节流语义，不再自行 postDelayed）。
      */
     private fun scheduleAppear() {
@@ -2116,13 +2163,17 @@ class M3EPinKeyboard(
         alpha >= 0.99f && buttons.none { it.visibility == VISIBLE && it.alpha < 0.99f }
 
     /**
-     * 每帧前检查 isShown 的**边沿**——这是唯一不依赖任何 OPPO 内部类名、
-     * 又能在"页面真正露出"的那一刻触发的手段：
+     * 可见性状态机——检查 isShown 边沿与卡死态：
      *
      *   false → true：补播入场 + 通知遮罩淡入（任何驱动源漏掉都能兜住）
      *   true  → false：收尾（清掉待播任务）+ 通知遮罩淡出
+     *
+     * v538：由 [preDrawListener] 与 [visibilityWatchdogFrame] 两个独立驱动源
+     * 共同调用。所有状态字段（pendingAppear / lastShownState / stuckSinceMs /
+     * appearPlayed）都在这里独占修改，重入时天然幂等，不会重复播动画。
+     * 不再假设 OnPreDraw 是"唯一"驱动——冷启动竞态下它会失效。
      */
-    private fun onPreDrawTick(): Boolean {
+    private fun tickVisibility(): Boolean {
         // 逐帧压制 COUI 原生点阵 / 密码栏（见 suppressView 注释）。
         suppressView?.let { if (it.visibility != GONE) it.visibility = GONE }
         suppressViewExtra?.let { if (it.visibility != GONE) it.visibility = GONE }
@@ -2203,7 +2254,20 @@ class M3EPinKeyboard(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         lastShownState = isShown
+        // v538：注册失败必须可见——原先 runCatching 静默吞异常，冷启动时
+        // observer 偶发已 dead，导致唯一驱动源悄悄失效、无从排查。
         runCatching { viewTreeObserver.addOnPreDrawListener(preDrawListener) }
+            .onFailure {
+                android.util.Log.w(
+                    "M3EPinKeyboard",
+                    "preDraw listener register failed; watchdog only: $it"
+                )
+            }
+        // 第二驱动源：与遮罩同款 Choreographer 循环，不依赖 ViewTreeObserver。
+        startVisibilityWatchdog()
+        // attach 当帧立即跑一次：若此时已可见且 pendingAppear 已登记，
+        // 不必等下一帧 OnPreDraw（极端情况下它可能永不到来）。
+        tickVisibility()
     }
 
     // ===================== 退格键：按输入显隐 + 淡入淡出 =====================
@@ -2422,6 +2486,9 @@ class M3EPinKeyboard(
     }
 
     override fun onDetachedFromWindow() {
+        // v538：旧实例下树即停帧循环——绝不能把入场动画跑在已下树的键盘上
+        // （v434 注释里记录过这个坑）。
+        stopVisibilityWatchdog()
         runCatching {
             val vto = viewTreeObserver
             if (vto.isAlive) vto.removeOnPreDrawListener(preDrawListener)

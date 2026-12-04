@@ -193,6 +193,18 @@ class CoSSplashModule : XposedModule() {
         /** KeyGuardDismissedUtils：原生解锁动画（图标缩放 + 快捷栏上浮 + 淡入）承载体。 */
         const val CLS_KG_UTILS_B = "com.android.keyguardservice.b"
 
+        /**
+         * 系统桌面 17.6.3：解锁动画总闸从 `com.android.common.util.s6#j()` 迁到
+         * 默认包 `fk5#h()`；运行时类名就是 `fk5`（jadx 写到 defpackage/ 下）。
+         */
+        const val CLS_UNLOCK_GATE_NEW = "fk5"
+
+        /**
+         * 系统桌面 17.6.3：旧 `keyguardservice.b#t/s` 的标签/渲染优化迁到默认包
+         * `ac5#n/o(ViewGroup, boolean)`。
+         */
+        const val CLS_UNLOCK_RENDER_NEW = "ac5"
+
         // ---- Pixel（AOSP WorkspaceUnlockAnim）曲线常量 ----
 
         /**
@@ -19136,6 +19148,8 @@ class CoSSplashModule : XposedModule() {
 
     /** v286：桌面进程入口。四个 hook 各自独立安装，互不依赖。 */
     private fun installLauncherUnlockAnimHook(cl: ClassLoader) {
+        // v540：17.6.3 起 FastUnlock 链整段重排混淆，先探测新目标；命中即不再装旧目标。
+        if (installLauncherUnlockAnimHook1763(cl)) return
         installStage("L1_unlock_anim_gate") { installUnlockAnimGateHook(cl) }
         installStage("L2_unlock_clock_anim") { installUnlockClockAnimHook(cl) }
         installStage("L3_unlock_reveal_pixel") { installUnlockRevealPixelHook(cl) }
@@ -21846,5 +21860,311 @@ class CoSSplashModule : XposedModule() {
         } ?: return null
         m.isAccessible = true
         return m.invoke(null, *args)
+    }
+
+    // ===================== v540：系统桌面 17.6.3 新混淆链 =====================
+    //
+    // 17.6.3 把旧链整体重排，旧四个目标全部失配：
+    //   旧 L1  com.android.common.util.s6#j()Z        → 新 fk5#h()Z（默认包）
+    //   旧 L2  UnlockAnimHelper#e(...)                → 已内联进 b#a，主类消失
+    //   旧 L3  keyguardservice.b#b(7 参, AnimatorSet) → 新 b#a(Launcher, AnimatorSet,
+    //                                                    lp9, SWC, CellLayout):boolean
+    //   旧 L4  keyguardservice.b#t/s(ViewGroup, Z)    → 新 ac5#n/o(ViewGroup, Z)
+    //
+    // 新 b#a 内部：时钟动画非空 → animatorSet.play(clockSet) 并 return true；
+    // 否则调 ac5.a(...) 播图标/快捷栏动画并 return false。调用方据此决定是否再包一层
+    // RenderValueAnimator。我们整段替换 b#a，返回 true，让 animSet 不经 render 包装
+    // （旧版实测 render 包装会把动画压到 ~150ms），从而保住 Pixel 档的完整曲线。
+
+    /** 探测 17.6.3 新目标并安装；任一目标缺失即返回 false，交回旧链路。 */
+    private fun installLauncherUnlockAnimHook1763(cl: ClassLoader): Boolean {
+        val gate = runCatching {
+            cl.loadClass(CLS_UNLOCK_GATE_NEW).declaredMethods.firstOrNull {
+                it.name == "h" && it.parameterTypes.isEmpty() &&
+                    it.returnType == java.lang.Boolean.TYPE
+            }
+        }.getOrNull() ?: return false
+
+        val reveal = runCatching {
+            cl.loadClass(CLS_KG_UTILS_B).declaredMethods.firstOrNull {
+                it.name == "a" && it.parameterTypes.size == 5 &&
+                    it.parameterTypes[1] == android.animation.AnimatorSet::class.java &&
+                    it.parameterTypes[3].name.endsWith("ShortcutAndWidgetContainer")
+            }
+        }.getOrNull() ?: return false
+
+        val render = runCatching {
+            cl.loadClass(CLS_UNLOCK_RENDER_NEW).declaredMethods.firstOrNull {
+                it.name == "n" && it.parameterTypes.size == 2 &&
+                    ViewGroup::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                    it.parameterTypes[1] == java.lang.Boolean.TYPE
+            }
+        }.getOrNull() ?: return false
+
+        // N1：总闸。旧 s6.j() = isUnLockAnimDisable；新 fk5.h() 同义。
+        installStage("N1_unlock_anim_gate_1763") {
+            gate.isAccessible = true
+            var logged = false
+            hook(gate)
+                .setId("unlock_anim_gate_1763")
+                .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
+                .intercept { chain ->
+                    refreshConfigSilently()
+                    if (!UNLOCK_ANIM_ENABLED) {
+                        chain.proceed()
+                    } else {
+                        if (!logged) {
+                            logged = true
+                            cseLog(
+                                Log.INFO, TAG,
+                                "event=unlock_anim_gate result=forced " +
+                                    "target=$CLS_UNLOCK_GATE_NEW#h()Z -> false"
+                            )
+                        }
+                        false
+                    }
+                }
+            cseLog(
+                Log.INFO, TAG,
+                "event=install_hook result=ok id=unlock_anim_gate_1763 target=$CLS_UNLOCK_GATE_NEW#h()Z"
+            )
+        }
+
+        // N2：旧 L2 已内联进 b#a，整段替换时天然跳过时钟位移，无需单独 hook。
+        installStage("N2_unlock_clock_inlined_1763") {
+            cseLog(
+                Log.INFO, TAG,
+                "event=install_hook result=skipped id=unlock_clock_anim reason=inlined_into_b_a"
+            )
+        }
+
+        // N3：Pixel 档整段替换。返回 true = 告诉调用方不要再包 RenderValueAnimator。
+        installStage("N3_unlock_reveal_pixel_1763") {
+            reveal.isAccessible = true
+            var logged = false
+            hook(reveal)
+                .setId("unlock_reveal_pixel_1763")
+                .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
+                .intercept { chain ->
+                    refreshConfigSilently()
+                    if (!UNLOCK_ANIM_ENABLED || !UNLOCK_ENTER_ENABLED) {
+                        return@intercept chain.proceed()
+                    }
+                    val ok = runCatching {
+                        replaceUnlockAnimWithPixelReveal1763(chain.args, cl)
+                    }.isSuccess
+                    if (ok) {
+                        if (!logged) {
+                            logged = true
+                            cseLog(
+                                Log.INFO, TAG,
+                                "event=unlock_reveal_pixel result=replaced mode=pixel " +
+                                    "target=$CLS_KG_UTILS_B#a(5) return=true(skip_render_wrapper)"
+                            )
+                        }
+                        true
+                    } else {
+                        log(
+                            Log.WARN, TAG,
+                            "event=unlock_reveal_pixel result=fallback reason=replace_failed " +
+                                "-> native ColorOS anim"
+                        )
+                        chain.proceed()
+                    }
+                }
+            cseLog(
+                Log.INFO, TAG,
+                "event=install_hook result=ok id=unlock_reveal_pixel_1763 target=$CLS_KG_UTILS_B#a(5)"
+            )
+        }
+
+        // N4：新 ac5#n/o 承接旧 b.t/b.s。仅吞 true（清标签/切多节点）；false 是还原，放行。
+        installStage("N4_unlock_render_opt_1763") { installUnlockRenderOptHook1763(cl) }
+
+        cseLog(
+            Log.INFO, TAG,
+            "event=unlock_hook_layout result=new_1763 gate=$CLS_UNLOCK_GATE_NEW#h " +
+                "reveal=$CLS_KG_UTILS_B#a(5) render=$CLS_UNLOCK_RENDER_NEW#n/o"
+        )
+        return true
+    }
+
+    /** 17.6.3 版的 Pixel 替换体：参数布局与旧版不同，动画算法保持完全一致。 */
+    private fun replaceUnlockAnimWithPixelReveal1763(args: List<Any?>, cl: ClassLoader) {
+        val launcher = args[0]
+        val animSet = args[1] as? android.animation.AnimatorSet
+        // args[2] = lp9（锁屏时钟 bounds），Pixel 档不需要位移，直接忽略。
+        val container = args[3] as? ViewGroup ?: return
+        val cellLayout = args[4] as? ViewGroup
+
+        val workspace = runCatching {
+            launcher?.javaClass?.getMethod("getWorkspace")?.invoke(launcher)
+        }.getOrNull()
+        val hotseat = resolveWorkspacePart(workspace, "getHotseat")
+        val pageIndicator = resolveWorkspacePart(workspace, "getPageIndicator")
+
+        // ---- ① 复位：与新 b.a 调 ac5.a(...flags=0/1) 前的终态一致 ----
+        hotseat?.let { hs ->
+            runCatching {
+                hs.visibility = View.VISIBLE
+                hs.translationY = 0f
+                hs.alpha = 1f
+            }
+        }
+        pageIndicator?.let { runCatching { it.translationY = 0f } }
+        resolveBottomSearchView1763(cl)?.let { bs ->
+            runCatching {
+                bs.translationY = 0f
+                bs.alpha = 1f
+            }
+        }
+        runCatching {
+            val f = cl.loadClass(CLS_UNLOCK_RENDER_NEW)
+                .getDeclaredField("f").apply { isAccessible = true }
+            f.setBoolean(null, true)
+        }
+        runCatching { invokeAc5Static(cl, "l", 1, container) }
+        runCatching { invokeAc5Static(cl, "m", 1, cellLayout) }
+        val secondContainer = runCatching {
+            cellLayout?.javaClass?.getMethod("getShortcutsAndWidgets")?.invoke(cellLayout) as? ViewGroup
+        }.getOrNull()
+        if (secondContainer != null && secondContainer !== container) {
+            runCatching { invokeAc5Static(cl, "l", 1, secondContainer) }
+        }
+        runCatching {
+            container.alpha = 1f
+            container.clipChildren = false
+            container.clipToPadding = false
+            container.clipBounds = null
+        }
+
+        // ---- ② dragLayer + 逐图标错峰：与旧版完全相同的曲线 ----
+        val dragLayer = runCatching { resolveDragLayer(launcher) }.getOrNull()
+        if (dragLayer != null) {
+            val startScale = PIXEL_UNLOCK_START_SCALE
+            val primary = buildStaggeredDropTargets(dragLayer, container, hotseat)
+            val targets = if (secondContainer != null && secondContainer !== container) {
+                primary + buildStaggeredDropTargets(dragLayer, secondContainer, null)
+            } else {
+                primary
+            }
+
+            runCatching { pixelUnlockAnim?.cancel() }
+            runCatching { pixelStaggerAnim?.cancel() }
+            runCatching {
+                dragLayer.scaleX = startScale
+                dragLayer.scaleY = startScale
+                dragLayer.translationY = 0f
+                dragLayer.alpha = 1f
+            }
+            runCatching { presetStaggeredDrop(targets) }
+
+            val scaleAnim = android.animation.ValueAnimator.ofFloat(0f, 1f)
+            pixelUnlockAnim = scaleAnim
+            scaleAnim.duration = PIXEL_UNLOCK_DURATION_MS
+            scaleAnim.startDelay = UNLOCK_START_DELAY_MS
+            scaleAnim.interpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            scaleAnim.addUpdateListener { va ->
+                val amount = va.animatedValue as? Float ?: return@addUpdateListener
+                val s = startScale + (1f - startScale) * amount
+                dragLayer.scaleX = s
+                dragLayer.scaleY = s
+            }
+            scaleAnim.addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    dragLayer.scaleX = 1f
+                    dragLayer.scaleY = 1f
+                    dragLayer.translationY = 0f
+                    dragLayer.alpha = 1f
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    onAnimationEnd(animation)
+                }
+            })
+            scaleAnim.start()
+            runCatching { startStaggeredIconDrop(targets) }
+
+            pixelUnlockScopeViews.add(container)
+            if (secondContainer != null) pixelUnlockScopeViews.add(secondContainer)
+            pixelUnlockScopeUntilUptimeMs = android.os.SystemClock.uptimeMillis() +
+                UNLOCK_START_DELAY_MS + kotlin.math.max(
+                    PIXEL_UNLOCK_DURATION_MS,
+                    (UNLOCK_RING_COUNT - 1) * UNLOCK_RING_DELAY_MS + UNLOCK_ICON_DURATION_MS
+                ) + 1300L
+        }
+
+        // ---- ③ animSet 占位：让调用方照常 start / end（alpha 恢复走原生通道）----
+        if (animSet != null) {
+            val placeholder = android.animation.ValueAnimator.ofFloat(0f, 1f)
+            placeholder.duration = 0L
+            animSet.play(placeholder)
+        }
+    }
+
+    private fun resolveWorkspacePart(workspace: Any?, method: String): View? {
+        if (workspace == null) return null
+        return runCatching {
+            workspace.javaClass.getMethod(method).invoke(workspace) as? View
+        }.getOrNull()
+    }
+
+    /** 17.6.3：底部搜索框在 `iu0.c.c`，旧版在 `bottomsearch.i.b.a`。 */
+    private fun resolveBottomSearchView1763(cl: ClassLoader): View? {
+        return runCatching {
+            val holder = cl.loadClass("iu0")
+                .getDeclaredField("c").apply { isAccessible = true }.get(null) ?: return null
+            holder.javaClass.getDeclaredField("c").apply { isAccessible = true }
+                .get(holder) as? View
+        }.getOrNull()
+    }
+
+    private fun invokeAc5Static(
+        cl: ClassLoader,
+        name: String,
+        paramCount: Int,
+        vararg args: Any?
+    ): Any? {
+        val m = cl.loadClass(CLS_UNLOCK_RENDER_NEW).declaredMethods.firstOrNull {
+            it.name == name && it.parameterTypes.size == paramCount
+        } ?: return null
+        m.isAccessible = true
+        return m.invoke(null, *args)
+    }
+
+    /** 17.6.3：ac5#n/o 承接旧 b.t/b.s，布尔 true 是「清标签/切渲染」，作用域内吞掉。 */
+    private fun installUnlockRenderOptHook1763(cl: ClassLoader) {
+        val cls = cl.loadClass(CLS_UNLOCK_RENDER_NEW)
+        for (name in listOf("n", "o")) {
+            val m = cls.declaredMethods.firstOrNull {
+                it.name == name && it.parameterTypes.size == 2 &&
+                    ViewGroup::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                    it.parameterTypes[1] == java.lang.Boolean.TYPE
+            } ?: continue
+            m.isAccessible = true
+            hook(m)
+                .setId("unlock_render_opt_${name}_1763")
+                .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
+                .intercept { chain ->
+                    if (!UNLOCK_ANIM_ENABLED) {
+                        return@intercept chain.proceed()
+                    }
+                    val on = chain.args.getOrNull(1) as? Boolean ?: false
+                    val vg = chain.args.getOrNull(0) as? View
+                    if (on && vg != null &&
+                        android.os.SystemClock.uptimeMillis() < pixelUnlockScopeUntilUptimeMs &&
+                        pixelUnlockScopeViews.contains(vg)
+                    ) {
+                        null
+                    } else {
+                        chain.proceed()
+                    }
+                }
+            cseLog(
+                Log.INFO, TAG,
+                "event=install_hook result=ok id=unlock_render_opt_${name}_1763 " +
+                    "target=$CLS_UNLOCK_RENDER_NEW#$name(ViewGroup,Z)"
+            )
+        }
     }
 }

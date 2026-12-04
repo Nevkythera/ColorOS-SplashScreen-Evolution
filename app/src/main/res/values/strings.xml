@@ -353,4 +353,28 @@
     <string name="ui_theme_coui">COUI 17（ColorOS 风格）</string>
     <string name="coui_monet">启用莫奈取色</string>
     <string name="coui_monet_desc">从壁纸动态取色，仅在 COUI 主题下生效</string>
+
+    <!-- v538：GitHub 正式版更新检测 -->
+    <string name="update_check">检测更新</string>
+    <string name="update_check_desc">检查 GitHub 上的正式版更新</string>
+    <string name="update_title_checking">检测更新</string>
+    <string name="update_title_downloading">下载更新</string>
+    <string name="update_title_error">检测更新</string>
+    <string name="update_title_ready">安装更新</string>
+    <string name="update_title_available">新版本 %1$s</string>
+    <string name="update_title_none">检测更新</string>
+    <string name="update_msg_checking">正在连接更新源…</string>
+    <string name="update_msg_downloading">正在下载…%1$d%%</string>
+    <string name="update_msg_ready">安装包已下载完成，点击「安装」继续</string>
+    <string name="update_msg_none">当前已是最新版本</string>
+    <string name="update_btn_wait">请稍候</string>
+    <string name="update_btn_install">安装</string>
+    <string name="update_btn_download">下载</string>
+    <string name="update_btn_retry">重试</string>
+    <string name="update_err_permission">请先允许本模块安装未知来源的应用</string>
+    <string name="update_err_parse">无法解析安装包，请重新下载</string>
+    <string name="update_err_package">更新包包名与当前版本不匹配</string>
+    <string name="update_err_version">更新包版本不高于当前版本</string>
+    <string name="update_err_signature">更新包签名与当前版本不一致，已阻止安装</string>
+    <string name="update_err_installer">无法打开系统安装器，请检查权限</string>
 </resources>

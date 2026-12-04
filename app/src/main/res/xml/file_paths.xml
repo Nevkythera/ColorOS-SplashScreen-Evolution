@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    v538：更新检测下载的安装包放在 filesDir/updates/ 下，
+    通过 FileProvider 授权给系统安装器读取（authority = ${applicationId}.updatefiles）。
+-->
+<paths>
+    <files-path name="updates" path="updates/" />
+</paths>

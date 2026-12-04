@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ScopeActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Destination
 import androidx.compose.foundation.clickable
@@ -175,6 +177,19 @@ fun MainScreen() {
     val repo = remember { XposedRepo.getInstance(context) }
     val store = remember { ConfigStore(context) }
 
+    // v538：GitHub 正式版更新检测。控制器随 MainScreen 存活，
+    // 自动检查带 6h 冷却；手动入口在关于页。
+    val updateScope = rememberCoroutineScope()
+    val currentVersionCode = remember {
+        runCatching {
+            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode
+            else @Suppress("DEPRECATION") pi.versionCode.toLong()
+        }.getOrDefault(0L)
+    }
+    val updateController = remember { UpdateController(context, updateScope, currentVersionCode) }
+    val updateState by updateController.state.collectAsState()
+
     var config by remember { mutableStateOf(store.read()) }
     var rootInfo by remember { mutableStateOf(RootManagerDetector.RootInfo()) }
     var rootLoading by remember { mutableStateOf(true) }
@@ -235,6 +250,8 @@ fun MainScreen() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         missingScope = repo.missingScope()
         framework = repo.frameworkInfo()
+        // v538：回到前台触发自动检查（控制器内置 6h 冷却，且无新版本不弹窗）。
+        updateController.check(manual = false)
     }
 
     // 重启 SystemUI / 热重载的统一入口。
@@ -392,7 +409,8 @@ fun MainScreen() {
 
                     Tab.ABOUT -> AboutPage(
                         bottomSpacer = bottomBarSpace,
-                        barSurfaceColor = barSurfaceColor
+                        barSurfaceColor = barSurfaceColor,
+                        onCheckUpdate = { updateController.check(manual = true, force = true) }
                     )
                 }
             }
@@ -500,6 +518,9 @@ fun MainScreen() {
                 onRebootSystem = { restartDevice() }
             )
         }
+
+        // v538：更新检测对话框挂在根层，不受导航与页签切换影响。
+        UpdateDialog(state = updateState, controller = updateController)
     }
 }
 
@@ -1019,7 +1040,11 @@ private fun SettingPage(
 // ==================================================================== 关于
 
 @Composable
-private fun AboutPage(bottomSpacer: Dp, barSurfaceColor: Color) {
+private fun AboutPage(
+    bottomSpacer: Dp,
+    barSurfaceColor: Color,
+    onCheckUpdate: () -> Unit = {},
+) {
     // v344：作者卡片彩蛋对话框。
     var showAuthorDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -1152,6 +1177,15 @@ private fun AboutPage(bottomSpacer: Dp, barSurfaceColor: Color) {
                         title = stringResource(R.string.module_version),
                         description = versionText,
                         onClick = {}
+                    )
+                }
+                entry("check_update") {
+                    // v538：手动检测 GitHub 正式版更新。
+                    OptionWidget(
+                        iconRes = R.drawable.refresh,
+                        title = stringResource(R.string.update_check),
+                        description = stringResource(R.string.update_check_desc),
+                        onClick = onCheckUpdate
                     )
                 }
                 entry("open_source") {

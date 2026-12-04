@@ -356,4 +356,28 @@
     <string name="ui_theme_coui">COUI 17 (ColorOS style)</string>
     <string name="coui_monet">Enable Monet colors</string>
     <string name="coui_monet_desc">Dynamic colors from wallpaper, COUI theme only</string>
+
+    <!-- v538: GitHub stable update check -->
+    <string name="update_check">Check for updates</string>
+    <string name="update_check_desc">Check GitHub for a newer stable release</string>
+    <string name="update_title_checking">Check for updates</string>
+    <string name="update_title_downloading">Downloading update</string>
+    <string name="update_title_error">Check for updates</string>
+    <string name="update_title_ready">Install update</string>
+    <string name="update_title_available">New version %1$s</string>
+    <string name="update_title_none">Check for updates</string>
+    <string name="update_msg_checking">Connecting to update source…</string>
+    <string name="update_msg_downloading">Downloading…%1$d%%</string>
+    <string name="update_msg_ready">Download complete. Tap Install to continue</string>
+    <string name="update_msg_none">You are up to date</string>
+    <string name="update_btn_wait">Please wait</string>
+    <string name="update_btn_install">Install</string>
+    <string name="update_btn_download">Download</string>
+    <string name="update_btn_retry">Retry</string>
+    <string name="update_err_permission">Please allow installing unknown apps for this module</string>
+    <string name="update_err_parse">Cannot parse the package, please download again</string>
+    <string name="update_err_package">Package name does not match the installed version</string>
+    <string name="update_err_version">Package version is not newer than the installed one</string>
+    <string name="update_err_signature">Signature mismatch with the installed version. Install blocked</string>
+    <string name="update_err_installer">Cannot open the system installer, please check permissions</string>
 </resources>

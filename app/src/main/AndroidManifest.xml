@@ -9,6 +9,10 @@
     -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
+    <!-- v538：GitHub 正式版更新检测（查询 Release + 下载 APK）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
@@ -189,6 +193,20 @@
             android:authorities="${applicationId}.splashimage"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+
+        <!--
+            v538：更新检测安装包 FileProvider。仅暴露 filesDir/updates/，
+            exported=false，通过 FLAG_GRANT_READ_URI_PERMISSION 临时授权系统安装器。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updatefiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <activity
             android:name=".ImageCropActivity"

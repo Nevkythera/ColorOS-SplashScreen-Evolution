@@ -212,14 +212,15 @@ fun LargeTitlePage(
     // 失配而返回新对象；新 behavior 的内部 follower 协程取消 → followOffset 置 NaN →
     // displayedHeightOffset 从弹簧值跳回裸 heightOffset → 顶栏模糊 alpha / 内容 contentPadding
     // 瞬间抖动（用户所见「apptopbar 被强制改变、模糊丢失、滚动容器抽搐」）。
-    // 用 remember(state) 包住、捕获稳定的参数，behavior 实例不再随重组变化。
-    val couiScrollBehavior = remember(couiBarState) {
-        COUIScrollBehavior(state = couiBarState, canScroll = { true })
-    }
+    // 保持 canScroll lambda 跨重组稳定即可：COUIScrollBehavior / M3E 的
+    // exitUntilCollapsedScrollBehavior 本身都是 @Composable，内部已 remember
+    // (state, canScroll, …)，不能再用外层 remember{} 包裹调用（非 Composable
+    // 上下文会编译失败）。只要 state 与 canScroll 都稳定，behavior 实例就不再
+    // 随重组变化。
+    val couiCanScroll: () -> Boolean = remember { { true } }
+    val couiScrollBehavior = COUIScrollBehavior(state = couiBarState, canScroll = couiCanScroll)
     val m3eBarState = remember { TopAppBarState(0f, 0f, 0f) }
-    val m3eScrollBehavior = remember(m3eBarState) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(m3eBarState)
-    }
+    val m3eScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(m3eBarState)
 
     // 统一的滚动连接与位移源：COUI 读弹簧跟随值 displayedHeightOffset，M3E 读 heightOffset。
     val scrollConnection = if (isCoui) couiScrollBehavior.nestedScrollConnection

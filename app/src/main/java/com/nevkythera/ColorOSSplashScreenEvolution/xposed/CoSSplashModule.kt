@@ -10863,9 +10863,9 @@ class CoSSplashModule : XposedModule() {
                         // （v234 SIGSEGV 同款教训）。
                         val scrim = pbFieldOf(host, "mScrimLayer")?.get(host) as? android.view.SurfaceControl
                         if (scrim != null && scrim.isValid) {
-                            val maxAlpha = runCatching {
+                            val maxAlpha = (runCatching {
                                 pbFieldOf(host, "mMaxScrimAlpha")?.getFloat(host)
-                            }.getOrDefault(0.5f).coerceIn(0f, 1f)
+                            }.getOrNull() ?: 0.5f).coerceIn(0f, 1f)
                             android.view.SurfaceControl.Transaction()
                                 .setAlpha(scrim, maxAlpha * (1f - f.coerceIn(0f, 1f)))
                                 .apply()

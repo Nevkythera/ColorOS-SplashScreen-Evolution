@@ -19148,12 +19148,17 @@ class CoSSplashModule : XposedModule() {
 
     /** v286：桌面进程入口。四个 hook 各自独立安装，互不依赖。 */
     private fun installLauncherUnlockAnimHook(cl: ClassLoader) {
-        // v540：17.6.3 起 FastUnlock 链整段重排混淆，先探测新目标；命中即不再装旧目标。
-        if (installLauncherUnlockAnimHook1763(cl)) return
-        installStage("L1_unlock_anim_gate") { installUnlockAnimGateHook(cl) }
-        installStage("L2_unlock_clock_anim") { installUnlockClockAnimHook(cl) }
-        installStage("L3_unlock_reveal_pixel") { installUnlockRevealPixelHook(cl) }
-        installStage("L4_unlock_render_opt") { installUnlockRenderOptHook(cl) }
+        // v541：L1~L4（进入桌面动画）与 L6（图标动态圆角 / 禁止拉伸形变）是
+        // 两条独立的链。17.6.3 只重排了前者；v540 的提前 return 把 L6 一起
+        // 跳过，导致「禁止使用图标拉伸形变动画」在新桌面完全失效。
+        // 改为：新旧探测只决定 L1~L4 的装法，L6 无论哪条链都必须装。
+        val chain1763 = installLauncherUnlockAnimHook1763(cl)
+        if (!chain1763) {
+            installStage("L1_unlock_anim_gate") { installUnlockAnimGateHook(cl) }
+            installStage("L2_unlock_clock_anim") { installUnlockClockAnimHook(cl) }
+            installStage("L3_unlock_reveal_pixel") { installUnlockRevealPixelHook(cl) }
+            installStage("L4_unlock_render_opt") { installUnlockRenderOptHook(cl) }
+        }
         // v330：图标动态圆角（强制「拉面条」分层图标动画 + 圆角过渡到屏幕圆角）
         installStage("L6_icon_dynamic_radius") { installIconDynamicRadiusHook(cl) }
     }
@@ -19484,7 +19489,14 @@ class CoSSplashModule : XposedModule() {
                 it.name == "getDrawableView" && it.parameterTypes.size == 14
             }
             if (gdv == null) {
-                cseLog(Log.WARN, TAG, "event=install_hook result=miss id=icon_radius_gdv")
+                // 17.6.3 起 AbsDrawableViewKt 已不存在（路由内联进
+                // onIconLoaded$default），本钩子按设计跳过；最终强制由 ⑧
+                // icon_radius_oil_force 承担，不影响功能。
+                cseLog(
+                    Log.WARN, TAG,
+                    "event=install_hook result=miss id=icon_radius_gdv " +
+                        "(AbsDrawableViewKt absent on 17.6.3; oil_force is authoritative)"
+                )
             } else {
                 gdv.isAccessible = true
                 val gdvLogs = java.util.concurrent.atomic.AtomicInteger()
@@ -19594,7 +19606,15 @@ class CoSSplashModule : XposedModule() {
                         // LauncherApplication 是桌面内部类，编译期不可见，
                         // 全程走反射（同本文件其余桌面钩子的做法）。
                         val appCls = cl.loadClass("com.android.common.LauncherApplication")
-                        val ctx: Any = appCls.getMethod("getAppContext").invoke(null)
+                        // v541：17.6.3 把 getAppContext() 内联删掉，只剩
+                        // public static Context q；旧桌面两者都在，优先用方法。
+                        val ctx: Any = runCatching {
+                            appCls.getMethod("getAppContext").invoke(null)
+                        }.getOrElse {
+                            val f = appCls.getDeclaredField("q")
+                            f.isAccessible = true
+                            f.get(null) ?: throw NoSuchFieldError("LauncherApplication.q")
+                        }
                         val ctxCls = Class.forName("android.content.Context")
                         val ctor = viewCls.getDeclaredConstructor(ctxCls)
                         ctor.isAccessible = true
@@ -20133,13 +20153,22 @@ class CoSSplashModule : XposedModule() {
         //    （v334/v335 的「没效果」根因）。静态方法，直接返回 true，
         //    与 L1 的 s6#j() 同款模式。
         runCatching {
-            val s6 = cl.loadClass("com.android.common.util.s6")
-            val e1px = s6.declaredMethods.firstOrNull {
+            // v541：17.6.3 把 com.android.common.util.s6 整体迁到默认包 fk5。
+            // 新类里 e()Z 仍是 1px 资格总闸（fk5#e() = !pf8.h(4)），
+            // h()Z 是 L1 的解锁总闸（已由 installLauncherUnlockAnimHook1763 安装）。
+            // 两者都是 static boolean 无参，只是类名不同；先试旧类，失败再试新类。
+            val gateCls = runCatching { cl.loadClass("com.android.common.util.s6") }
+                .getOrElse { runCatching { cl.loadClass(CLS_UNLOCK_GATE_NEW) }.getOrNull() }
+            val e1px = gateCls?.declaredMethods?.firstOrNull {
                 it.name == "e" && it.parameterTypes.isEmpty() &&
                     it.returnType == java.lang.Boolean.TYPE
             }
             if (e1px == null) {
-                cseLog(Log.WARN, TAG, "event=install_hook result=miss id=icon_radius_1px_gate")
+                cseLog(
+                    Log.WARN, TAG,
+                    "event=install_hook result=miss id=icon_radius_1px_gate " +
+                        "class=${gateCls?.name ?: "absent"}"
+                )
             } else {
                 e1px.isAccessible = true
                 var gateLogged = false

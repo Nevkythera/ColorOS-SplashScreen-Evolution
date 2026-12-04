@@ -3,7 +3,6 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.data
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,9 +101,13 @@ internal class UpdateController(
             try {
                 val target = AppUpdate.apkFile(context.filesDir, release.version)
                 val file = withContext(Dispatchers.IO) {
+                    // withContext 的 lambda 自带 CoroutineScope 接收者，
+                    // 直接取 coroutineContext；下载进度回调是普通 lambda，
+                    // 用捕获到的 context 调非 suspend 的 ensureActive。
+                    val downloadContext = coroutineContext
                     AppUpdate.download(release, target, { bytes ->
                         _state.value = _state.value.copy(bytes = bytes)
-                    }) { currentCoroutineContext().ensureActive() }
+                    }) { downloadContext.ensureActive() }
                 }
                 _state.value = _state.value.copy(downloading = false, file = file)
             } catch (e: CancellationException) {

@@ -281,7 +281,7 @@ private fun ThemedUpdateText(
             style = COUITheme.textStyles.bodyXL.copy(
                 fontSize = fontSize,
                 fontWeight = fontWeight,
-                textAlign = textAlign,
+                textAlign = textAlign ?: TextAlign.Start,
                 lineHeight = lineHeight,
             ),
             modifier = modifier,

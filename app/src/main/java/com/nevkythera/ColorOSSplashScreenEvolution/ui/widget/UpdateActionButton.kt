@@ -1,7 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
-import androidx.compose.animation.Animatable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background

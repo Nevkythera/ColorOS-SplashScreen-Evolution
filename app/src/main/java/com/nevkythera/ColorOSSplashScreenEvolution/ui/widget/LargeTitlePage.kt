@@ -187,6 +187,15 @@ fun LargeTitlePage(
      */
     forceCollapsed: Boolean = false,
     /**
+     * v542：内容区**占满剩余高度且不滚动**（默认 false = 保持原 verticalScroll）。
+     *
+     * 用于「检查更新」这类固定排版页：整页高度确定，内部用 `weight` 分配
+     * 上下留白并把底部按钮钉在最下。若仍套 [verticalScroll]，Column 会被
+     * 以 Infinity 最大高度测量，`weight` 直接失效（按钮沉不到底）。
+     * 仅在调用方显式开启时生效，其余页面零影响。
+     */
+    contentFillHeight: Boolean = false,
+    /**
      * v509：记录端**之内**的「背景装饰」层（画在内容之前，与内容同处一个
      * `layerBackdrop` 记录子树里）。
      *
@@ -370,7 +379,9 @@ fun LargeTitlePage(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(scrollState)
+                        // v542：固定高度排版页（检查更新）不套滚动容器 ——
+                        // verticalScroll 以 Infinity 测高会让内部 weight 失效。
+                        .then(if (contentFillHeight) Modifier else Modifier.verticalScroll(scrollState))
                         .padding(top = expandedBarHeight + barAreaHeight, bottom = 16.dp + bottomSpacer)
                         // ★ 内容跟栏体一起上移：栏体收缩量就是 heightOffset。
                         .graphicsLayer { translationY = barOffset() }

@@ -389,4 +389,13 @@
     <string name="update_page_check_now">立即检测</string>
     <string name="update_page_size">安装包大小</string>
     <string name="update_page_release_page">访问发布页</string>
+
+    <!-- v542：检查更新页新排版 -->
+    <string name="update_hero_latest">已是最新版本</string>
+    <string name="update_hero_checking">正在检测更新</string>
+    <string name="update_hero_downloading">正在下载更新</string>
+    <string name="update_hero_available">发现新版本</string>
+    <string name="update_hero_ready">安装包已就绪</string>
+    <string name="update_hero_error">检测失败</string>
+    <string name="update_changelog">更新内容</string>
 </resources>

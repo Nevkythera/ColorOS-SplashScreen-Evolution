@@ -57,6 +57,8 @@ fun BasePanelPage(
     forceCollapsed: Boolean = false,
     /** v541：是否显示右上角重启 action（检查更新页不需要）。 */
     isRestartAvailable: Boolean = true,
+    /** v542：内容区占满剩余高度且不滚动（检查更新页固定排版用）。 */
+    contentFillHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -93,6 +95,7 @@ fun BasePanelPage(
         isRestartAvailable = isRestartAvailable,
         onRestartClick = { showRestartDialog = true },
         forceCollapsed = forceCollapsed,
+        contentFillHeight = contentFillHeight,
         // 重启菜单：全屏浮层画在骨架最上层（含顶栏之上），遮罩才能盖满整屏。
         // v535：COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         overlay = {

@@ -8,44 +8,53 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateState
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.NoteText
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.OptionWidget
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedLoadingIndicator
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.UpdateActionButton
+import io.github.suqi8.coui.kmp.basic.Text as CouiText
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 独立的「检查更新」页面（v538）。
+ * 独立的「检查更新」页（v542 重写排版）。
  *
- * 与 [UpdateDialog] 共用同一个 [UpdateController] 状态机：本页只用
- * `collectAsState()` 观察状态，所有检测/下载动作都走控制器，安装校验
- * 复用 [tryInstallUpdate]——两处入口的校验口径完全一致。
+ * v542 起页面**只保留 apptopbar**，正文清空后按参考图重排：
+ *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本 / 检测中 / 检测失败」；
+ *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
+ *  - 更新内容：说明文本（有新版本时为 Release Notes）；
+ *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]。
  *
- * UI 全部复用项目已有控件，COUI / M3E 各一套原生实现：
- *  - 骨架 [BasePanelPage]：大标题栏 + 折叠玻璃条 + 双主题重启菜单；
- *  - [SplicedColumnGroup] + [OptionWidget]：COUI 原生 CardListGroup /
- *    M3E SegmentedColumn，分割线与图标对齐均由控件内部按主题处理；
- *  - [ThemedLoadingIndicator]：COUI CompProgressIndicator / M3E LoadingIndicator。
- *
- * 页面内容按状态分段：版本信息 → 状态（检测中/最新/有新版本/错误）→
- * 下载进度 → 操作入口（检测 / 下载 / 安装 / 重试 / 发布页）。
+ * 逻辑仍与 [UpdateDialog] 共用同一个 [UpdateController]：本页只观察状态，
+ * 所有检测/下载走控制器，安装校验复用 [tryInstallUpdate]（口径完全一致）。
  */
 @Composable
 internal fun UpdatePage(
@@ -55,12 +64,12 @@ internal fun UpdatePage(
     onRestartClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
 
     // 未知来源安装权限：从设置页返回后自动重试安装（同弹窗口径）。
     val installPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        // 用户可能按返回键退出设置页（resultCode 非 OK），只要已授权就继续。
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
         if (allowed) {
@@ -85,207 +94,207 @@ internal fun UpdatePage(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         }.getOrDefault("")
     }
-    val releaseUrl = stringResource(R.string.open_source_url)
+
+    // ---- 状态 → 三段文案（标题 / 版本胶囊 / 内容）----
+    val headline: String
+    val versionBadge: String
+    val detail: String
+    when {
+        state.error != null -> {
+            headline = stringResource(R.string.update_hero_error)
+            versionBadge = currentVersion
+            detail = state.error!!
+        }
+        state.checking -> {
+            headline = stringResource(R.string.update_hero_checking)
+            versionBadge = currentVersion
+            detail = stringResource(R.string.update_msg_checking)
+        }
+        state.downloading -> {
+            headline = stringResource(R.string.update_hero_downloading)
+            versionBadge = state.release?.version ?: currentVersion
+            detail = stringResource(
+                R.string.update_msg_downloading,
+                (state.downloadFraction * 100).toInt(),
+            )
+        }
+        state.file != null -> {
+            headline = stringResource(R.string.update_hero_ready)
+            versionBadge = state.release?.version ?: currentVersion
+            detail = stringResource(R.string.update_msg_ready)
+        }
+        state.release != null -> {
+            headline = stringResource(R.string.update_hero_available)
+            versionBadge = state.release!!.version
+            detail = state.release!!.notes.ifBlank {
+                stringResource(R.string.update_msg_none)
+            }
+        }
+        else -> {
+            headline = stringResource(R.string.update_hero_latest)
+            versionBadge = currentVersion
+            detail = stringResource(R.string.update_msg_none)
+        }
+    }
+
+    // ---- 底部按钮：文案与动作随状态切换 ----
+    val buttonText: String
+    val buttonEnabled: Boolean
+    val buttonAction: () -> Unit
+    when {
+        state.checking || state.downloading -> {
+            buttonText = stringResource(R.string.update_btn_wait)
+            buttonEnabled = false
+            buttonAction = {}
+        }
+        state.file != null -> {
+            buttonText = stringResource(R.string.update_btn_install)
+            buttonEnabled = true
+            buttonAction = { requestInstall() }
+        }
+        state.release != null -> {
+            buttonText = stringResource(R.string.update_btn_download)
+            buttonEnabled = true
+            buttonAction = { controller.download() }
+        }
+        state.error != null -> {
+            buttonText = stringResource(R.string.update_btn_retry)
+            buttonEnabled = true
+            buttonAction = { controller.check(manual = true, force = true) }
+        }
+        else -> {
+            buttonText = stringResource(R.string.update_check)
+            buttonEnabled = true
+            buttonAction = { controller.check(manual = true, force = true) }
+        }
+    }
 
     BasePanelPage(
         title = stringResource(R.string.update_check),
         onBackClick = onBackClick,
         onRestartClick = onRestartClick,
-        // v541：本页顶栏固定折叠态（小标题 + 玻璃条），右上角重启 action 不需要。
+        // v541/542：顶栏固定折叠态、右上角 action 删除。
         forceCollapsed = true,
         isRestartAvailable = false,
+        contentFillHeight = true,
     ) {
-        // ---- ① 说明 ----
-        NoteText(text = stringResource(R.string.update_page_intro))
-        Spacer(modifier = Modifier.height(14.dp))
+        // 页面占满剩余高度：上部弹性占位把内容推到视觉中心，底部按钮贴底。
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.weight(0.85f))
 
-        // ---- ② 版本信息（常驻）----
-        SplicedColumnGroup(
-            title = stringResource(R.string.update_page_group_version),
-            entries = buildList {
-                entry("current") {
-                    OptionWidget(
-                        title = stringResource(R.string.module_version),
-                        description = currentVersion,
-                        onClick = {},
-                        showArrow = false,
-                    )
-                }
-                state.release?.let { rel ->
-                    entry("latest") {
-                        OptionWidget(
-                            title = stringResource(R.string.update_page_latest),
-                            description = rel.version,
-                            onClick = {},
-                            showArrow = false,
-                        )
-                    }
-                }
+            // ---- ① 状态大标题 ----
+            ThemedUpdateText(
+                text = headline,
+                color = if (isCoui) COUITheme.colorScheme.labelPrimary
+                        else MaterialTheme.colorScheme.onSurface,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ---- ② 版本胶囊 ----
+            val badgeColor = if (isCoui) COUITheme.colorScheme.container8
+                             else MaterialTheme.colorScheme.surfaceContainerHigh
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(badgeColor)
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThemedUpdateText(
+                    text = versionBadge,
+                    color = if (isCoui) COUITheme.colorScheme.labelSecondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
-        )
 
-        // ---- ③ 状态：检测中 / 最新 / 有新版本 / 错误 ----
-        SplicedColumnGroup(
-            title = stringResource(R.string.update_page_group_status),
-            entries = buildList {
-                when {
-                    state.checking -> {
-                        entry("checking") {
-                            OptionWidget(
-                                title = stringResource(R.string.update_msg_checking),
-                                description = null,
-                                onClick = {},
-                                showArrow = false,
-                            )
-                        }
-                    }
-                    state.error != null -> {
-                        entry("error") {
-                            OptionWidget(
-                                title = stringResource(R.string.update_title_error),
-                                description = state.error,
-                                onClick = {},
-                                showArrow = false,
-                                isError = true,
-                            )
-                        }
-                    }
-                    state.release != null -> {
-                        val rel = state.release!!
-                        entry("available") {
-                            OptionWidget(
-                                title = stringResource(R.string.update_title_available, rel.version),
-                                description = rel.title,
-                                onClick = {},
-                                showArrow = false,
-                            )
-                        }
-                    }
-                    state.file != null -> {
-                        entry("ready") {
-                            OptionWidget(
-                                title = stringResource(R.string.update_title_ready),
-                                description = stringResource(R.string.update_msg_ready),
-                                onClick = {},
-                                showArrow = false,
-                            )
-                        }
-                    }
-                    else -> {
-                        entry("none") {
-                            OptionWidget(
-                                title = stringResource(R.string.update_msg_none),
-                                description = null,
-                                onClick = {},
-                                showArrow = false,
-                            )
-                        }
-                    }
-                }
-            }
-        )
+            Spacer(modifier = Modifier.height(28.dp))
 
-        // ---- ④ 更新说明（有新版本时）----
-        state.release?.let { rel ->
-            if (rel.notes.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                NoteText(
-                    text = rel.notes,
+            // ---- ③ 更新内容 ----
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1.15f, fill = true)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp),
+            ) {
+                ThemedUpdateText(
+                    text = stringResource(R.string.update_changelog),
+                    color = if (isCoui) COUITheme.colorScheme.labelPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                ThemedUpdateText(
+                    text = detail,
+                    color = if (isCoui) COUITheme.colorScheme.labelPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 24.sp,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(modifier = Modifier.height(14.dp))
             }
-        }
 
-        // ---- ⑤ 下载进度 ----
-        if (state.downloading) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                ThemedLoadingIndicator(modifier = Modifier.height(24.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { state.downloadFraction },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                NoteText(
-                    text = stringResource(
-                        R.string.update_msg_downloading,
-                        (state.downloadFraction * 100).toInt(),
-                    ),
-                    horizontalPadding = 0.dp,
-                )
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-        }
+            Spacer(modifier = Modifier.height(20.dp))
 
-        // ---- ⑥ 操作 ----
-        SplicedColumnGroup(
-            title = stringResource(R.string.update_page_group_action),
-            entries = buildList {
-                entry("check") {
-                    OptionWidget(
-                        title = stringResource(R.string.update_page_check_now),
-                        description = stringResource(R.string.update_check_desc),
-                        onClick = { controller.check(manual = true, force = true) },
-                        enabled = !state.checking && !state.downloading,
-                    )
-                }
-                if (state.file != null) {
-                    entry("install") {
-                        OptionWidget(
-                            title = stringResource(R.string.update_btn_install),
-                            onClick = { requestInstall() },
-                        )
-                    }
-                } else if (state.release != null) {
-                    entry("download") {
-                        OptionWidget(
-                            title = stringResource(R.string.update_btn_download),
-                            description = stringResource(R.string.update_page_size,
-                                formatSize(state.release!!.size)),
-                            onClick = { controller.download() },
-                            enabled = !state.downloading,
-                        )
-                    }
-                }
-                if (state.error != null) {
-                    entry("retry") {
-                        OptionWidget(
-                            title = stringResource(R.string.update_btn_retry),
-                            onClick = { controller.check(manual = true, force = true) },
-                            enabled = !state.checking,
-                        )
-                    }
-                }
-                entry("release_page") {
-                    OptionWidget(
-                        title = stringResource(R.string.update_page_release_page),
-                        description = releaseUrl,
-                        onClick = { openReleasePage(context, releaseUrl) },
-                    )
-                }
-            }
-        )
+            // ---- ④ 底部高亮按钮 ----
+            UpdateActionButton(
+                text = buttonText,
+                onClick = buttonAction,
+                enabled = buttonEnabled,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }
 
-/** 字节数格式化为可读大小（GitHub asset size 展示用）。 */
-private fun formatSize(bytes: Long): String = when {
-    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / (1024f * 1024f))
-    bytes >= 1024L -> "%.1f KB".format(bytes / 1024f)
-    else -> "$bytes B"
-}
-
-/** 浏览器打开 Release 页（与主页「开源地址」同款）。 */
-private fun openReleasePage(context: Context, url: String) {
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW).apply {
-                data = Uri.parse(url)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+/** 双主题文本：COUI 走 CouiText，M3E 走 Material3 Text。 */
+@Composable
+private fun ThemedUpdateText(
+    text: String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign? = null,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+) {
+    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
+        CouiText(
+            text = text,
+            color = color,
+            style = COUITheme.textStyles.bodyXL.copy(
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                textAlign = textAlign,
+                lineHeight = lineHeight,
+            ),
+            modifier = modifier,
         )
-    }.onFailure {
-        Toast.makeText(context, it.message.orEmpty(), Toast.LENGTH_SHORT).show()
+    } else {
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            textAlign = textAlign,
+            lineHeight = lineHeight,
+            modifier = modifier,
+        )
     }
 }

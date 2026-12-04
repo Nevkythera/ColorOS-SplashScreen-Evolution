@@ -390,4 +390,13 @@
     <string name="update_page_check_now">Check now</string>
     <string name="update_page_size">Package size</string>
     <string name="update_page_release_page">Open release page</string>
+
+    <!-- v542: update checker new layout -->
+    <string name="update_hero_latest">You are up to date</string>
+    <string name="update_hero_checking">Checking for updates</string>
+    <string name="update_hero_downloading">Downloading update</string>
+    <string name="update_hero_available">New version available</string>
+    <string name="update_hero_ready">Update ready to install</string>
+    <string name="update_hero_error">Update check failed</string>
+    <string name="update_changelog">What\'s new</string>
 </resources>

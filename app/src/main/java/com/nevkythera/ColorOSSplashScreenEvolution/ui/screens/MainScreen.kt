@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import com.Nevkythera.ColorOSSplashScreenEvolution.PanelActivity
+import com.Nevkythera.ColorOSSplashScreenEvolution.UpdateActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.LauncherActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.SystemUIActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.ScopeActivity
@@ -408,7 +409,8 @@ fun MainScreen() {
                     Tab.ABOUT -> AboutPage(
                         bottomSpacer = bottomBarSpace,
                         barSurfaceColor = barSurfaceColor,
-                        onCheckUpdate = { updateController.check(manual = true, force = true) }
+                        // v538：改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
+                        onCheckUpdate = { UpdateActivity.start(context) }
                     )
                 }
             }

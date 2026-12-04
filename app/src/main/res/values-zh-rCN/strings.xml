@@ -379,4 +379,14 @@
     <string name="update_err_version">更新包版本不高于当前版本</string>
     <string name="update_err_signature">更新包签名与当前版本不一致，已阻止安装</string>
     <string name="update_err_installer">无法打开系统安装器，请检查权限</string>
+
+    <!-- v538：独立检查更新页 -->
+    <string name="update_page_intro">从 GitHub 检测正式版更新。检测到新版本后可在本页下载，安装前会校验包名、版本号与签名证书。</string>
+    <string name="update_page_group_version">版本信息</string>
+    <string name="update_page_group_status">检测状态</string>
+    <string name="update_page_group_action">操作</string>
+    <string name="update_page_latest">最新版本</string>
+    <string name="update_page_check_now">立即检测</string>
+    <string name="update_page_size">安装包大小</string>
+    <string name="update_page_release_page">访问发布页</string>
 </resources>

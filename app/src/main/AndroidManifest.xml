@@ -134,6 +134,16 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
+            「检查更新」页（v538）：独立的 GitHub 正式版检测界面，
+            COUI / M3E 各一套原生样式，复用 BasePanelPage 骨架。
+        -->
+        <activity
+            android:name=".UpdateActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.CSE" />
+
+        <!--
             锁屏进入桌面动画页（v283）。与上面几个二级页同为独立 Activity：
             右上角重启浮层是「重启桌面」（杀 com.android.launcher 常驻进程），
             与重启系统界面的语义不同，必须独立承载。

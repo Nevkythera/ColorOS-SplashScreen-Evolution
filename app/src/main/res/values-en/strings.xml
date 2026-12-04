@@ -380,4 +380,14 @@
     <string name="update_err_version">Package version is not newer than the installed one</string>
     <string name="update_err_signature">Signature mismatch with the installed version. Install blocked</string>
     <string name="update_err_installer">Cannot open the system installer, please check permissions</string>
+
+    <!-- v538: standalone update checker page -->
+    <string name="update_page_intro">Check GitHub for a newer stable release. When one is found you can download it here; package name, version and signing certificate are verified before installation.</string>
+    <string name="update_page_group_version">Version</string>
+    <string name="update_page_group_status">Status</string>
+    <string name="update_page_group_action">Actions</string>
+    <string name="update_page_latest">Latest version</string>
+    <string name="update_page_check_now">Check now</string>
+    <string name="update_page_size">Package size</string>
+    <string name="update_page_release_page">Open release page</string>
 </resources>

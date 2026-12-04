@@ -48,7 +48,7 @@ internal data class UpdateState(
 internal class UpdateController(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val currentCode: Long,
+    private val currentVersion: String,
 ) {
     private val _state = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -70,7 +70,7 @@ internal class UpdateController(
         job = scope.launch {
             _state.value = UpdateState(visible = manual, checking = true)
             try {
-                val release = withContext(Dispatchers.IO) { AppUpdate.latest(currentCode) }
+                val release = withContext(Dispatchers.IO) { AppUpdate.latest(currentVersion) }
                 prefs.edit().putLong(KEY_LAST_AUTO_CHECK, System.currentTimeMillis()).apply()
                 _state.value = UpdateState(
                     visible = manual || release != null,
@@ -100,7 +100,7 @@ internal class UpdateController(
                 file = null,
             )
             try {
-                val target = AppUpdate.apkFile(context.filesDir, release.versionCode)
+                val target = AppUpdate.apkFile(context.filesDir, release.version)
                 val file = withContext(Dispatchers.IO) {
                     AppUpdate.download(release, target, { bytes ->
                         _state.value = _state.value.copy(bytes = bytes)

@@ -16,9 +16,9 @@ import java.security.MessageDigest
  *
  * ## 发布契约（与 GitHub Releases 一一对应）
  * - 仓库固定 [UPDATE_REPOSITORY]；
- * - 正式版 tag 用**纯 versionCode**：`537`、`538` …（不带 v 前缀；
- *   CSE 的 versionName 长期是 2.2.14，只有 versionCode 才是真实迭代号）；
- * - asset 文件名固定 `CSE-<versionCode>-release.apk`，例如 `CSE-538-release.apk`；
+ * - 正式版 tag 用**版本号**：`v2.2.15`（或 `2.2.15`），与 versionName 对应；
+ * - asset 文件名固定 `CSE-<版本号>-release.apk`，例如 `CSE-2.2.15-release.apk`；
+ * - 版本比较取 `X.Y.Z` 三段数值逐段比较，兼容 `v2.2` 这类两段写法（补 0）；
  * - asset 的 `browser_download_url` 必须属于本仓库 releases/download 路径；
  * - asset 需带 GitHub 自带 `digest`（`sha256:` 前缀），作为下载完整性校验基准。
  *
@@ -26,7 +26,7 @@ import java.security.MessageDigest
  * 1. URL 归属校验（防跨仓库劫持）；
  * 2. digest 格式 + 大小区间校验；
  * 3. 下载流式 SHA-256 + size 双重校验，写 `.part` 临时文件，成功后原子替换；
- * 4. 安装前的包名 / versionCode / 签名证书比对见 `UpdateDialog`。
+ * 4. 安装前的包名 / 版本号 / 签名证书比对见 `UpdateDialog`。
  *
  * 真正防侧载劫持的信任根是**安装时的签名证书比对**，GitHub digest 只是完整性辅助。
  */
@@ -50,34 +50,51 @@ internal object AppUpdate {
 
     private val sha256Pattern = Regex("[0-9a-f]{64}")
 
+    /** 版本号正则：可选 `v` 前缀 + 1~3 段数字，如 `v2.2.15` / `2.2` / `2` 。 */
+    private val versionPattern = Regex("^v?(\\d+(?:\\.\\d+){0,2})")
+
     /**
-     * 远端 versionCode 是否高于本地。非纯数字 tag 一律视为「非更新」，
-     * 兼容仓库里遗留的 `v2.0.1` / `main` 等旧 tag（它们不会被误报为新版本）。
+     * 解析版本号为定长三段 `[major, minor, patch]`。
+     * 无法解析（如 `main`、`v2.2.15-beta` 的非法前缀）返回 null。
      */
-    internal fun isNewer(remote: String, current: Long): Boolean {
-        val code = remote.trim().removePrefix("v").toLongOrNull() ?: return false
-        return code > current
+    internal fun parseVersion(value: String): LongArray? {
+        val match = versionPattern.find(value.trim()) ?: return null
+        val segments = match.groupValues[1].split(".").map { it.toLongOrNull() ?: return null }
+        return LongArray(3) { i -> segments.getOrNull(i) ?: 0L }
+    }
+
+    /** 归一化版本号字符串：去首尾空白与 `v` 前缀，用于拼 asset 名与展示。 */
+    internal fun normalizeVersion(value: String): String = value.trim().removePrefix("v")
+
+    /** 远端版本号是否高于本地（三段数值逐位比较，全等视为非更新）。 */
+    internal fun isNewer(remote: String, current: String): Boolean {
+        val a = parseVersion(remote) ?: return false
+        val b = parseVersion(current) ?: return false
+        for (i in 0..2) {
+            if (a[i] != b[i]) return a[i] > b[i]
+        }
+        return false
     }
 
     /**
-     * 查询正式版。返回 null 表示「无可用更新」（含网络以外的所有解析失败）。
+     * 查询正式版。返回 null 表示「无可用更新」。
      *
-     * @param currentCode 本模块 versionCode
+     * @param currentVersion 本模块 versionName（如 `2.2.14`）
      * @throws Exception 网络错误 / HTTP 非 200 / 发布信息不合法（由调用方映射为文案）
      */
-    internal fun latest(currentCode: Long): AppRelease? {
-        val raw = fetch(API_LATEST, currentCode)
-        return parse(raw, currentCode)
+    internal fun latest(currentVersion: String): AppRelease? {
+        val raw = fetch(API_LATEST, currentVersion)
+        return parse(raw, currentVersion)
     }
 
-    private fun fetch(url: String, currentCode: Long): String {
+    private fun fetch(url: String, currentVersion: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = CONNECT_TIMEOUT_MS
             conn.readTimeout = READ_TIMEOUT_MS
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "CSE/$currentCode")
+            conn.setRequestProperty("User-Agent", "CSE/$currentVersion")
             when (val code = conn.responseCode) {
                 200 -> return conn.inputStream.bufferedReader().use { it.readText() }
                 404 -> throw IllegalStateException("更新源尚未发布正式版")
@@ -89,17 +106,18 @@ internal object AppUpdate {
     }
 
     /**
-     * 解析 GitHub Release JSON。tag 必须是纯 versionCode；asset 名固定
-     * `CSE-<tag>-release.apk`。返回 null 表示「无新版本」。
+     * 解析 GitHub Release JSON。tag 取版本号，与本地 versionName 比较；
+     * asset 名固定 `CSE-<版本号>-release.apk`。返回 null 表示「无新版本」。
      */
-    internal fun parse(raw: String, currentCode: Long): AppRelease? {
+    internal fun parse(raw: String, currentVersion: String): AppRelease? {
         val root = JSONObject(raw)
         if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
 
         val tag = root.optString("tag_name").trim()
-        if (!isNewer(tag, currentCode)) return null
+        if (!isNewer(tag, currentVersion)) return null
 
-        val assetName = "CSE-${tag.removePrefix("v")}-release.apk"
+        val version = normalizeVersion(tag)
+        val assetName = "CSE-$version-release.apk"
         val assets = root.optJSONArray("assets") ?: return null
         val asset = (0 until assets.length())
             .map { assets.optJSONObject(it) }
@@ -119,9 +137,9 @@ internal object AppUpdate {
         val size = asset.optLong("size")
         check(size in 1..MAX_SIZE) { "更新包大小异常" }
 
-        val versionName = root.optString("name").ifBlank { tag }
+        val title = root.optString("name").ifBlank { version }
         val notes = root.optString("body").ifBlank { "此版本未提供更新说明" }
-        return AppRelease(tag.removePrefix("v"), versionName, notes, url, size, digest)
+        return AppRelease(version, title, notes, url, size, digest)
     }
 
     /**
@@ -186,17 +204,17 @@ internal object AppUpdate {
         }
     }
 
-    /** 本地缓存文件名（按 versionCode，避免新旧混用）。 */
-    internal fun apkFile(cacheDir: File, code: String): File =
-        File(File(cacheDir, "updates"), "cse-$code-release.apk")
+    /** 本地缓存文件名（按版本号，避免新旧混用）。 */
+    internal fun apkFile(cacheDir: File, version: String): File =
+        File(File(cacheDir, "updates"), "cse-$version-release.apk")
 }
 
 /** 一条正式版发布信息。 */
 internal data class AppRelease(
-    /** versionCode（纯数字字符串）。 */
-    val versionCode: String,
-    /** 展示用版本名（Release 标题）。 */
-    val versionName: String,
+    /** 版本号（去 v 前缀），如 `2.2.15`。 */
+    val version: String,
+    /** 展示用 Release 标题。 */
+    val title: String,
     /** 更新说明（Release body）。 */
     val notes: String,
     /** 安装包下载地址。 */

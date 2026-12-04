@@ -178,16 +178,14 @@ fun MainScreen() {
     val store = remember { ConfigStore(context) }
 
     // v538：GitHub 正式版更新检测。控制器随 MainScreen 存活，
-    // 自动检查带 6h 冷却；手动入口在关于页。
+    // 自动检查带 6h 冷却；手动入口在关于页。以 versionName（如 2.2.14）为检测基准。
     val updateScope = rememberCoroutineScope()
-    val currentVersionCode = remember {
+    val currentVersionName = remember {
         runCatching {
-            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode
-            else @Suppress("DEPRECATION") pi.versionCode.toLong()
-        }.getOrDefault(0L)
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
     }
-    val updateController = remember { UpdateController(context, updateScope, currentVersionCode) }
+    val updateController = remember { UpdateController(context, updateScope, currentVersionName) }
     val updateState by updateController.state.collectAsState()
 
     var config by remember { mutableStateOf(store.read()) }

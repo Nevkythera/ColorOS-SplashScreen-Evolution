@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.AppUpdate
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateState
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
@@ -35,7 +36,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
  *
  * 外壳复用 [BaseDialog]：COUI 走原生 OverlayDialog + DialogButtonBar，
  * M3E 走 M3E Card + TextButton。这里只负责把 [UpdateState] 映射成标题/正文/按钮，
- * 并处理安装前的包名 / versionCode / 签名证书比对。
+ * 并处理安装前的包名 / 版本号 / 签名证书比对。
  *
  * 状态机（确认按钮）：
  * - checking / downloading：忽略；
@@ -86,7 +87,7 @@ internal fun UpdateDialog(
         state.file != null -> stringResource(R.string.update_title_ready)
         state.release != null -> stringResource(
             R.string.update_title_available,
-            state.release!!.versionCode,
+            state.release!!.version,
         )
         else -> stringResource(R.string.update_title_none)
     }
@@ -100,7 +101,7 @@ internal fun UpdateDialog(
         state.error != null -> state.error
         state.file != null -> stringResource(R.string.update_msg_ready)
         state.release != null -> buildString {
-            append(state.release!!.versionName).append('\n')
+            append(state.release!!.title).append('\n')
             append(state.release!!.notes)
         }
         else -> stringResource(R.string.update_msg_none)
@@ -151,8 +152,9 @@ internal fun UpdateDialog(
 }
 
 /**
- * 安装前四重校验：未知来源权限 → 包可解析 → 包名/versionCode → 签名证书。
- * 全部通过才交给系统安装器。
+ * 安装前四重校验：未知来源权限 → 包可解析 → 包名/版本号 → 签名证书。
+ * 版本号按 X.Y.Z 三段比较（与远端检测一致）；版本号相同但 versionCode 更高
+ * 仍允许安装（覆盖同版本重建的场景）。全部通过才交给系统安装器。
  */
 private fun tryInstall(
     context: Context,
@@ -183,17 +185,30 @@ private fun tryInstall(
     }
 
     val current: PackageInfo = context.packageManager.getPackageInfo(context.packageName, flags)
-    val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        archive.longVersionCode
-    } else {
-        @Suppress("DEPRECATION") archive.versionCode.toLong()
+
+    // 版本号（X.Y.Z）三段比较为主；无法解析时回退 versionCode。
+    val archiveVersion = archive.versionName.orEmpty()
+    val currentVersion = current.versionName.orEmpty()
+    val versionOk = AppUpdate.parseVersion(archiveVersion)?.let { a ->
+        AppUpdate.parseVersion(currentVersion)?.let { b ->
+            (0..2).firstOrNull { a[it] != b[it] }?.let { a[it] > b[it] }
+        }
     }
-    val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        current.longVersionCode
-    } else {
-        @Suppress("DEPRECATION") current.versionCode.toLong()
+    val ok = versionOk ?: run {
+        // 版本号解析失败：回退 versionCode 数值比较。
+        val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION") archive.versionCode.toLong()
+        }
+        val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            current.longVersionCode
+        } else {
+            @Suppress("DEPRECATION") current.versionCode.toLong()
+        }
+        archiveCode > currentCode
     }
-    if (archiveCode <= currentCode) {
+    if (!ok) {
         controller.installError(context.getString(R.string.update_err_version))
         return
     }

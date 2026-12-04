@@ -14,7 +14,7 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 540
+        versionCode = 541
         // v537：修复跨 task 预返回收尾后黑屏（补回原生 scrim 淡出 + 延迟清理不强拆活跃色块）。
         // v536：重启菜单改用 COUI 原生 OverlayListDialog；修应用列表顶栏硬切模糊；
         //       恢复顶栏 action 按钮按压形变（屏蔽整栏 draggable）；应用列表行控件全量 COUI 化。

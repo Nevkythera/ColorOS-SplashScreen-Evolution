@@ -19203,6 +19203,12 @@ class CoSSplashModule : XposedModule() {
     // ------------------------------------------------------------------
 
     private fun installIconDynamicRadiusHook(cl: ClassLoader) {
+        // v542：跨 Hook 共享的"当前是否处于旋转/倾斜场景"标志。
+        // 由 setupFloatingIconSurface hook 依据 TransformParams.L 更新，
+        // transferViewToSurface hook 据此决定是否强写 supportIconExtended：
+        // 旋转/倾斜场景下不再强写，避免与外部"仿 iOS 倾斜应用窗口打开动画"
+        // 在同一套 surface 几何参数上互相覆盖。
+        val iconSurfaceRotatingScene = java.util.concurrent.atomic.AtomicBoolean(false)
         // ④ 崩溃护栏（v331）：v324/v330 两次实证——布尔翻转后，不支持的图标
         // （主题图标/文件夹图标/黑名单包名）会被推进「拉面条」盲区路径，
         // getColumnExtendedDrawable 失败返回 null → null 流入盲写的
@@ -19905,14 +19911,32 @@ class CoSSplashModule : XposedModule() {
                                     val tf = req?.javaClass?.getMethod("getTransform")
                                         ?.invoke(req) as Any?
                                     if (tf == null) "transform=null" else {
-                                        // 强写 E=true（静态实证：E 来自 itemType==106 大图标
-                                        // 判断，E 控制 f$b.a 扩展分支的扩展标志）
+                                        // v542：E 是窗口 surface 的裁剪策略开关
+                                        //（k01#f 中 E=true 会跳过正常裁剪、直接设近似
+                                        // 全宽裁剪；k79 中 E && j>0 触发逐帧 break）。
+                                        // 它与外部"仿 iOS 倾斜应用窗口打开动画"的
+                                        // 按方向重算 crop 冲突，故降级为纯诊断：
+                                        // 只读记录，不再强写 true。
                                         val eF = tf.javaClass.getDeclaredField("E")
                                         eF.isAccessible = true
                                         val eBefore = eF.getBoolean(tf)
-                                        if (!eBefore) eF.setBoolean(tf, true)
+
+                                        // 顺带记录旋转方向（L != NONE 即倾斜场景），
+                                        // 供 transferViewToSurface 的 supportIconExtended
+                                        // 保护使用。
+                                        runCatching {
+                                            val lF = tf.javaClass.getDeclaredField("L")
+                                            lF.isAccessible = true
+                                            val lVal = lF.get(tf)
+                                            val noneVal = lVal?.javaClass
+                                                ?.getDeclaredField("c")?.get(null)
+                                            iconSurfaceRotatingScene.set(
+                                                lVal != null && lVal !== noneVal
+                                            )
+                                        }
+
                                         val sb = StringBuilder(
-                                            "E=$eBefore->true transform["
+                                            "E=$eBefore(no force) transform["
                                         )
                                         for (f in tf.javaClass.declaredFields) {
                                             f.isAccessible = true
@@ -19934,22 +19958,22 @@ class CoSSplashModule : XposedModule() {
                                 )
                             }
                             chain.proceed()
-                            // v387：无论 ViewKindResolver 判成什么，强写
-                            // IconSurfaceSession.isViewSupportAsync=true。
-                            // 该字段是 startAppLaunchWindowAnim$9 调度 o6.a0
-                            // （逐帧 f.e）的唯一依据（c1d 4774f6 写入）。
+                            // v542：isViewSupportAsync 决定应用打开动画每帧走
+                            // "异步图标层"还是"同步"分支（见
+                            // startAppLaunchWindowAnim$10 第 117-147 行）。
+                            // 无条件强写 true 会把桌面原生分支判断劫持到异步链，
+                            // 与外部"仿 iOS 倾斜应用窗口打开动画"的同步/老链
+                            // 时序冲突。降级为纯诊断：只读记录，不再强写。
                             runCatching {
                                 val f = chain.thisObject.javaClass.getDeclaredField(
                                     "isViewSupportAsync"
                                 )
                                 f.isAccessible = true
-                                if (!f.getBoolean(chain.thisObject)) {
-                                    f.setBoolean(chain.thisObject, true)
-                                    cseLog(
-                                        Log.INFO, TAG,
-                                        "event=isViewSupportAsync_field_forced session=true"
-                                    )
-                                }
+                                cseLog(
+                                    Log.INFO, TAG,
+                                    "event=isViewSupportAsync_field_observed " +
+                                        "value=${f.getBoolean(chain.thisObject)} (no force)"
+                                )
                             }
                         }
                     cseLog(Log.INFO, TAG, "event=install_hook result=ok id=icon_layer_setup_log")
@@ -19992,10 +20016,18 @@ class CoSSplashModule : XposedModule() {
                         val nac = if (a.size > 8) a[8] else "?"
                         val sie = if (a.size > 10) a[10] else "?"
                         var changed = false
+                        // needAdjustCornerRadius 是"禁止拉伸形变"的主体开关，
+                        // 保持强写 true（只影响图标层素材是否分层，不改窗口变换）。
                         if (a.size > 8 && a[8] != true) {
                             a[8] = true; changed = true
                         }
-                        if (a.size > 10 && a[10] != true) {
+                        // v542：supportIconExtended 决定 qp4#a/b 的 scale/crop/
+                        // radius weight 几何分支，会被应用窗口打开动画复用。
+                        // 旋转/倾斜场景（L != RotationDirection.c/NONE）下
+                        // 不再强写，让桌面按方向重算几何，避免与外部
+                        // "仿 iOS 倾斜应用窗口打开动画"互相覆盖。
+                        val rotating = iconSurfaceRotatingScene.get()
+                        if (!rotating && a.size > 10 && a[10] != true) {
                             a[10] = true; changed = true
                         }
                         if (changed) {
@@ -20003,14 +20035,15 @@ class CoSSplashModule : XposedModule() {
                                 Log.INFO, TAG,
                                 "event=transfer_view_to_surface drawable=$drawableCls " +
                                     "needAdjustCornerRadius=$nac supportIconExtended=$sie " +
-                                    "-> both true"
+                                    "-> forced rotating=$rotating"
                             )
                             return@intercept chain.proceed(a)
                         }
                         cseLog(
                             Log.INFO, TAG,
                             "event=transfer_view_to_surface drawable=$drawableCls " +
-                                "needAdjustCornerRadius=$nac supportIconExtended=$sie (already true)"
+                                "needAdjustCornerRadius=$nac supportIconExtended=$sie " +
+                                "(no force rotating=$rotating)"
                         )
                         chain.proceed(a)
                     }

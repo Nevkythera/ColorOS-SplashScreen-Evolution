@@ -178,6 +178,15 @@ fun LargeTitlePage(
     lazyContentPadding: PaddingValues = PaddingValues(0.dp),
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
+     * v541：强制大标题顶栏停在**折叠态**（小标题 + 玻璃条），且不随内容滚动展开。
+     *
+     * 用于「检查更新」这类不需要大标题欢迎区的页面。实现上直接给两份 state
+     * 注入折叠初值并禁用滚动连接；COUI 的 `displayedHeightOffset` 在
+     * `followOffset` 为 NaN 时回退读 `heightOffset`，因此首帧即为折叠态，
+     * 不会出现「展开 → 折叠」的入场动画。
+     */
+    forceCollapsed: Boolean = false,
+    /**
      * v509：记录端**之内**的「背景装饰」层（画在内容之前，与内容同处一个
      * `layerBackdrop` 记录子树里）。
      *
@@ -203,8 +212,35 @@ fun LargeTitlePage(
     // 两套 state 都用普通 remember 自建（不用 saveable），避免切语言 Activity 重建后
     // 两份旧值异步恢复、collapsedFraction 与列表滚动脱钩。
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
-    val couiBarState = remember {
-        io.github.suqi8.coui.kmp.basic.TopAppBarState(0f, 0f, 0f)
+
+    // v541：折叠/展开高度按主题 token 算（都含 statusBar）。提前到 state 创建之前，
+    // 便于给强制折叠页注入折叠初值；COUI 的 displayedHeightOffset 在 followOffset
+    // 为 NaN 时回退读 heightOffset，首帧即为折叠态，不需要弹簧过渡。
+    val density = LocalDensity.current
+    val statusBarPx = WindowInsets.statusBars.getTop(density)
+    val collapsedBarHeight = with(density) {
+        val base = if (isCoui)
+            io.github.suqi8.coui.kmp.basic.TopAppBarDefaults.CollapsedHeight
+        else
+            TopAppBarDefaults.LargeAppBarCollapsedHeight
+        (base.toPx() + statusBarPx).toDp()
+    }
+    val expandedBarHeight = with(density) {
+        val base = if (isCoui)
+            io.github.suqi8.coui.kmp.basic.TopAppBarDefaults.ExpandedHeight
+        else
+            TopAppBarDefaults.LargeAppBarExpandedHeight
+        (base.toPx() + statusBarPx).toDp()
+    }
+    // heightOffset 为负值：折叠量 = -(展开高 - 折叠高)。
+    val collapsedOffsetPx = with(density) { (collapsedBarHeight - expandedBarHeight).toPx() }
+    val initialHeightOffset = if (forceCollapsed) collapsedOffsetPx else 0f
+    val initialHeightOffsetLimit = if (forceCollapsed) collapsedOffsetPx else 0f
+
+    val couiBarState = remember(forceCollapsed) {
+        io.github.suqi8.coui.kmp.basic.TopAppBarState(
+            initialHeightOffsetLimit, initialHeightOffset, 0f
+        )
     }
     // v540：两个 ScrollBehavior 必须跨重组稳定 —— 勾选应用更新 config 会触发 ScopePage
     // 整页重组。此前 behavior 在重组时新建：COUI 侧 COUIScrollBehavior 的默认参数
@@ -217,15 +253,23 @@ fun LargeTitlePage(
     // (state, canScroll, …)，不能再用外层 remember{} 包裹调用（非 Composable
     // 上下文会编译失败）。只要 state 与 canScroll 都稳定，behavior 实例就不再
     // 随重组变化。
-    val couiCanScroll: () -> Boolean = remember { { true } }
+    val couiCanScroll: () -> Boolean = remember(forceCollapsed) { { !forceCollapsed } }
     val couiScrollBehavior = COUIScrollBehavior(state = couiBarState, canScroll = couiCanScroll)
-    val m3eBarState = remember { TopAppBarState(0f, 0f, 0f) }
+    val m3eBarState = remember(forceCollapsed) {
+        TopAppBarState(initialHeightOffsetLimit, initialHeightOffset, 0f)
+    }
     val m3eScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(m3eBarState)
 
-    // 统一的滚动连接与位移源：COUI 读弹簧跟随值 displayedHeightOffset，M3E 读 heightOffset。
-    val scrollConnection = if (isCoui) couiScrollBehavior.nestedScrollConnection
+    // v541：强制折叠页彻底断开滚动连接。M3E 的 exitUntilCollapsedScrollBehavior
+    // 没有 canScroll 参数，只能用空连接；COUI 侧 canScroll 已为 false，双保险。
+    val noOpScrollConnection = remember { object : NestedScrollConnection {} }
+    val scrollConnection = if (forceCollapsed) noOpScrollConnection
+                           else if (isCoui) couiScrollBehavior.nestedScrollConnection
                            else m3eScrollBehavior.nestedScrollConnection
-    val barOffset: () -> Float = if (isCoui) { { couiBarState.displayedHeightOffset } }
+    // 统一的滚动连接与位移源：COUI 读弹簧跟随值 displayedHeightOffset，M3E 读 heightOffset。
+    // 强制折叠时直接返回常量折叠量，绕开 COUI 弹簧，保证几何首帧即折叠。
+    val barOffset: () -> Float = if (forceCollapsed) { { collapsedOffsetPx } }
+                                 else if (isCoui) { { couiBarState.displayedHeightOffset } }
                                  else { { m3eBarState.heightOffset } }
 
     // v537：容器滚动 → 悬浮底栏显隐。只观察、不消费（返回 Offset.Zero），与顶栏的
@@ -249,25 +293,7 @@ fun LargeTitlePage(
 
     val scrollState = remember { ScrollState(0) }
 
-    val density = LocalDensity.current
-    val statusBarPx = WindowInsets.statusBars.getTop(density)
-
-    // 折叠/展开高度按主题取各自框架的 token（都含 statusBar）。
-    // COUI TopAppBar 内部无条件加 systemBars.Top padding，与 M3E 口径一致。
-    val collapsedBarHeight = with(density) {
-        val base = if (isCoui)
-            io.github.suqi8.coui.kmp.basic.TopAppBarDefaults.CollapsedHeight
-        else
-            TopAppBarDefaults.LargeAppBarCollapsedHeight
-        (base.toPx() + statusBarPx).toDp()
-    }
-    val expandedBarHeight = with(density) {
-        val base = if (isCoui)
-            io.github.suqi8.coui.kmp.basic.TopAppBarDefaults.ExpandedHeight
-        else
-            TopAppBarDefaults.LargeAppBarExpandedHeight
-        (base.toPx() + statusBarPx).toDp()
-    }
+    // v541：density / statusBarPx / 折叠展开高度已提前到 state 创建之前。
 
     // v346：barArea（顶栏下沿附加区）实测高度 —— 顶部留白、玻璃条高度、
     // 内容上移补偿都要把它算进去，否则内容会被它盖住。

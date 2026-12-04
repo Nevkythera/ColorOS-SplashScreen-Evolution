@@ -91,6 +91,9 @@ internal fun UpdatePage(
         title = stringResource(R.string.update_check),
         onBackClick = onBackClick,
         onRestartClick = onRestartClick,
+        // v541：本页顶栏固定折叠态（小标题 + 玻璃条），右上角重启 action 不需要。
+        forceCollapsed = true,
+        isRestartAvailable = false,
     ) {
         // ---- ① 说明 ----
         NoteText(text = stringResource(R.string.update_page_intro))

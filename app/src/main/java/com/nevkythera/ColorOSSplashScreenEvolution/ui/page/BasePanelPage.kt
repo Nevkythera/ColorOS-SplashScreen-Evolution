@@ -53,6 +53,10 @@ fun BasePanelPage(
     onRestartClick: () -> Unit,
     restartLauncherMode: Boolean = false,
     onRestartLauncher: () -> Unit = {},
+    /** v541：顶栏强制折叠态（检查更新页用）。 */
+    forceCollapsed: Boolean = false,
+    /** v541：是否显示右上角重启 action（检查更新页不需要）。 */
+    isRestartAvailable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -86,8 +90,9 @@ fun BasePanelPage(
         glassTintColor = MaterialTheme.colorScheme.surfaceContainer,
         isBackAvailable = true,
         onBackClick = onBackClick,
-        isRestartAvailable = true,
+        isRestartAvailable = isRestartAvailable,
         onRestartClick = { showRestartDialog = true },
+        forceCollapsed = forceCollapsed,
         // 重启菜单：全屏浮层画在骨架最上层（含顶栏之上），遮罩才能盖满整屏。
         // v535：COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         overlay = {

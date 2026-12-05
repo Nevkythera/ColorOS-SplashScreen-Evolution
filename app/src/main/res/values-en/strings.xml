@@ -400,6 +400,7 @@
     <string name="update_hero_ready">Update ready to install</string>
     <string name="update_hero_error">Update check failed</string>
     <string name="update_changelog">What\'s new</string>
+    <string name="update_notes_failed">Unable to load update content.</string>
 
     <!-- v543: temporary debug entry in the update checker top bar -->
     <string name="update_debug_menu">Debug: simulate update and install</string>

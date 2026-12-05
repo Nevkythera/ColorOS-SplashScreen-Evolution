@@ -399,6 +399,7 @@
     <string name="update_hero_ready">安装包已就绪</string>
     <string name="update_hero_error">检测失败</string>
     <string name="update_changelog">更新内容</string>
+    <string name="update_notes_failed">呃呃获取失败了呢...</string>
 
     <!-- v543：检查更新页右上角临时调试入口 -->
     <string name="update_debug_menu">临时调试：模拟更新并安装</string>

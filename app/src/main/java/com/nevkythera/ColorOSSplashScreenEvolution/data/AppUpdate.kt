@@ -103,7 +103,9 @@ internal object AppUpdate {
         )
         val root = JSONObject(raw)
         if (root.optBoolean("draft") || root.optBoolean("prerelease")) return ""
-        return root.optString("body").ifBlank { "此版本未提供更新说明" }
+        // v548：原样返回 body；空说明交给 UI 统一显示「获取失败」文案，
+        // 不再在这里塞占位串，避免与网络失败两条路径出现两套文案。
+        return root.optString("body").trim()
     }
 
     private fun fetch(url: String, currentVersion: String): String {

@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 /** 自动检查冷却：6 小时内不重复请求 GitHub API。 */
 private const val AUTO_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
 
+/** v548：当前版本更新说明的加载状态。 */
+internal enum class NotesStatus { LOADING, READY, FAILED }
+
 /** 更新检测状态。UI 完全由它驱动。 */
 internal data class UpdateState(
     /** 弹窗是否显示。 */
@@ -34,6 +37,8 @@ internal data class UpdateState(
     val release: AppRelease? = null,
     /** v547：当前版本的更新说明（GitHub Release body），页面默认态展示。 */
     val currentNotes: String = "",
+    /** v548：说明加载状态。LOADING 时「更新内容」卡片播放扫光，FAILED 时展示失败文案。 */
+    val notesStatus: NotesStatus = NotesStatus.LOADING,
     /** 错误文案（非空时展示错误态）。 */
     val error: String? = null,
     /** v543：当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
@@ -70,13 +75,24 @@ internal class UpdateController(
      */
     fun loadCurrentNotes() {
         if (notesJob?.isActive == true) return
+        _state.value = _state.value.copy(notesStatus = NotesStatus.LOADING)
         notesJob = scope.launch {
-            val notes = withContext(Dispatchers.IO) {
-                runCatching { AppUpdate.currentReleaseNotes(currentVersion) }.getOrDefault("")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { AppUpdate.currentReleaseNotes(currentVersion) }
             }
-            if (notes.isNotBlank()) {
-                _state.value = _state.value.copy(currentNotes = notes)
-            }
+            result.fold(
+                onSuccess = { notes ->
+                    _state.value = _state.value.copy(
+                        currentNotes = notes,
+                        // 无更新说明也归入失败态，由 UI 显示统一失败文案。
+                        notesStatus = if (notes.isBlank()) NotesStatus.FAILED else NotesStatus.READY,
+                    )
+                },
+                onFailure = {
+                    // 网络超时 / 404 / 解析异常统一失败态。
+                    _state.value = _state.value.copy(notesStatus = NotesStatus.FAILED)
+                },
+            )
         }
     }
 
@@ -95,6 +111,7 @@ internal class UpdateController(
                 visible = manual,
                 checking = true,
                 currentNotes = _state.value.currentNotes,
+                notesStatus = _state.value.notesStatus,
             )
             try {
                 val release = withContext(Dispatchers.IO) { AppUpdate.latest(currentVersion) }
@@ -103,6 +120,7 @@ internal class UpdateController(
                     visible = manual || release != null,
                     release = release,
                     currentNotes = _state.value.currentNotes,
+                    notesStatus = _state.value.notesStatus,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -111,6 +129,7 @@ internal class UpdateController(
                     visible = manual,
                     error = e.message?.takeIf { it.isNotBlank() } ?: "检测更新失败，请稍后重试",
                     currentNotes = _state.value.currentNotes,
+                    notesStatus = _state.value.notesStatus,
                 )
             }
         }
@@ -198,6 +217,7 @@ internal class UpdateController(
                 checking = true,
                 debug = true,
                 currentNotes = _state.value.currentNotes,
+                notesStatus = _state.value.notesStatus,
             )
             delay(DEBUG_CHECK_DELAY_MS)
 
@@ -208,6 +228,7 @@ internal class UpdateController(
                     error = context.getString(R.string.update_debug_source_missing),
                     debug = true,
                     currentNotes = _state.value.currentNotes,
+                    notesStatus = _state.value.notesStatus,
                 )
                 return@launch
             }
@@ -226,6 +247,7 @@ internal class UpdateController(
                 release = fakeRelease,
                 debug = true,
                 currentNotes = _state.value.currentNotes,
+                notesStatus = _state.value.notesStatus,
             )
         }
     }
@@ -284,7 +306,10 @@ internal class UpdateController(
     fun dismiss() {
         job?.cancel()
         job = null
-        _state.value = UpdateState(currentNotes = _state.value.currentNotes)
+        _state.value = UpdateState(
+            currentNotes = _state.value.currentNotes,
+            notesStatus = _state.value.notesStatus,
+        )
     }
 
     /** 安装失败：回到错误态但保留 release，允许重试下载。 */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.NotesStatus
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateState
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
@@ -47,6 +49,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eMorphLoadingBar
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.UpdateActionButton
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.cseShimmer
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -189,8 +192,26 @@ internal fun UpdatePage(
             // 大标题直接显示模块名；更新内容区显示当前版本 GitHub Release 说明。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
-            detail = state.currentNotes
+            // v548：说明区三态 —— 加载中留空（由扫光卡片占位），读取成功显示内容，
+            // 无说明 / 网络失败统一显示失败文案。
+            detail = when (state.notesStatus) {
+                NotesStatus.READY -> state.currentNotes
+                NotesStatus.FAILED -> stringResource(R.string.update_notes_failed)
+                NotesStatus.LOADING -> ""
+            }
         }
+    }
+
+    // v548：仅「默认态 + 说明加载中」时给更新内容卡片叠加异步扫光；
+    // 检测/下载/发现新版等状态各有独立文案与加载条，不播放扫光。
+    val notesShimmer = state.notesStatus == NotesStatus.LOADING &&
+        state.error == null && !state.checking && !state.downloading &&
+        state.file == null && state.release == null
+    val notesCardShape = RoundedCornerShape(20.dp)
+    val notesCardModifier = if (notesShimmer) {
+        Modifier.cseShimmer(notesCardShape)
+    } else {
+        Modifier
     }
 
     // ---- 底部按钮：文案、动作、强调色、下载进度随状态切换 ----
@@ -352,15 +373,26 @@ internal fun UpdatePage(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                ThemedUpdateText(
-                    text = detail,
-                    color = if (isCoui) COUITheme.colorScheme.labelPrimary
-                            else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 24.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // v548：更新内容套一层透明背景的圆角卡片；说明加载中时整卡播放扫光占位。
+                // 注意背景/内容必须写在 cseShimmer 之前（链序：clip → cseShimmer）。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(notesCardShape)
+                        .background(Color.Transparent)
+                        .then(notesCardModifier)
+                        .heightIn(min = if (notesShimmer) 96.dp else 0.dp),
+                ) {
+                    ThemedUpdateText(
+                        text = detail,
+                        color = if (isCoui) COUITheme.colorScheme.labelPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 24.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

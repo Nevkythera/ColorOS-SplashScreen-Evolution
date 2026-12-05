@@ -12,8 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.CseStartupGuide
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MainScreen
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.StartupGuide
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
@@ -44,16 +44,16 @@ class MainActivity : ComponentActivity() {
             var wizardDone by remember { mutableStateOf(guideStore.read().setupWizardDone) }
 
             if (!wizardDone) {
-                // 引导页强制 COUI：forceCoui=true 覆盖用户可能选的 M3E 主题。
-                AppTheme(forceCoui = true) {
-                    StartupGuide(
-                        onFinished = {
-                            guideStore.setSetupWizardDone(true)
-                            wizardDone = true
-                        },
-                        onExitApp = { finish() },
-                    )
-                }
+                // v556：严格复刻 ONextBox C17 激活流程（8 页）。
+                // OnboardingScreen 内部自带 COUITheme(Light)，强制浅色 COUI，
+                // 不受用户 M3E / 深色选择影响，因此外层不再套 AppTheme。
+                CseStartupGuide(
+                    onFinished = {
+                        guideStore.setSetupWizardDone(true)
+                        wizardDone = true
+                    },
+                    onExitApp = { finish() },
+                )
             } else {
                 AppTheme {
                     // v535：主题切换时播放 ONextBox 式景深过渡（内容缩放 + 背景模糊）。

@@ -19603,8 +19603,16 @@ class CoSSplashModule : XposedModule() {
                 // 只用来跑它的切片算法。它需要 initIconSize 过的基类状态，
                 // 这里在每次调用前把关键字段同步过去。
                 val calcHolder = java.util.concurrent.atomic.AtomicReference<Any?>(null)
+                // v550：真机（17.6.3）的 IconDrawableView 构造函数签名不是单参
+                // (Context)，写死 getDeclaredConstructor(Context) 每次都抛
+                // NoSuchMethodException —— 既把 WARN 日志刷屏，又让九宫格计算
+                // 一直失效。改为扫描所有构造函数，优先第一个参数是 Context
+                // 的、取参数最少者，其余 View 常见参数按类型补默认值。
+                // 彻底失败也只记一次，避免逐帧刷屏。
+                val calcFailed = java.util.concurrent.atomic.AtomicBoolean(false)
                 fun calculator(): Any? {
                     calcHolder.get()?.let { return it }
+                    if (calcFailed.get()) return null
                     return runCatching<Any?> {
                         val viewCls = cl.loadClass(
                             "com.android.launcher3.anim.floatingdrawable.IconDrawableView"
@@ -19622,16 +19630,36 @@ class CoSSplashModule : XposedModule() {
                             f.get(null) ?: throw NoSuchFieldError("LauncherApplication.q")
                         }
                         val ctxCls = Class.forName("android.content.Context")
-                        val ctor = viewCls.getDeclaredConstructor(ctxCls)
+                        val ctor = viewCls.declaredConstructors
+                            .filter { c ->
+                                c.parameterTypes.firstOrNull()?.let {
+                                    ctxCls.isAssignableFrom(it) || it.isAssignableFrom(ctxCls)
+                                } == true
+                            }
+                            .minByOrNull { it.parameterTypes.size }
+                            ?: throw NoSuchMethodException("IconDrawableView ctor(Context,...)")
                         ctor.isAccessible = true
-                        val v = ctor.newInstance(ctx)
+                        val args = Array(ctor.parameterTypes.size) { i ->
+                            if (i == 0 && ctxCls.isAssignableFrom(ctor.parameterTypes[i])) {
+                                ctx
+                            } else {
+                                when (ctor.parameterTypes[i].name) {
+                                    "boolean" -> false
+                                    "int", "long", "short", "byte", "char", "float", "double" -> 0
+                                    else -> null
+                                }
+                            }
+                        }
+                        val v = ctor.newInstance(*args)
                         calcHolder.set(v)
                         v
                     }.getOrElse { t ->
-                        cseLog(
-                            Log.WARN, TAG,
-                            "event=icon_radius_calc_fail ex=${t.javaClass.simpleName}:${t.message}"
-                        )
+                        if (calcFailed.compareAndSet(false, true)) {
+                            cseLog(
+                                Log.WARN, TAG,
+                                "event=icon_radius_calc_fail ex=${t.javaClass.simpleName}:${t.message}"
+                            )
+                        }
                         null
                     }
                 }

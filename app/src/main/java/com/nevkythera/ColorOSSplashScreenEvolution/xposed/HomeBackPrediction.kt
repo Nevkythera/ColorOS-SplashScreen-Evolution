@@ -125,7 +125,12 @@ internal object HomeBackPrediction {
         register: (Method, String, (XposedInterface.Chain) -> Any?) -> Unit,
         deopt: (Method) -> Unit = {},
     ): Boolean = runCatching {
-        val type = cl.loadClass("com.android.quickstep.LauncherBackAnimationController")
+        // v550：该控制器是 ColorOS 桌面内部类，不同版本类名/有无不稳定。
+        // 找不到就静默放弃（原生返回动画原样保留），不再打 miss 日志——
+        // 这是版本不匹配的正常降级，不是错误，刷在日志里只会干扰排查。
+        val type = runCatching {
+            cl.loadClass("com.android.quickstep.LauncherBackAnimationController")
+        }.getOrNull() ?: return@runCatching false
         val animator = runCatching { cl.loadClass("com.android.quickstep.i4") }.getOrNull()
         val motion = cl.loadClass("android.window.BackMotionEvent")
         val event = cl.loadClass("android.window.BackEvent")

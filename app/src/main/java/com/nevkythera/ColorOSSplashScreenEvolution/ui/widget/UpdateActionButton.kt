@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -35,6 +36,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -43,15 +45,15 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v543）**：直接用 COUI 原生 [CouiButton]（公开 `Button`），材质完全交给 COUI
- *   （`materialType` 默认 Auto、`insideMargin` / 按压反馈全走默认），本文件不再
- *   自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
+ * - **COUI（v544）**：直接用 COUI 原生 [CouiButton]（公开 `Button`），材质显式
+ *   [ButtonMaterial.Transparent]（透明材质），按压反馈与 `insideMargin` 全走 COUI 默认，
+ *   本文件不再自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
  *   - 默认态：透明（[ButtonDefaults.buttonColorsTransparent]）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
  *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
- *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束。
+ *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束；进度值经弹簧缓动后绘制。
  *
  * - **M3E（v544）**：高亮配色 + 两段圆角按压形变；当页面进入检测/下载态时，
  *   按钮在 300ms 内淡出（保留布局占位，避免正文跳动），退出该态后淡入。
@@ -90,7 +92,15 @@ internal fun UpdateActionButton(
     }
 }
 
-/** COUI：原生 CouiButton + 下载态自绘撑满宽度的色块进度条。 */
+/**
+ * COUI：原生 CouiButton + 下载态自绘撑满宽度的色块进度条。
+ *
+ * v544：材质显式指定 [ButtonMaterial.Transparent]。不能再依赖默认 `Auto`——
+ * 反编译 COUI 2.1.0 的 `toContentType()` 确认：`Auto` 看到 `Color.Transparent`
+ * (alpha=0) 会推导为 `null`（无边框材质），看到强调色 `primary` 会推导为
+ * `Primary` 材质并走 shader 路径（检查到更新后崩溃的疑似触发点）。显式
+ * `Transparent` 既满足「透明材质」要求，也避开 `Primary` shader 分支。
+ */
 @Composable
 private fun CouiUpdateActionButton(
     text: String,
@@ -103,6 +113,14 @@ private fun CouiUpdateActionButton(
     // 下载态只由 downloadProgress 决定，与按钮是否可点击无关：
     // 下载中按钮不可重复点击（enabled=false），但进度色块必须照常显示。
     val downloading = downloadProgress != null
+
+    // v544：下载进度走弹簧缓动，避免分块拷贝回写时色块一格一格生硬跳变。
+    val animatedProgress by animateFloatAsState(
+        targetValue = (downloadProgress ?: 0f).coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
+        label = "cse_update_download_progress",
+    )
+
     val transparentColors = ButtonDefaults.buttonColorsTransparent(
         color = Color.Transparent,
         disabledColor = Color.Transparent,
@@ -125,7 +143,7 @@ private fun CouiUpdateActionButton(
     val progressColor = COUITheme.colorScheme.primary
     val progressModifier = if (downloading) {
         Modifier.downloadBlockProgress(
-            fraction = downloadProgress!!.coerceIn(0f, 1f),
+            fraction = animatedProgress,
             trackColor = trackColor,
             progressColor = progressColor,
         )
@@ -133,11 +151,12 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // 材质完全交给 COUI 原生 Button（materialType 默认 Auto）：
-    // 不传 indication、不加自造 touchFeedback、不做自定义圆角形变。
+    // v544：材质显式 Transparent（不用 Auto，避免被推导成 null/Primary）。
+    // 按压反馈与圆角仍走 COUI 原生 Button，不注入自定义 indication。
     CouiButton(
         onClick = onClick,
         colors = colors,
+        material = ButtonMaterial.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)

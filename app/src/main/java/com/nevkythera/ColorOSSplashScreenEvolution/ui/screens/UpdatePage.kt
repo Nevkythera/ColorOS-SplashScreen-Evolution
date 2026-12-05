@@ -358,6 +358,8 @@ internal fun UpdatePage(
             UpdateActionButton(
                 text = buttonText,
                 onClick = buttonAction,
+                // v544：恢复 e533a23 那一版的左右边距（7826864 误删导致贴边）。
+                modifier = Modifier.padding(horizontal = 28.dp),
                 enabled = buttonEnabled,
                 accent = buttonAccent,
                 downloadProgress = buttonProgress,

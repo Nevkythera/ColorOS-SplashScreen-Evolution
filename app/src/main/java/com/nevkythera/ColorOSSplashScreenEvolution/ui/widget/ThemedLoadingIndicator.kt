@@ -1,5 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
+import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -7,6 +9,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
@@ -38,6 +41,7 @@ private val M3eLoadingBarHeight = 8.dp
  * - [progress] 为 null：不确定态（检测更新中），波浪往返；
  * - [progress] 非 null：确定态（下载中），按 0..1 推进并保留波浪形变。
  *
+ * v544：确定态进度经弹簧缓动后再喂给组件，避免分块下载回调导致进度条跳跃。
  * 只用于 M3E 主题；COUI 的下载进度仍走 `CouiButton` 背后的自绘色块条。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -52,6 +56,13 @@ fun M3eMorphLoadingBar(
     val indicatorColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
 
+    // v544：确定态进度走弹簧缓动；不确定态不需要。
+    val animatedProgress by animateFloatAsState(
+        targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
+        label = "m3e_update_download_progress",
+    )
+
     if (progress == null) {
         LinearWavyProgressIndicator(
             modifier = barModifier,
@@ -60,7 +71,7 @@ fun M3eMorphLoadingBar(
         )
     } else {
         LinearWavyProgressIndicator(
-            progress = { progress.coerceIn(0f, 1f) },
+            progress = { animatedProgress },
             modifier = barModifier,
             color = indicatorColor,
             trackColor = trackColor,

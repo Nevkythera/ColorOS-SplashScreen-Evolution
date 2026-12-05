@@ -155,9 +155,13 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSa
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Button
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.RadioButton
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
@@ -173,11 +177,25 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val ActivationInk = Color(0xFF17181A)
-private val ActivationMutedInk = Color(0xFF62666C)
-private val ActivationBlue = Color(0xFF2B76F6)
-private val ActivationGreen = Color(0xFF29A86B)
-private val ActivationRed = Color(0xFFD94A4A)
+/**
+ * v559 — 引导页配色统一从 COUI 官方 [COUITheme.colorScheme] 读取（视觉层官方化）。
+ * 引导页固定 ColorSchemeMode.Light 且背景是浅色图，官方 token 的深色文字能正确呈现。
+ * 各函数保留原名，调用点零改动，核心功能与流程完全不受影响。
+ */
+@Composable
+private fun ActivationInk(): Color = COUITheme.colorScheme.labelPrimary
+
+@Composable
+private fun ActivationMutedInk(): Color = COUITheme.colorScheme.labelSecondary
+
+@Composable
+private fun ActivationBlue(): Color = COUITheme.colorScheme.blue
+
+@Composable
+private fun ActivationGreen(): Color = COUITheme.colorScheme.green
+
+@Composable
+private fun ActivationRed(): Color = COUITheme.colorScheme.red
 
 private val ActivationSurface = Color.White.copy(alpha = 0.76f)
 private val ActivationSurfacePressed = Color.White.copy(alpha = 0.93f)
@@ -1117,7 +1135,7 @@ private fun AppearancePage(
         ) {
             Text(
                 text = stringResource(R.string.setting_theme_mode),
-                color = ActivationMutedInk,
+                color = ActivationMutedInk(),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
@@ -1128,14 +1146,14 @@ private fun AppearancePage(
             ) {
                 Text(
                     text = stringResource(R.string.onboarding_appearance_style_title),
-                    color = ActivationInk,
+                    color = ActivationInk(),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 16.dp, top = 14.dp),
                 )
                 Text(
                     text = stringResource(R.string.onboarding_appearance_style_summary),
-                    color = ActivationMutedInk,
+                    color = ActivationMutedInk(),
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 3.dp),
@@ -1179,7 +1197,7 @@ private fun AppearancePage(
             }
             Text(
                 text = stringResource(R.string.onboarding_appearance_theme_note),
-                color = ActivationMutedInk,
+                color = ActivationMutedInk(),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
@@ -1239,7 +1257,7 @@ private fun AppearanceStylePoster(
         ) {
             Text(
                 text = label,
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1264,7 +1282,7 @@ private fun CouiAppearancePosterPreview() {
         ) {
             Text(
                 text = "COUI 17",
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1284,7 +1302,7 @@ private fun CouiAppearancePosterPreview() {
                 ) {
                     Text(
                         text = "显示与亮度",
-                        color = ActivationInk,
+                        color = ActivationInk(),
                         fontSize = 10.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -1320,13 +1338,13 @@ private fun CouiAppearancePosterPreview() {
                 ) {
                     Text(
                         text = "主题模式",
-                        color = ActivationMutedInk,
+                        color = ActivationMutedInk(),
                         fontSize = 10.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = "跟随系统",
-                        color = ActivationBlue,
+                        color = ActivationBlue(),
                         fontSize = 9.sp,
                     )
                 }
@@ -1438,10 +1456,10 @@ private fun MiniAppearanceSettings(
         dark -> Color(0xFF19191B)
         else -> Color(0xFFFDFDFE)
     }
-    val foreground = if (dark) Color(0xFFF7F5F8) else ActivationInk
-    val secondary = if (dark) Color(0xFFB8B2BE) else ActivationMutedInk
+    val foreground = if (dark) Color(0xFFF7F5F8) else ActivationInk()
+    val secondary = if (dark) Color(0xFFB8B2BE) else ActivationMutedInk()
     val accent = run {
-        if (dark) Color(0xFF78AAFF) else ActivationBlue
+        if (dark) Color(0xFF78AAFF) else ActivationBlue()
     }
     // These are the same spring targets used by ColorOsPopup. The preview is clipped to its miniature screen,
     // so it cannot mount a real platform Popup window here.
@@ -1805,9 +1823,9 @@ private fun MigrationPage(
                     else -> stringResource(R.string.onboarding_migration_import_action)
                 },
                 color = if (importState is MigrationImportState.Imported) {
-                    ActivationGreen
+                    ActivationGreen()
                 } else {
-                    ActivationInk
+                    ActivationInk()
                 },
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1821,7 +1839,7 @@ private fun MigrationPage(
                     MigrationImportState.Imported -> stringResource(R.string.onboarding_migration_imported_summary)
                     else -> stringResource(R.string.onboarding_migration_import_summary)
                 },
-                color = if (importState is MigrationImportState.Failed) ActivationRed else ActivationMutedInk,
+                color = if (importState is MigrationImportState.Failed) ActivationRed() else ActivationMutedInk(),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
@@ -1829,7 +1847,7 @@ private fun MigrationPage(
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = stringResource(R.string.onboarding_migration_later),
-            color = ActivationMutedInk,
+            color = ActivationMutedInk(),
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -1916,6 +1934,7 @@ private fun MigrationTransferTrack(
     imported: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val guideBlue = ActivationBlue()
     BoxWithConstraints(
         modifier = modifier.clip(RoundedCornerShape(12.dp)),
     ) {
@@ -1934,7 +1953,7 @@ private fun MigrationTransferTrack(
                 )
                 if (imported) {
                     drawLine(
-                        color = ActivationBlue.copy(alpha = 0.72f),
+                        color = guideBlue.copy(alpha = 0.72f),
                         start = Offset(trackStart, y),
                         end = Offset(trackEnd, y),
                         strokeWidth = 1.8.dp.toPx(),
@@ -1942,19 +1961,19 @@ private fun MigrationTransferTrack(
                     )
                 }
                 drawCircle(
-                    color = if (imported) ActivationBlue else Color(0xFFCED4DE),
+                    color = if (imported) guideBlue else Color(0xFFCED4DE),
                     radius = 2.4.dp.toPx(),
                     center = Offset(trackEnd, y),
                 )
                 drawLine(
-                    color = if (imported) ActivationBlue else Color(0xFFAEB6C2),
+                    color = if (imported) guideBlue else Color(0xFFAEB6C2),
                     start = Offset(trackEnd - 5.dp.toPx(), y - 4.dp.toPx()),
                     end = Offset(trackEnd, y),
                     strokeWidth = 1.4.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
                 drawLine(
-                    color = if (imported) ActivationBlue else Color(0xFFAEB6C2),
+                    color = if (imported) guideBlue else Color(0xFFAEB6C2),
                     start = Offset(trackEnd - 5.dp.toPx(), y + 4.dp.toPx()),
                     end = Offset(trackEnd, y),
                     strokeWidth = 1.4.dp.toPx(),
@@ -2044,6 +2063,7 @@ private fun MigrationDeviceCard(
     itemProgress: List<Float>,
     imported: Boolean = false,
 ) {
+    val guideBlue = ActivationBlue()
     Column(
         modifier = Modifier.width(82.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2055,14 +2075,14 @@ private fun MigrationDeviceCard(
                 .drawBehind {
                     val glow = if (target) itemProgress.maxOrNull() ?: 0f else 0f
                     drawRoundRect(
-                        color = ActivationBlue.copy(alpha = glow * 0.12f),
+                        color = guideBlue.copy(alpha = glow * 0.12f),
                         topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
                         size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
                         cornerRadius = CornerRadius(22.dp.toPx()),
                     )
                     drawRoundRect(
                         color = if (target && glow > 0.05f) {
-                            ActivationBlue.copy(alpha = 0.35f + glow * 0.35f)
+                            guideBlue.copy(alpha = 0.35f + glow * 0.35f)
                         } else {
                             Color(0xFFBFC6D0)
                         },
@@ -2091,19 +2111,19 @@ private fun MigrationDeviceCard(
                         modifier = Modifier
                             .size(27.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(ActivationBlue.copy(alpha = 0.13f)),
+                            .background(guideBlue.copy(alpha = 0.13f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(modifier = Modifier.size(15.dp)) {
                             drawRoundRect(
-                                color = ActivationBlue,
+                                color = guideBlue,
                                 cornerRadius = CornerRadius(2.dp.toPx()),
                                 style = Stroke(width = 1.5.dp.toPx()),
                             )
                             repeat(2) { line ->
                                 val y = size.height * (0.42f + line * 0.24f)
                                 drawLine(
-                                    color = ActivationBlue,
+                                    color = guideBlue,
                                     start = Offset(size.width * 0.23f, y),
                                     end = Offset(size.width * 0.77f, y),
                                     strokeWidth = 1.2.dp.toPx(),
@@ -2142,7 +2162,7 @@ private fun MigrationDeviceCard(
                                 .clip(CircleShape)
                                 .background(
                                     if (target) {
-                                        ActivationBlue.copy(alpha = 0.18f + 0.82f * progress)
+                                        guideBlue.copy(alpha = 0.18f + 0.82f * progress)
                                     } else {
                                         listOf(Color(0xFF4D8BFF), Color(0xFF45B88A), Color(0xFF8B72E8))[index]
                                             .copy(alpha = 0.35f + 0.65f * progress)
@@ -2157,9 +2177,9 @@ private fun MigrationDeviceCard(
                                 .clip(CircleShape)
                                 .background(
                                     if (target) {
-                                        ActivationBlue.copy(alpha = 0.1f + 0.7f * progress)
+                                        guideBlue.copy(alpha = 0.1f + 0.7f * progress)
                                     } else {
-                                        ActivationMutedInk.copy(alpha = 0.18f + 0.3f * progress)
+                                        ActivationMutedInk().copy(alpha = 0.18f + 0.3f * progress)
                                     },
                                 ),
                         )
@@ -2174,7 +2194,7 @@ private fun MigrationDeviceCard(
                         .align(Alignment.TopEnd)
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(ActivationGreen),
+                        .background(ActivationGreen()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -2189,7 +2209,7 @@ private fun MigrationDeviceCard(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = label,
-            color = if (target) ActivationInk else ActivationMutedInk,
+            color = if (target) ActivationInk() else ActivationMutedInk(),
             fontSize = 11.sp,
             lineHeight = 14.sp,
             fontWeight = if (target) FontWeight.SemiBold else FontWeight.Medium,
@@ -2208,36 +2228,13 @@ private fun migrationSmoothStep(start: Float, end: Float, value: Float): Float {
 
 @Composable
 private fun C17RadioIndicator(selected: Boolean) {
-    val selectionProgress by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
-        label = "c17RadioSelection",
+    // v559：替换为 COUI 官方 RadioButton（视觉层官方化）。
+    // onClick = null 表示只读展示，点击仍由父级 BasicComponent / AppearanceStylePoster 处理，
+    // 选择状态与全部回调逻辑保持不变。
+    RadioButton(
+        selected = selected,
+        onClick = null,
     )
-    val selectionScale = 0.94f + 0.06f * selectionProgress
-    Canvas(
-        modifier = Modifier
-            .size(24.dp)
-            .graphicsLayer(scaleX = selectionScale, scaleY = selectionScale),
-    ) {
-        val offAlpha = 1f - selectionProgress
-        if (offAlpha > 0f) {
-            drawCircle(
-                color = Color.Black.copy(alpha = (0x42 / 255f) * offAlpha),
-                radius = 9.2.dp.toPx(),
-                style = Stroke(width = 1.3.dp.toPx()),
-            )
-        }
-        if (selectionProgress > 0f) {
-            drawCircle(
-                color = Color(0xFF0080FF).copy(alpha = selectionProgress),
-                radius = (9.2f + 0.8f * selectionProgress).dp.toPx(),
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = selectionProgress),
-                radius = (6f * selectionProgress).dp.toPx(),
-            )
-        }
-    }
 }
 
 @Composable
@@ -2245,7 +2242,7 @@ private fun ActivationBackButton(onBack: () -> Unit) {
     ActivationTextButton(
         text = "‹  ${stringResource(R.string.onboarding_back)}",
         onClick = onBack,
-        color = ActivationInk,
+        color = ActivationInk(),
         onClickLabel = stringResource(R.string.onboarding_back),
     )
 }
@@ -2255,35 +2252,24 @@ private fun ActivationTextButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    color: Color = ActivationInk,
+    color: Color = ActivationInk(),
     role: Role = Role.Button,
     onClickLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = rememberGuideInteractionState()
-    val surface = guideSurfaceColor(
-        state = interaction,
-        enabled = enabled,
-        base = Color.Transparent,
-        pressed = Color.White.copy(alpha = 0.66f),
-        disabled = Color.Transparent,
-    )
-    Text(
+    // v559：改用 COUI 官方 TextButton（官方按压形变、高光、材质与字体），
+    // color 参数继续决定文字色，enabled / onClick 与调用点保持不变。
+    TextButton(
         text = text,
-        color = if (enabled) color else ActivationMutedInk,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = modifier
-            .guideInteractive(
-                state = interaction,
-                onClick = onClick,
-                enabled = enabled,
-                role = role,
-                onClickLabel = onClickLabel,
-            )
-            .clip(RoundedCornerShape(18.dp))
-            .background(surface)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(
+            color = Color.Transparent,
+            disabledColor = Color.Transparent,
+            textColor = color,
+        ),
+        textStyle = COUITheme.textStyles.buttonL,
+        modifier = modifier,
     )
 }
 
@@ -2306,7 +2292,7 @@ private fun UnifiedAgreementsPage(
         Spacer(modifier = Modifier.height(22.dp))
         Text(
             text = stringResource(R.string.onboarding_agreements_title),
-            color = ActivationInk,
+            color = ActivationInk(),
             fontSize = 30.sp,
             lineHeight = 37.sp,
             fontWeight = FontWeight.SemiBold,
@@ -2314,7 +2300,7 @@ private fun UnifiedAgreementsPage(
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = stringResource(R.string.onboarding_agreements_summary),
-            color = ActivationMutedInk,
+            color = ActivationMutedInk(),
             fontSize = 14.sp,
             lineHeight = 20.sp,
         )
@@ -2366,7 +2352,7 @@ private fun UnifiedAgreementsPage(
             )
             Text(
                 text = stringResource(R.string.onboarding_agreements_accept_all),
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 modifier = Modifier.weight(1f).padding(start = 9.dp),
@@ -2375,7 +2361,7 @@ private fun UnifiedAgreementsPage(
         if (errorMessage != null) {
             Text(
                 text = stringResource(errorMessage),
-                color = ActivationRed,
+                color = ActivationRed(),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 textAlign = TextAlign.Center,
@@ -2437,13 +2423,13 @@ private fun ExpandableAgreementCard(
         ) {
             Text(
                 text = number.toString(),
-                color = ActivationMutedInk,
+                color = ActivationMutedInk(),
                 fontSize = 13.sp,
                 modifier = Modifier.width(24.dp),
             )
             Text(
                 text = stringResource(row.title),
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.Medium,
@@ -2452,7 +2438,7 @@ private fun ExpandableAgreementCard(
             io.github.suqi8.coui.kmp.basic.Icon(
                 imageVector = COUIIcons.ExpandMore,
                 contentDescription = null,
-                tint = ActivationMutedInk,
+                tint = ActivationMutedInk(),
                 modifier = Modifier.padding(start = 10.dp).size(22.dp)
                     .graphicsLayer(rotationZ = arrowRotation),
             )
@@ -2469,14 +2455,14 @@ private fun ExpandableAgreementCard(
             Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 20.dp)) {
                 Text(
                     text = stringResource(row.summary),
-                    color = ActivationMutedInk,
+                    color = ActivationMutedInk(),
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = agreementText,
-                    color = ActivationInk,
+                    color = ActivationInk(),
                     fontSize = 15.sp,
                     lineHeight = 25.sp,
                 )
@@ -2516,7 +2502,7 @@ private fun RootAccessPage(
                         stringResource(R.string.onboarding_root_denied)
                     else -> stringResource(R.string.onboarding_root_idle)
                 },
-                color = if (verified) ActivationGreen else ActivationBlue,
+                color = if (verified) ActivationGreen() else ActivationBlue(),
                 loading = rootInfo.state == RootAccessState.Checking,
             )
         },
@@ -2560,9 +2546,9 @@ private fun LsposedPage(
                 title = stringResource(R.string.onboarding_lsp_card_title),
                 detail = lspStatusText(status, snapshot.frameworkVersionText),
                 color = when {
-                    status == LspStatus.READY -> ActivationGreen
-                    status == LspStatus.DISABLED -> ActivationRed
-                    else -> ActivationBlue
+                    status == LspStatus.READY -> ActivationGreen()
+                    status == LspStatus.DISABLED -> ActivationRed()
+                    else -> ActivationBlue()
                 },
                 loading = status == LspStatus.CHECKING,
             )
@@ -2573,7 +2559,7 @@ private fun LsposedPage(
             if (openFailed) {
                 Text(
                     text = stringResource(R.string.onboarding_lsposed_open_failed),
-                    color = ActivationRed,
+                    color = ActivationRed(),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
@@ -2583,7 +2569,7 @@ private fun LsposedPage(
                 text = stringResource(R.string.onboarding_refresh),
                 onClick = onRefresh,
                 enabled = !refreshing,
-                color = ActivationBlue,
+                color = ActivationBlue(),
                 onClickLabel = stringResource(R.string.onboarding_refresh),
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -2669,7 +2655,7 @@ private fun CompactRuntimeCard(
     modifier: Modifier = Modifier,
 ) {
     val indicatorColor by animateColorAsState(
-        targetValue = if (ready) ActivationGreen else Color(0xFFAAAEB4),
+        targetValue = if (ready) ActivationGreen() else Color(0xFFAAAEB4),
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "runtimeIndicatorColor",
     )
@@ -2689,7 +2675,7 @@ private fun CompactRuntimeCard(
             )
             Text(
                 text = title,
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 8.dp),
@@ -2714,7 +2700,7 @@ private fun CompactRuntimeCard(
                     if (targetReady) R.string.onboarding_runtime_ready
                     else R.string.onboarding_runtime_waiting,
                 ),
-                color = ActivationMutedInk,
+                color = ActivationMutedInk(),
                 fontSize = 13.sp,
             )
         }
@@ -2760,7 +2746,7 @@ private fun RuntimeDetailCard(
     ) {
         Text(
             text = title,
-            color = ActivationInk,
+            color = ActivationInk(),
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -2781,7 +2767,7 @@ private fun RuntimeDetailCard(
         ) { targetDetail ->
             Text(
                 text = targetDetail,
-                color = ActivationMutedInk,
+                color = ActivationMutedInk(),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
@@ -2847,7 +2833,7 @@ private fun CompletePage(
                 contentAlignment = Alignment.Center,
             ) {
                 ONextBoxLogo(
-                    color = ActivationInk,
+                    color = ActivationInk(),
                     fontSize = 44.sp,
                     lineHeight = 52.sp,
                     strokeWidth = 0.4.dp,
@@ -2856,7 +2842,7 @@ private fun CompletePage(
             }
             Text(
                 text = typedTitle,
-                color = ActivationInk,
+                color = ActivationInk(),
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2870,7 +2856,7 @@ private fun CompletePage(
             if (errorMessage != null) {
                 Text(
                     text = stringResource(errorMessage),
-                    color = ActivationRed,
+                    color = ActivationRed(),
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -2901,7 +2887,7 @@ private fun PageHeading(
     Column(modifier = modifier) {
         Text(
             text = title,
-            color = ActivationInk,
+            color = ActivationInk(),
             fontSize = 32.sp,
             lineHeight = 39.sp,
             fontWeight = FontWeight.SemiBold,
@@ -2909,7 +2895,7 @@ private fun PageHeading(
         Spacer(modifier = Modifier.height(9.dp))
         Text(
             text = summary,
-            color = ActivationMutedInk,
+            color = ActivationMutedInk(),
             fontSize = 14.sp,
             lineHeight = 20.sp,
         )
@@ -2963,7 +2949,7 @@ private fun ActivationMark(
                 contentAlignment = Alignment.Center,
             ) {
                 ONextBoxLogo(
-                    color = ActivationInk,
+                    color = ActivationInk(),
                     fontSize = 20.sp,
                     lineHeight = 24.sp,
                     strokeWidth = 0.25.dp,
@@ -3122,15 +3108,7 @@ private fun ActivationCapsuleButton(
     val height = remember { Animatable(if (dramaticEntrance) 255f else 44f) }
     val verticalOffset = remember { Animatable(if (dramaticEntrance) 280f else 0f) }
     val alpha = remember { Animatable(0f) }
-    val interaction = rememberGuideInteractionState()
     val interactionEnabled = visible && enabled
-    val surface = guideSurfaceColor(
-        state = interaction,
-        enabled = interactionEnabled,
-        base = ActivationCapsuleSurface,
-        pressed = ActivationCapsuleSurfacePressed,
-        disabled = ActivationCapsuleSurfaceDisabled,
-    )
     LaunchedEffect(visible, label, dramaticEntrance) {
         if (!visible) {
             width.snapTo(if (dramaticEntrance) 255f else 220f)
@@ -3159,36 +3137,28 @@ private fun ActivationCapsuleButton(
             alpha.animateTo(1f, tween(200))
         }
     }
-    Box(
+    // v559：按钮主体改用 COUI 官方 Button（官方材质、按压形变、高光与配色），
+    // 外层保留原有的入场/位移动画与 visible/enabled 语义，onClick 与调用点零改动。
+    Button(
+        onClick = onClick,
+        enabled = interactionEnabled,
+        colors = ButtonDefaults.buttonColors(),
         modifier = modifier
-            .guideInteractive(
-                state = interaction,
-                onClick = onClick,
-                enabled = interactionEnabled,
-                role = Role.Button,
-                onClickLabel = label,
-            )
             .width(width.value.dp)
             .height(height.value.dp)
             .graphicsLayer(
                 alpha = if (visible) 1f else 0f,
                 translationY = verticalOffset.value,
             )
-            .clip(CircleShape)
-            .background(surface),
-        contentAlignment = Alignment.Center,
+            .semantics { contentDescription = label },
     ) {
         Text(
             text = label,
-            color = ActivationInk,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .graphicsLayer(alpha = alpha.value)
-                .padding(horizontal = 16.dp),
+            style = COUITheme.textStyles.buttonL,
+            modifier = Modifier.graphicsLayer(alpha = alpha.value),
         )
     }
 }

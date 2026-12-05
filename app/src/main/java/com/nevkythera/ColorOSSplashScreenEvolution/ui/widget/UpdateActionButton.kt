@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,8 +43,8 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v544）**：直接用 COUI 原生 [CouiButton]（公开 `Button`），材质显式
- *   [ButtonMaterial.Transparent]（透明材质），按压反馈与 `insideMargin` 全走 COUI 默认，
+ * - **COUI（v545）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），材质固定
+ *   [ButtonMaterial.None]（关闭 contentButtonMaterial shader），按压反馈与 `insideMargin` 全走 COUI 默认，
  *   本文件不再自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
  *   - 默认态：透明（[ButtonDefaults.buttonColorsTransparent]）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
@@ -55,12 +53,11 @@ private val UpdateButtonHeight = 56.dp
  *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
  *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束；进度值经弹簧缓动后绘制。
  *
- * - **M3E（v544）**：高亮配色 + 两段圆角按压形变；当页面进入检测/下载态时，
- *   按钮在 300ms 内淡出（保留布局占位，避免正文跳动），退出该态后淡入。
+ * - **M3E（v545）**：高亮配色恒定不变，只保留两段圆角按压形变；
+ *   不再随检测/下载状态淡出，避免「检测到更新后按钮变透明」。
  *
  * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
  * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
- * @param fadeOut M3E 专用：检测/下载期间淡出按钮，COUI 分支忽略。
  */
 @Composable
 internal fun UpdateActionButton(
@@ -70,7 +67,6 @@ internal fun UpdateActionButton(
     enabled: Boolean = true,
     accent: Boolean = false,
     downloadProgress: Float? = null,
-    fadeOut: Boolean = false,
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiUpdateActionButton(
@@ -87,19 +83,18 @@ internal fun UpdateActionButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            fadeOut = fadeOut,
         )
     }
 }
 
 /**
- * COUI：原生 CouiButton + 下载态自绘撑满宽度的色块进度条。
+ * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v544：材质显式指定 [ButtonMaterial.Transparent]。不能再依赖默认 `Auto`——
- * 反编译 COUI 2.1.0 的 `toContentType()` 确认：`Auto` 看到 `Color.Transparent`
- * (alpha=0) 会推导为 `null`（无边框材质），看到强调色 `primary` 会推导为
- * `Primary` 材质并走 shader 路径（检查到更新后崩溃的疑似触发点）。显式
- * `Transparent` 既满足「透明材质」要求，也避开 `Primary` shader 分支。
+ * v545：材质固定为 [ButtonMaterial.None]，即完全关闭 COUI contentButtonMaterial
+ * shader 路径，只保留官方 Button 的形状、按压反馈与内容排版。反编译 COUI
+ * 2.1.0 确认 `Auto` 会把强调色推导成 `Primary`、`Transparent` 也会进入
+ * shader 分支；两都会在「检查到更新」切换配色时触发真机崩溃。`None` 映射到
+ * `null` materialType，是官方 Button 提供的无材质通道。
  */
 @Composable
 private fun CouiUpdateActionButton(
@@ -151,12 +146,12 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // v544：材质显式 Transparent（不用 Auto，避免被推导成 null/Primary）。
+    // v545：官方 Button + 官方 None 材质，彻底绕开 shader；不再用 Auto/Transparent。
     // 按压反馈与圆角仍走 COUI 原生 Button，不注入自定义 indication。
     CouiButton(
         onClick = onClick,
         colors = colors,
-        material = ButtonMaterial.Transparent,
+        material = ButtonMaterial.None,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)
@@ -215,27 +210,19 @@ private fun Modifier.downloadBlockProgress(
     }
 }
 
-/** M3E：高亮配色 + 两段圆角按压形变；检测/下载态 300ms 淡出。 */
+/** M3E：高亮配色恒定不变，只保留两段圆角按压形变。 */
 @Composable
 private fun M3eUpdateActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
-    fadeOut: Boolean,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // v544：按下后由页面切到检测/下载态，这里用 300ms 补间渐变到完全隐藏（alpha=0）。
-    // 用 animateFloatAsState 返回的 State 直接驱动 Modifier.alpha()：
-    // 既保证 300ms 平滑过渡，又让每帧重组稳定订阅，不会因 lambda 读取遗漏而停在半透明。
-    // 只动 alpha 不动可见性/布局，正文与底部间距保持稳定。
-    val alpha by animateFloatAsState(
-        targetValue = if (fadeOut) 0f else 1f,
-        animationSpec = tween(durationMillis = 300),
-        label = "cse_update_action_alpha",
-    )
+    // v545：不再按检测/下载状态淡出，也不因 disabled 降 alpha。
+    // 颜色与透明度在所有状态下保持一致，只有按压圆角形变仍然生效。
 
     val radius = remember { Animatable(28f) }
     LaunchedEffect(pressed) {
@@ -261,15 +248,12 @@ private fun M3eUpdateActionButton(
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
         label = "update_action_container",
     )
-    val effectiveContainer = if (enabled) container else container.copy(alpha = 0.38f)
-
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)
             .clip(shape)
-            .background(effectiveContainer)
-            .alpha(alpha)
+            .background(container)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

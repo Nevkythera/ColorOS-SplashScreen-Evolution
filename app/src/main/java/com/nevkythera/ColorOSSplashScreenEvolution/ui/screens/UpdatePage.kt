@@ -305,7 +305,7 @@ internal fun UpdatePage(
             Spacer(modifier = Modifier.height(28.dp))
 
             // v544：M3E 专用变形加载条 —— 检测中不确定态、下载中确定态；
-            // 放在「更新内容」上方，按钮淡出后由它承接当前进度反馈。
+            // 放在「更新内容」上方，检测/下载时由它承接当前进度反馈。
             if (!isCoui && (state.checking || state.downloading)) {
                 M3eMorphLoadingBar(
                     progress = if (state.downloading) state.downloadFraction else null,
@@ -356,7 +356,7 @@ internal fun UpdatePage(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // ---- ④ 底部主按钮（COUI 原生 CouiButton；M3E 按下后 300ms 淡出）----
+            // ---- ④ 底部主按钮（COUI 官方 Button + None 材质；M3E 配色恒定）----
             UpdateActionButton(
                 text = buttonText,
                 onClick = buttonAction,
@@ -365,7 +365,6 @@ internal fun UpdatePage(
                 enabled = buttonEnabled,
                 accent = buttonAccent,
                 downloadProgress = buttonProgress,
-                fadeOut = state.checking || state.downloading,
             )
 
             Spacer(modifier = Modifier.height(16.dp))

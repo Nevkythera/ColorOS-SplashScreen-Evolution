@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // AGP 9.0+ 内置 Kotlin 支持，必须移除 org.jetbrains.kotlin.android。
     id("org.jetbrains.kotlin.plugin.compose")
 }
 

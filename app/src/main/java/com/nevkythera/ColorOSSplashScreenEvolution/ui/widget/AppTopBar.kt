@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,19 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ComponentOverrideApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.LocalTwoRowsTopAppBarOverride
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.TwoRowsTopAppBarOverride
-import androidx.compose.material3.TwoRowsTopAppBarOverrideScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -169,10 +166,7 @@ private fun ThemedIconButton(
  *     GraphicsLayer 自引用 → RenderThread SIGSEGV。磨砂由 [LargeTitlePage] 的
  *     兄弟节点承包。
  */
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ComponentOverrideApi::class,
-)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppTopBar(
     title: String,
@@ -387,32 +381,25 @@ fun AppTopBar(
                 colors = m3eColors,
             )
         } else {
-            CompositionLocalProvider(
-                LocalTwoRowsTopAppBarOverride provides SingleSlidingTitleOverride
-            ) {
-                LargeTopAppBar(
-                    title = {
-                        // 不指定字号，沿用框架通过 CompositionLocal 下发的样式 ——
-                        // 真正决定字号/位置的是下面的 override。
-                        //
-                        // v458：标题过长时自动跑马灯滚动。basicMarquee 只在内容
-                        // 超出可用宽度时才滚动，短标题完全不受影响；折叠态的
-                        // GPU 缩放与跑马灯互不干扰（一个管位移/缩放，一个管内容滚动）。
-                        Text(
-                            text = title,
-                            style = LocalTextStyle.current,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.basicMarquee()
-                        )
-                    },
-                    navigationIcon = navigationSlot,
-                    actions = actionsSlot,
-                    colors = m3eColors,
-                    scrollBehavior = scrollBehavior
-                )
-            }
+            // v550：material3 1.6.0-alpha02 移除了 TwoRowsTopAppBarOverride 内部 API，
+            // 改为直接调用参数化的自绘顶栏（原来的 SingleSlidingTitleOverride 逻辑原样保留）。
+            // 展开态标题的 single-sliding 动画、透明栏体、跑马灯全部不变。
+            SlidingTitleBar(
+                title = {
+                    Text(
+                        text = title,
+                        style = LocalTextStyle.current,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee()
+                    )
+                },
+                navigationIcon = navigationSlot,
+                actions = actionsSlot,
+                colors = m3eColors,
+                scrollBehavior = scrollBehavior,
+            )
         }
     }
 }
@@ -453,14 +440,20 @@ private fun lerpTextUnit(start: TextUnit, stop: TextUnit, fraction: Float): Text
  * 文字只按展开态字号排版一次，折叠态的缩放由 GPU `scaleX/scaleY` 得到 ——
  * 逐帧插值字号会触发重新整形 + 光栅化，肉眼就是文字「哆嗦」。
  */
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ComponentOverrideApi::class,
-)
-private object SingleSlidingTitleOverride : TwoRowsTopAppBarOverride {
-
-    @Composable
-    override fun TwoRowsTopAppBarOverrideScope.TwoRowsTopAppBar() {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SlidingTitleBar(
+    title: @Composable () -> Unit,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    colors: TopAppBarColors,
+    scrollBehavior: TopAppBarScrollBehavior?,
+    modifier: Modifier = Modifier,
+    collapsedHeight: androidx.compose.ui.unit.Dp = TopAppBarDefaults.LargeAppBarCollapsedHeight,
+    expandedHeight: androidx.compose.ui.unit.Dp = TopAppBarDefaults.LargeAppBarExpandedHeight,
+    titleBottomPadding: androidx.compose.ui.unit.Dp = 28.dp,
+    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+) {
         val density = LocalDensity.current
         val behavior = scrollBehavior ?: return
 
@@ -603,5 +596,4 @@ private object SingleSlidingTitleOverride : TwoRowsTopAppBarOverride {
                     }
             )
         }
-    }
 }

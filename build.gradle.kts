@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.application") version "8.13.0" apply false
+    id("com.android.application") version "9.4.1" apply false
     // Kotlin 2.2.0 —— 与参考项目 MCGA 对齐。
     //
     // Kotlin 2.2 编译，其 metadata 二进制版本为 2.2.0；而 Kotlin 2.0.21 编译

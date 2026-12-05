@@ -286,7 +286,7 @@ private fun ScopePage(
                                 interactionSource = blacklistInteraction,
                                 modifier = Modifier.weight(1f).animateWidth(blacklistInteraction),
                                 shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                                colors = ToggleButtonDefaults.toggleButtonColors(
+                                colors = ToggleButtonDefaults.colors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -311,7 +311,7 @@ private fun ScopePage(
                                 interactionSource = whitelistInteraction,
                                 modifier = Modifier.weight(1f).animateWidth(whitelistInteraction),
                                 shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                colors = ToggleButtonDefaults.toggleButtonColors(
+                                colors = ToggleButtonDefaults.colors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,

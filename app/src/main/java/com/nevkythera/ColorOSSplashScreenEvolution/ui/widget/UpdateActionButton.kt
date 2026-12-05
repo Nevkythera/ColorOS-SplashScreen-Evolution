@@ -1,3 +1,5 @@
+@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.animateColorAsState
@@ -142,6 +144,7 @@ private fun CouiUpdateActionButton(
                 enabled,
                 secondaryButtonColor,
             )
+            if (spec == null) return@runCatching Modifier
             backdropProvider?.materialBackdrop(spec, RoundedCornerShape(28.dp)) ?: Modifier
         }.getOrNull() ?: Modifier
     }

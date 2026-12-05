@@ -137,35 +137,49 @@ internal fun UpdatePage(
         }
     }
 
-    // ---- 底部按钮：文案与动作随状态切换 ----
+    // ---- 底部按钮：文案、动作、强调色、下载进度随状态切换 ----
     val buttonText: String
     val buttonEnabled: Boolean
     val buttonAction: () -> Unit
+    // v543：检查到新版本（可下载/可安装）时按钮切强调色；仅下载态显示色块进度条。
+    val buttonAccent: Boolean
+    val buttonProgress: Float?
     when {
         state.checking || state.downloading -> {
             buttonText = stringResource(R.string.update_btn_wait)
             buttonEnabled = false
             buttonAction = {}
+            buttonAccent = false
+            // 只有 downloading 才推进度；checking 阶段保持普通透明态。
+            buttonProgress = if (state.downloading) state.downloadFraction else null
         }
         state.file != null -> {
             buttonText = stringResource(R.string.update_btn_install)
             buttonEnabled = true
             buttonAction = { requestInstall() }
+            buttonAccent = true
+            buttonProgress = null
         }
         state.release != null -> {
             buttonText = stringResource(R.string.update_btn_download)
             buttonEnabled = true
             buttonAction = { controller.download() }
+            buttonAccent = true
+            buttonProgress = null
         }
         state.error != null -> {
             buttonText = stringResource(R.string.update_btn_retry)
             buttonEnabled = true
             buttonAction = { controller.check(manual = true, force = true) }
+            buttonAccent = false
+            buttonProgress = null
         }
         else -> {
             buttonText = stringResource(R.string.update_check)
             buttonEnabled = true
             buttonAction = { controller.check(manual = true, force = true) }
+            buttonAccent = false
+            buttonProgress = null
         }
     }
 
@@ -250,12 +264,13 @@ internal fun UpdatePage(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // ---- ④ 底部高亮按钮 ----
+            // ---- ④ 底部主按钮（v543：填满宽度；COUI 原生 CouiButton + 下载色块进度条）----
             UpdateActionButton(
                 text = buttonText,
                 onClick = buttonAction,
                 enabled = buttonEnabled,
-                modifier = Modifier.padding(horizontal = 28.dp),
+                accent = buttonAccent,
+                downloadProgress = buttonProgress,
             )
 
             Spacer(modifier = Modifier.height(16.dp))

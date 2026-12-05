@@ -21,33 +21,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CornerRadius
+import androidx.compose.ui.graphics.drawscope.drawRoundRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CouiButton
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.couiTouchFeedback
 
 private val UpdateButtonHeight = 56.dp
 
 /**
- * 检查更新页底部主按钮（v542）。
+ * 检查更新页底部主按钮。
  *
- * 两套主题**共用同一套按压架构**，只有配色与材质分流：
- *  - M3E：高亮按钮配色（`primary` / `onPrimary`），标准 Compose 点击涟漪；
- *  - COUI：`containerTheme` / `onPrimary` + `couiTouchFeedback` 原生按压材质。
+ * - **COUI（v543）**：直接用 COUI 原生 [CouiButton]，材质完全交给 COUI
+ *   （`materialType` / `insideMargin` / 按压反馈全走默认），本文件不再
+ *   自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
+ *   - 默认态：透明（[ButtonDefaults.buttonColorsTransparent]）；
+ *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
+ *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
+ *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
+ *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
+ *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束。
  *
- * 圆角形变按「脉冲 + 按下保持」两段实现（两套主题完全一致）：
- *  1. 按下瞬间：胶囊 28dp → 12dp，用高刚度弹簧产生短促「脉冲」收拢；
- *  2. 按住期间：12dp → 18dp 回弹并**保持**，松手前不再变化；
- *  3. 松手：18dp → 28dp 回到胶囊。
+ * - **M3E**：保持 v542 实现不变（高亮配色 + 两段圆角按压形变），
+ *   待后续单独提出修改方案。
  *
- * 之所以不用现成 `Button` / `CouiButton`：它们的 `shape` 只跟随
- * `collectIsPressedAsState` 做单向切换，无法表达「先收拢脉冲、再回弹保持」的
- * 两段时序；这里用 [Animatable] 显式驱动半径，颜色另走 [animateColorAsState]。
+ * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
+ * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
  */
 @Composable
 internal fun UpdateActionButton(
@@ -55,45 +64,165 @@ internal fun UpdateActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    accent: Boolean = false,
+    downloadProgress: Float? = null,
 ) {
-    val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
+        CouiUpdateActionButton(
+            text = text,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            accent = accent,
+            downloadProgress = downloadProgress,
+        )
+    } else {
+        M3eUpdateActionButton(
+            text = text,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    }
+}
+
+/** COUI：原生 CouiButton + 下载态自绘撑满宽度的色块进度条。 */
+@Composable
+private fun CouiUpdateActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    accent: Boolean,
+    downloadProgress: Float?,
+) {
+    // 下载态只由 downloadProgress 决定，与按钮是否可点击无关：
+    // 下载中按钮不可重复点击（enabled=false），但进度色块必须照常显示。
+    val downloading = downloadProgress != null
+    val transparentColors = ButtonDefaults.buttonColorsTransparent(
+        color = Color.Transparent,
+        disabledColor = Color.Transparent,
+        contentColor = COUITheme.colorScheme.labelPrimary,
+        disabledContentColor = COUITheme.colorScheme.labelSecondary,
+    )
+    val accentColors = ButtonDefaults.buttonColorsPrimary(
+        color = COUITheme.colorScheme.primary,
+        disabledColor = COUITheme.colorScheme.primary.copy(alpha = 0.38f),
+        contentColor = COUITheme.colorScheme.onPrimary,
+        disabledContentColor = COUITheme.colorScheme.onPrimary.copy(alpha = 0.38f),
+    )
+    val colors = when {
+        downloading -> transparentColors
+        accent && enabled -> accentColors
+        else -> transparentColors
+    }
+
+    val trackColor = COUITheme.colorScheme.secondary
+    val progressColor = COUITheme.colorScheme.primary
+    val progressModifier = if (downloading) {
+        Modifier.downloadBlockProgress(
+            fraction = downloadProgress!!.coerceIn(0f, 1f),
+            trackColor = trackColor,
+            progressColor = progressColor,
+        )
+    } else {
+        Modifier
+    }
+
+    // 材质完全交给 COUI：materialType=null 让其按 colors 自动推导原生材质，
+    // 不传 indication、不加自造 touchFeedback、不做自定义圆角形变。
+    CouiButton(
+        onClick = onClick,
+        colors = colors,
+        materialType = null,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(UpdateButtonHeight)
+            .then(progressModifier),
+        enabled = enabled,
+    ) {
+        CouiText(
+            text = text,
+            color = if (accent && !downloading) {
+                COUITheme.colorScheme.onPrimary
+            } else {
+                COUITheme.colorScheme.labelPrimary
+            },
+            style = COUITheme.textStyles.bodyXL.copy(fontWeight = FontWeight.Medium),
+        )
+    }
+}
+
+/**
+ * 在按钮背后画一层撑满宽度的胶囊色块进度条。
+ *
+ * 视觉对齐 COUI `InstallLoadProgress` 的默认实现：
+ *  - 底层胶囊用 [trackColor]（对应 secondary）；
+ *  - 上层按 [fraction] 从左向右裁剪 [progressColor]（对应 primary）色块；
+ *  - 色块左端跟随进度、右端钳在按钮右边界，进度 100% 时整条覆盖；
+ *  - 圆角半径取高度一半（胶囊），短进度块圆角不超过自身宽度的一半，
+ *    避免小进度时色块变成尖角。
+ */
+private fun Modifier.downloadBlockProgress(
+    fraction: Float,
+    trackColor: Color,
+    progressColor: Color,
+): Modifier = this.drawBehind {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return@drawBehind
+
+    val capsule = h / 2f
+    drawRoundRect(
+        color = trackColor,
+        topLeft = Offset.Zero,
+        size = Size(w, h),
+        cornerRadius = CornerRadius(capsule, capsule),
+    )
+
+    val p = fraction.coerceIn(0f, 1f)
+    val fillW = w * p
+    if (fillW > 0.5f) {
+        val r = minOf(capsule, fillW / 2f)
+        drawRoundRect(
+            color = progressColor,
+            topLeft = Offset.Zero,
+            size = Size(fillW, h),
+            cornerRadius = CornerRadius(r, r),
+        )
+    }
+}
+
+/** M3E：保持 v542 实现（高亮配色 + 两段圆角按压形变），本次不改。 */
+@Composable
+private fun M3eUpdateActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // ---- 圆角脉冲 + 按下保持 ----
     val radius = remember { Animatable(28f) }
     LaunchedEffect(pressed) {
         if (pressed && enabled) {
-            // ① 脉冲：快速收拢到 12dp（高刚度弹簧，带轻微过冲）。
             radius.animateTo(12f, spring(dampingRatio = 0.86f, stiffness = 1100f))
-            // ② 按下保持：回弹到 18dp 并停住，直到松手。
             radius.animateTo(18f, spring(dampingRatio = 0.62f, stiffness = 300f))
         } else {
-            // ③ 松手：回到胶囊。
             radius.animateTo(28f, spring(dampingRatio = 0.72f, stiffness = 360f))
         }
     }
     val shape = RoundedCornerShape(radius.value.dp)
 
-    // ---- 配色分流：结构完全一致，只有色槽不同 ----
-    val normalContainer: Color
-    val pressedContainer: Color
-    val contentColor: Color
-    if (isCoui) {
-        normalContainer = COUITheme.colorScheme.containerTheme
-        pressedContainer = COUITheme.colorScheme.containerThemeHalftone
-        contentColor = COUITheme.colorScheme.onPrimary
-    } else {
-        val primary = MaterialTheme.colorScheme.primary
-        normalContainer = primary
-        // primary 手动压暗一档作为按下态，避免透明叠色在浅色背景上「变浅」。
-        pressedContainer = primary.copy(
-            red = primary.red * 0.86f,
-            green = primary.green * 0.86f,
-            blue = primary.blue * 0.86f,
-        )
-        contentColor = MaterialTheme.colorScheme.onPrimary
-    }
+    val primary = MaterialTheme.colorScheme.primary
+    val normalContainer = primary
+    val pressedContainer = primary.copy(
+        red = primary.red * 0.86f,
+        green = primary.green * 0.86f,
+        blue = primary.blue * 0.86f,
+    )
+    val contentColor = MaterialTheme.colorScheme.onPrimary
     val container by animateColorAsState(
         targetValue = if (pressed && enabled) pressedContainer else normalContainer,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
@@ -101,16 +230,12 @@ internal fun UpdateActionButton(
     )
     val effectiveContainer = if (enabled) container else container.copy(alpha = 0.38f)
 
-    // COUI 材质：原生按压反馈（tint / 边缘光）；M3E 保持标准涟漪。
-    val materialModifier = if (isCoui) Modifier.couiTouchFeedback(interactionSource) else Modifier
-
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)
             .clip(shape)
             .background(effectiveContainer)
-            .then(materialModifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -119,19 +244,11 @@ internal fun UpdateActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (isCoui) {
-            CouiText(
-                text = text,
-                color = contentColor,
-                style = COUITheme.textStyles.bodyXL.copy(fontWeight = FontWeight.Medium),
-            )
-        } else {
-            Text(
-                text = text,
-                color = contentColor,
-                fontWeight = FontWeight.Medium,
-                fontSize = 17.sp,
-            )
-        }
+        Text(
+            text = text,
+            color = contentColor,
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+        )
     }
 }

@@ -22,16 +22,10 @@ object AppLocale {
 
     data class LanguageOption(val tag: String, val nativeName: String)
 
+    // CSE 引导页只提供三种语言：跟随系统 / 简体中文 / English。
     val languages = listOf(
         LanguageOption(LANGUAGE_ZH_CN, "简体中文"),
-        LanguageOption(LANGUAGE_ZH_TW, "正體中文"),
         LanguageOption(LANGUAGE_EN, "English"),
-        LanguageOption(LANGUAGE_YUE, "繁體廣東話"),
-        LanguageOption(LANGUAGE_PSEUDO_HAN, "偽中国語"),
-        LanguageOption(LANGUAGE_RU, "Русский"),
-        LanguageOption(LANGUAGE_VI, "Tiếng Việt"),
-        LanguageOption(LANGUAGE_JA, "日本語"),
-        LanguageOption(LANGUAGE_KO, "한국어"),
     )
 
     fun options(context: Context): List<LanguageOption> =

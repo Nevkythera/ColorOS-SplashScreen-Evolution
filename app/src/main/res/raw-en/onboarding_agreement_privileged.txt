@@ -1,0 +1,3 @@
+Root and LSPosed give CSE high privileges and load module code into selected system or app processes. Incorrect settings, incompatible system updates, or conflicts with other modules can cause security issues or system instability.
+
+Grant access only on a device you are authorized to manage. Review each LSPosed scope and keep a tested way to disable modules or enter recovery.

@@ -1,3 +1,3 @@
-CSE provides system customization and diagnostic capabilities. Some actions can modify system settings, properties, files, or the behavior of other apps. They may cause crashes, unavailable features, boot loops, loss of data, failed updates, or warranty and support consequences.
+CSE 提供系统界面定制与状态诊断能力。部分功能会修改系统设置、属性、文件或影响其他应用，可能导致崩溃、功能不可用、启动异常、数据丢失或更新失败。
 
-Back up important data and prepare a working recovery method before use. Insofar as permitted by applicable law, you are responsible for deciding which changes to apply and for the consequences of those changes.
+使用前请备份重要数据并准备可用的恢复方式。你自行决定是否启用各项功能，并承担相应后果。

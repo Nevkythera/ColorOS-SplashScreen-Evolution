@@ -7,12 +7,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.CseStartupGuide
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppThemeMode
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MainScreen
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
@@ -20,7 +27,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 
 class MainActivity : ComponentActivity() {
 
-    
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleManager.wrap(newBase))
     }
@@ -29,7 +35,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // 登记本 Activity，供 LocaleManager 切换语言时重建。
-        // 用一个静态 flag 保证回调只注册一次（Activity 可能被重建多次）。
         if (!callbacksRegistered) {
             callbacksRegistered = true
             application.registerActivityLifecycleCallbacks(ActivityCallbacks)
@@ -38,28 +43,44 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            // v556：启动引导拦截 —— 未完成引导前只显示强制 COUI 样式的四页向导，
-            // 不能进入模块首页；走完第 4 页写完成标记后才放行。
             val guideStore = remember { ConfigStore(this@MainActivity) }
             var wizardDone by remember { mutableStateOf(guideStore.read().setupWizardDone) }
+            // 完成页点击箭头前先把主界面挂到引导层下面，退出挖洞动画才能透出真实首页。
+            var destinationPrepared by remember { mutableStateOf(false) }
+            var appDarkTheme by remember { mutableStateOf<Boolean?>(null) }
+            var appearanceRevision by remember { mutableStateOf(0) }
 
-            if (!wizardDone) {
-                // v556：严格复刻 ONextBox C17 激活流程（8 页）。
-                // OnboardingScreen 内部自带 COUITheme(Light)，强制浅色 COUI，
-                // 不受用户 M3E / 深色选择影响，因此外层不再套 AppTheme。
-                CseStartupGuide(
-                    onFinished = {
-                        guideStore.setSetupWizardDone(true)
-                        wizardDone = true
-                    },
-                    onExitApp = { finish() },
-                )
-            } else {
-                AppTheme {
-                    // v535：主题切换时播放 ONextBox 式景深过渡（内容缩放 + 背景模糊）。
-                    ThemeSwitchDepthHost {
-                        MainScreen()
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (wizardDone || destinationPrepared) {
+                    key(appearanceRevision) {
+                        AppTheme(darkTheme = appDarkTheme ?: isSystemInDarkTheme()) {
+                            ThemeSwitchDepthHost {
+                                MainScreen()
+                            }
+                        }
                     }
+                }
+
+                if (!wizardDone) {
+                    CseStartupGuide(
+                        onDestinationPreparationRequested = { destinationPrepared = true },
+                        onAppearanceApplied = { _: AppUiStyle, mode: AppThemeMode ->
+                            appDarkTheme = when (mode) {
+                                AppThemeMode.Light -> false
+                                AppThemeMode.Dark -> true
+                                else -> null
+                            }
+                            // AppTheme 内部直接读 ConfigStore，这里递增版本号强制刷新。
+                            appearanceRevision++
+                        },
+                        onFinished = {
+                            guideStore.setSetupWizardDone(true)
+                        },
+                        onExitApp = {
+                            // 退出动画结束后才移除引导层，避免中途打断 C17 挖洞动画。
+                            wizardDone = true
+                        },
+                    )
                 }
             }
         }

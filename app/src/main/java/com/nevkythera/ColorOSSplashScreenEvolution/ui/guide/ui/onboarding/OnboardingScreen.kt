@@ -46,6 +46,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -67,6 +68,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -249,6 +251,10 @@ fun OnboardingScreen(
     onExitFinished: () -> Unit,
 ) {
     val context = LocalContext.current
+    // 协议正文与所有引导文案都跟随引导页选择的语言，不依赖 Activity 是否立刻重建。
+    val localizedContext = remember(context, appLanguageTag) {
+        AppLocale.wrapContext(context, appLanguageTag)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val initialSnapshot = remember(context) { OnboardingPreferences.read(context) }
@@ -457,8 +463,9 @@ fun OnboardingScreen(
         }
     }
     val controller = remember { ThemeController(colorSchemeMode = ColorSchemeMode.Light) }
-    COUITheme(controller = controller) {
-        Box(
+    CompositionLocalProvider(LocalContext provides localizedContext) {
+        COUITheme(controller = controller) {
+            Box(
             modifier = Modifier
                 .fillMaxSize()
                 // C17 draws the final hollow path with PorterDuff.SRC over the already-rendered
@@ -689,6 +696,7 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -1024,13 +1032,6 @@ private fun AppearancePage(
             summary = stringResource(R.string.onboarding_appearance_summary),
         )
         Spacer(modifier = Modifier.height(12.dp))
-        AppearanceStylePreview(
-            themeMode = selectedThemeMode,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(224.dp),
-        )
-        Spacer(modifier = Modifier.height(10.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1048,6 +1049,44 @@ private fun AppearancePage(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = AppUiTokens.PreferenceCardCornerRadius,
             ) {
+                Text(
+                    text = stringResource(R.string.onboarding_appearance_style_title),
+                    color = ActivationInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 16.dp, top = 14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_appearance_style_summary),
+                    color = ActivationMutedInk,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 3.dp),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppearanceStylePoster(
+                        label = stringResource(R.string.onboarding_style_coui),
+                        selected = selectedUiStyle == AppUiStyle.ColorOs,
+                        onClick = { onUiStyleSelected(AppUiStyle.ColorOs) },
+                        modifier = Modifier.weight(1f),
+                        preview = { CouiAppearancePosterPreview() },
+                    )
+                    AppearanceStylePoster(
+                        label = stringResource(R.string.onboarding_style_m3e),
+                        selected = selectedUiStyle == AppUiStyle.Material3,
+                        onClick = { onUiStyleSelected(AppUiStyle.Material3) },
+                        modifier = Modifier.weight(1f),
+                        preview = { M3eAppearancePosterPreview() },
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                SettingsDivider()
                 themeModes.forEachIndexed { index, (mode, label) ->
                     if (index > 0) SettingsDivider()
                     BasicComponent(
@@ -1062,11 +1101,7 @@ private fun AppearancePage(
                 }
             }
             Text(
-                text = stringResource(
-                    R.string.onboarding_appearance_theme_note,
-                    stringResource(R.string.setting_theme_settings),
-                    stringResource(R.string.setting_display_theme),
-                ),
+                text = stringResource(R.string.onboarding_appearance_theme_note),
                 color = ActivationMutedInk,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -1082,6 +1117,194 @@ private fun AppearancePage(
                 .align(Alignment.CenterHorizontally)
                 .padding(top = 14.dp, bottom = 10.dp),
         )
+    }
+}
+
+@Composable
+private fun AppearanceStylePoster(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    preview: @Composable BoxScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) Color(0xFFE8F1FF) else Color.White.copy(alpha = 0.78f))
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp)
+                .clip(RoundedCornerShape(14.dp)),
+            content = preview,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = ActivationInk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            C17RadioIndicator(selected = selected)
+        }
+    }
+}
+
+@Composable
+private fun CouiAppearancePosterPreview() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF3F5F8)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+        ) {
+            Text(
+                text = "COUI 17",
+                color = ActivationInk,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "显示与亮度",
+                        color = ActivationInk,
+                        fontSize = 10.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 26.dp, height = 14.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2B76F6)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 2.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .padding(horizontal = 10.dp)
+                        .background(Color(0x14000000)),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "主题模式",
+                        color = ActivationMutedInk,
+                        fontSize = 10.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "跟随系统",
+                        color = ActivationBlue,
+                        fontSize = 9.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun M3eAppearancePosterPreview() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFFEEF2FF), Color(0xFFFDF2F8)),
+                ),
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+        ) {
+            Text(
+                text = "M3E",
+                color = Color(0xFF3F3F75),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF6750A4)),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "外观",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(25.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.9f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(25.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color(0xFFD0BCFF)),
+                )
+            }
+        }
     }
 }
 

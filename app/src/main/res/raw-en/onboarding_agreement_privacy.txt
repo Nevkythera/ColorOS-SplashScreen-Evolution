@@ -1,0 +1,3 @@
+CSE reads device and system information locally only when needed for compatibility checks and status display, including model, region, Android version, system properties, Root manager, and LSPosed status.
+
+Settings and logs stay in the app's private directory and are not uploaded by default. If automatic update checks are enabled, CSE contacts GitHub and therefore discloses ordinary network metadata to GitHub. CSE contains no advertising, analytics SDK, or developer-operated telemetry service.

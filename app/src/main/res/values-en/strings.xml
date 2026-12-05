@@ -483,8 +483,10 @@
     <string name="onboarding_agreements_required">Please read and accept all required agreements before continuing</string>
     <string name="onboarding_agreements_summary">Tap a title to expand each of the six agreements, then confirm them together to continue</string>
     <string name="onboarding_agreements_title">Agreements and notices</string>
+    <string name="onboarding_appearance_style_summary">Choose the app appearance to use after setup</string>
+    <string name="onboarding_appearance_style_title">Appearance style</string>
     <string name="onboarding_appearance_summary">Choose the theme for CSE</string>
-    <string name="onboarding_appearance_theme_note">Your theme applies after setup. For more appearance options, go to %1$s → %2$s.</string>
+    <string name="onboarding_appearance_theme_note">The appearance and light/dark mode apply after you enter the app</string>
     <string name="onboarding_appearance_title">Interface and theme</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_complete_title">Everything is ready</string>
@@ -510,6 +512,8 @@
     <string name="onboarding_migration_title">Bring your settings with you</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_open_lsposed">Open LSPosed</string>
+    <string name="onboarding_style_coui">COUI 17</string>
+    <string name="onboarding_style_m3e">M3E</string>
     <string name="onboarding_refresh">Check again</string>
     <string name="onboarding_request_root">Request Root</string>
     <string name="onboarding_root_card_title">Root access</string>
@@ -525,7 +529,7 @@
     <string name="onboarding_runtime_waiting">Pending</string>
     <string name="onboarding_save_failed">Activation state could not be saved. Please try again</string>
     <string name="onboarding_welcome_first">Hello</string>
-    <string name="onboarding_welcome_second">CSE 17\nA new experience</string>
+    <string name="onboarding_welcome_second">CSE\nA new experience</string>
     <string name="setting_app_language">App language</string>
     <string name="setting_app_language_summary">Choose the display language for this app</string>
     <string name="setting_display_theme">Display &amp; theme</string>

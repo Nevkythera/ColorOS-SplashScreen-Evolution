@@ -1,0 +1,3 @@
+CSE provides system UI customization and status diagnostics. Some features change system settings, properties, files, or the behavior of other apps, which may cause crashes, unavailable features, boot failures, data loss, or failed updates.
+
+Back up important data and prepare a working recovery method before use. You decide which features to enable and are responsible for the consequences.

@@ -482,8 +482,10 @@
     <string name="onboarding_agreements_required">请先阅读并同意所有必需协议，再继续激活</string>
     <string name="onboarding_agreements_summary">点按标题展开六份协议，阅读后统一确认即可继续</string>
     <string name="onboarding_agreements_title">协议与声明</string>
+    <string name="onboarding_appearance_style_summary">选择激活完成后使用的应用外观风格</string>
+    <string name="onboarding_appearance_style_title">外观风格</string>
     <string name="onboarding_appearance_summary">选择 CSE 的主题模式</string>
-    <string name="onboarding_appearance_theme_note">主题仅影响激活后的应用外观。更多外观选项可在「%1$s → %2$s」中调整</string>
+    <string name="onboarding_appearance_theme_note">外观与深浅模式会在进入应用后生效</string>
     <string name="onboarding_appearance_title">界面与主题</string>
     <string name="onboarding_back">返回</string>
     <string name="onboarding_complete_title">一切准备就绪</string>
@@ -509,6 +511,8 @@
     <string name="onboarding_migration_title">迁移你的设置</string>
     <string name="onboarding_next">下一步</string>
     <string name="onboarding_open_lsposed">打开 LSPosed</string>
+    <string name="onboarding_style_coui">COUI 17</string>
+    <string name="onboarding_style_m3e">M3E</string>
     <string name="onboarding_refresh">重新检测</string>
     <string name="onboarding_request_root">申请 Root 权限</string>
     <string name="onboarding_root_card_title">Root 权限</string>
@@ -524,7 +528,7 @@
     <string name="onboarding_runtime_waiting">待完成</string>
     <string name="onboarding_save_failed">无法保存激活状态，请重试</string>
     <string name="onboarding_welcome_first">你好\nHello</string>
-    <string name="onboarding_welcome_second">CSE 17\n已焕然一新</string>
+    <string name="onboarding_welcome_second">COS遮罩进化\n已焕然一新</string>
     <string name="setting_app_language">应用语言</string>
     <string name="setting_app_language_summary">选择此应用程序的显示语言</string>
     <string name="setting_display_theme">显示与主题</string>

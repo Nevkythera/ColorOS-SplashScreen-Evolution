@@ -1,0 +1,3 @@
+CSE is distributed under GPL-3.0. Third-party components remain under their own licenses; the full notices and source links are available on the About page.
+
+Android, ColorOS/OPlus, Root managers, and LSPosed are compatibility targets or platforms and are not relicensed by this project.

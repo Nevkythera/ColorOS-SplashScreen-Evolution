@@ -1678,6 +1678,18 @@ class M3EPinKeyboard(
     private var lastWrongFeedbackAtMs = 0L
     private var lastAppearAtMs = 0L
     private var lastDisappearAtMs = 0L
+
+    /**
+     * v549：入场/退场动画是否真正处于进行中。
+     *
+     * 不能用 ValueAnimator.isStarted() 判断——该方法只要 start() 过就一直为
+     * true（即使 end() 已经完成，只有 cancel() 才复位），会让 v455 的卡死
+     * 兜底在动画播完后永久失效。冷重启后的故障态正是：按钮停在入场起始
+     * alpha=0，但交互又被镜像 hook 恢复 →「看不见却能触摸」。
+     */
+    private var appearAnimating = false
+    private var dismissAnimating = false
+
     /** 已完整播过一次入场（用于区分"首次入场"与"冗余二次触发"，避免抽搐）。 */
     private var appearPlayed = false
 
@@ -1955,6 +1967,8 @@ class M3EPinKeyboard(
         appearAnimator?.cancel()
         disappearAnimator?.cancel()
         deleteAnimator?.cancel()
+        appearAnimating = false
+        dismissAnimating = false
         // v421：入场即脱离退场态（兜底轮询的"已解锁"判据复位）。
         dismissing = false
         // v407：淡出时会关掉交互（防"看不见却能点"），入场必须开回来。
@@ -1996,11 +2010,17 @@ class M3EPinKeyboard(
                         it.scaleY = 1f
                         if (it.visibility == VISIBLE) it.alpha = 1f
                     }
+                    appearAnimating = false
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    appearAnimating = false
                 }
             })
-            start()
         }
         appearAnimator = anim
+        appearAnimating = true
+        anim.start()
     }
 
     // ===================== 退场：上滑淡出 =====================
@@ -2032,6 +2052,8 @@ class M3EPinKeyboard(
         appearRunnable = null
         appearAnimator?.cancel()
         disappearAnimator?.cancel()
+        appearAnimating = false
+        dismissAnimating = false
         val y = dp(DISAPPEAR_Y_TRANS_DP).toFloat()
         val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = DISAPPEAR_MS
@@ -2050,11 +2072,17 @@ class M3EPinKeyboard(
                     // （alpha=0）但仍 VISIBLE，手指点到原位置依然会触发按键。
                     setInteractionEnabled(false)
                     onEnd?.invoke()
+                    dismissAnimating = false
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    dismissAnimating = false
                 }
             })
-            start()
         }
         disappearAnimator = anim
+        dismissAnimating = true
+        anim.start()
     }
 
     /**
@@ -2079,6 +2107,8 @@ class M3EPinKeyboard(
         appearRunnable = null
         pendingAppear = false
         disappearAnimator?.cancel()
+        appearAnimating = false
+        dismissAnimating = false
         val from = alpha
         val anim = android.animation.ValueAnimator.ofFloat(from, 0f).apply {
             duration = UNLOCK_FADE_MS
@@ -2088,11 +2118,17 @@ class M3EPinKeyboard(
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     alpha = 0f
                     setInteractionEnabled(false)
+                    dismissAnimating = false
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    dismissAnimating = false
                 }
             })
-            start()
         }
         disappearAnimator = anim
+        dismissAnimating = true
+        anim.start()
     }
 
     /**
@@ -2118,6 +2154,14 @@ class M3EPinKeyboard(
      * 时用它把键盘从"淡出终态"（alpha=0 / 交互关闭）一次性拉回。
      */
     fun settleVisible() {
+        // v549：静态恢复必须同时清掉“动画仍在进行”的旧状态，否则卡死兜底
+        // 会因为 isStarted 残留（或我们自己的标志未复位）而永不再次接管。
+        appearAnimator?.cancel()
+        disappearAnimator?.cancel()
+        appearAnimating = false
+        dismissAnimating = false
+        pendingAppear = false
+        stuckSinceMs = 0L
         alpha = 1f
         translationY = 0f
         dismissing = false
@@ -2136,6 +2180,10 @@ class M3EPinKeyboard(
         disappearAnimator?.cancel()
         appearAnimator = null
         disappearAnimator = null
+        appearAnimating = false
+        dismissAnimating = false
+        pendingAppear = false
+        stuckSinceMs = 0L
         dismissing = false
         // v453：重置入场标记，onResume 后重新播放入场动画。
         appearPlayed = false
@@ -2217,22 +2265,23 @@ class M3EPinKeyboard(
             }
         }
 
-        // v434→v455：兜底防卡死（带稳定期去抖）。
+        // v434→v455→v549：兜底防卡死（带稳定期去抖）。
         //
         // v454 教训：无条件「任一不可见即兜底」会在**转场残留态**上误触发——
         // 退场动画刚播完的瞬间（dismissing=true、alpha=0、页面还在屏上），
         // settleVisible 会把键盘瞬跳拉亮，随后的入场动画又把它重置回 0 重播
-        // —— 表现为「密码盘闪得更频繁」。而 ValueAnimator.isRunning 在
-        // startDelay 窗口内为 false，也不能单独作为"动画进行中"的判据。
+        // —— 表现为「密码盘闪得更频繁」。
         //
-        // v455 修法：
-        //  ① isStarted 替代 isRunning（覆盖 startDelay 窗口）；
-        //  ② 显式排除 pendingAppear（入场已排队但未开播）；
-        //  ③ 引入 [STUCK_GRACE_MS] 稳定期：残留态必须**持续存活**到宽限期
-        //     之后才兜底 —— 正常转场一两帧内就会被后续流程接管，永远够不到
-        //     阈值；真正的卡死（重启后无驱动信号）会稳定存活，照常被拉回。
-        val appearRunning = appearAnimator?.isStarted == true
-        val disappearRunning = disappearAnimator?.isStarted == true
+        // v455 原方案用 ValueAnimator.isStarted() 代替 isRunning()，但 Android
+        // 的 isStarted() 在 end() 之后仍为 true（只有 cancel() 才复位），
+        // 导致任何一次正常播完的入场/退场都会**永久关闭**这个兜底。这正是
+        // v538  watchdog 已存在、冷重启后按钮仍停在起始态的根因。
+        //
+        // v549 改为显式维护 [appearAnimating] / [dismissAnimating]：start 时
+        // 置位，end/cancel 时清位；再配合 [STUCK_GRACE_MS] 稳定期，既不会
+        // 误伤正常转场，也能真正拉回冷重启后的卡死隐藏态。
+        val appearRunning = appearAnimating
+        val disappearRunning = dismissAnimating
         if (shown && !pendingAppear && !appearRunning && !disappearRunning) {
             val btnStuck = buttons.any { it.visibility == VISIBLE && it.alpha < 0.5f }
             val kbHidden = alpha < 0.99f

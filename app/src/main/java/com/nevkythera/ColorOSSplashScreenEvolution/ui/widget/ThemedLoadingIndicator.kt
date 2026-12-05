@@ -1,6 +1,6 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
-import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height

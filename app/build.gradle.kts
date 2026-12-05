@@ -104,6 +104,9 @@ configurations.all {
 }
 
 dependencies {
+    // v553：ONextBox C17 引导页震动（RichTap HE 2.0）解析依赖。
+    // 只用于把 .he 波形 JSON 解析成 IntArray 传给系统 RichTap，不引入插件。
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     // AOSP 版预测返回动画实现（纯 JVM 模块编译，内含移植的 CrossActivityBackAnimation）
     implementation(project(":hidden-api"))
     // LSPosed (libxposed) API 102 —— 仅编译期依赖，运行期由框架注入实现

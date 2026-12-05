@@ -262,5 +262,11 @@
                 android:value="true" />
         </service>
 
+        <!-- v553：ONextBox C17 引导页震动（RichTap HE）播放服务，独立进程避免阻塞主进程。 -->
+        <service
+            android:name=".ui.widget.GuideHapticService"
+            android:exported="false"
+            android:process=":guide_haptics" />
+
     </application>
 </manifest>

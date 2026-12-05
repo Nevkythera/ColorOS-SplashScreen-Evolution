@@ -73,6 +73,11 @@ fun BasePanelPage(
      * 默认空实现，其余页面零影响。
      */
     backgroundContent: @Composable BoxScope.(scrollState: ScrollState) -> Unit = {},
+    /**
+     * v551：是否渲染顶栏玻璃条（模糊 + scrim）。检查更新页传 false —— 顶栏只留
+     * 透明栏体与文字按钮，不遮挡背景装饰。默认 true，其余页面零影响。
+     */
+    topBarGlassEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -115,6 +120,8 @@ fun BasePanelPage(
         contentFillHeight = contentFillHeight,
         // v550：背景装饰层透传（检查更新页复用关于页的混色背景/几何图形）。
         backgroundContent = backgroundContent,
+        // v551：顶栏玻璃开关透传（检查更新页关闭模糊/scrim）。
+        topBarGlassEnabled = topBarGlassEnabled,
         // 重启菜单：全屏浮层画在骨架最上层（含顶栏之上），遮罩才能盖满整屏。
         // v535：COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         overlay = {

@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.UpdatePage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseShimmerHost
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
@@ -52,8 +51,8 @@ class UpdateActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
-                // v548：全局扫光帧时钟（更新页「更新内容」卡片异步加载占位）。
-                CseShimmerHost()
+                // v551：扫光改为 Modifier.cseShimmer 自驱（显示即从 0 开始），
+                // 不再需要全局帧时钟宿主。
                 val scope = rememberCoroutineScope()
                 val version = remember {
                     runCatching {

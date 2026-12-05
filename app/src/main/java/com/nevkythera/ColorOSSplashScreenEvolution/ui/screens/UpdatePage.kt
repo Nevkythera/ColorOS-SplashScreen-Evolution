@@ -36,14 +36,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.NotesStatus
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
@@ -55,6 +61,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiLayerBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiLogoBlurRadius
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiLogoNoiseCoefficient
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseShimmerClock
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eWizardFigures
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eMorphLoadingBar
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.Os3MixedBackground
@@ -228,7 +235,7 @@ internal fun UpdatePage(
         }
     }
 
-    // v548：仅「默认态 + 说明加载中」时给更新内容卡片叠加异步扫光；
+    // v551：仅「默认态 + 说明加载中」时给更新内容卡片叠加异步扫光；
     // 检测/下载/发现新版等状态各有独立文案与加载条，不播放扫光。
     val notesShimmer = state.notesStatus == NotesStatus.LOADING &&
         state.error == null && !state.checking && !state.downloading &&
@@ -239,9 +246,20 @@ internal fun UpdatePage(
     } else {
         Modifier
     }
-    // v549：说明加载完成后文案 500ms 淡入；加载中保持透明，由扫光占位。
+
+    // v551：扫光「显示即从 0 开始」（cseShimmer 自驱，无全局时钟）。
+    // 若结果过早返回（LOADING 很快结束），不让正文立刻盖掉扫光 —— 至少等满
+    // 一轮周期（CseShimmerClock.PERIOD_MS）再淡入，避免扫光一闪而过。
+    // 计时从本页首次组合起算：notesReady 时刻不足一轮则补等剩余时长。
+    var shimmerCycleDone by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(CseShimmerClock.PERIOD_MS)
+        shimmerCycleDone = true
+    }
+    // 正文可见 = 说明已加载 + 扫光至少跑完一轮。淡入仍走 500ms。
+    val notesReveal = !notesShimmer && shimmerCycleDone
     val notesAlpha by animateFloatAsState(
-        targetValue = if (notesShimmer) 0f else 1f,
+        targetValue = if (notesReveal) 1f else 0f,
         animationSpec = tween(durationMillis = 500),
         label = "update_notes_fade_in",
     )
@@ -308,6 +326,8 @@ internal fun UpdatePage(
         forceCollapsed = true,
         isRestartAvailable = false,
         contentFillHeight = true,
+        // v551：检查更新页关闭顶栏玻璃条（模糊 + scrim），顶栏只留透明栏体。
+        topBarGlassEnabled = false,
         // v550：背景装饰层复用关于页 —— COUI 走 OS3 官方混色流光（录制到 heroLogoBackdrop
         // 供标题采样），M3E 走 Pixel 向导双几何图形。两者都落在 LargeTitlePage 记录端、
         // 卡片之下，并被顶栏玻璃条采样模糊。
@@ -426,13 +446,20 @@ internal fun UpdatePage(
             }
 
             // ---- ③ 更新内容 ----
+            // v551：滚动容器上下边缘加不透明度渐变遮罩，专门用来盖住文字 —— 文字滚到
+            // 边缘时自然淡出，不再硬切。遮罩色取页面底色，与 LargeTitlePage 的背景一致。
+            val fadeColor = if (isCoui) COUITheme.colorScheme.background
+                            else MaterialTheme.colorScheme.surfaceContainer
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1.15f, fill = true)
                     .verticalScroll(rememberScrollState())
+                    .fadeVerticalEdges(fadeColor, NotesEdgeFade)
                     .padding(horizontal = 28.dp),
             ) {
+                // v551：文字列表上下各留一段 padding，避免首/末行被边缘渐变盖住。
+                Spacer(modifier = Modifier.height(NotesEdgeFade))
                 ThemedUpdateText(
                     text = stringResource(R.string.update_changelog),
                     color = if (isCoui) COUITheme.colorScheme.labelPrimary
@@ -454,12 +481,12 @@ internal fun UpdatePage(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                // v548：更新内容套一层透明背景的圆角卡片；说明加载中时整卡播放扫光占位。
-                // 注意背景/内容必须写在 cseShimmer 之前（链序：clip → cseShimmer）。
+                // v551：去掉外层 clip —— 文字列表不再被卡片圆角裁切；扫光的圆角裁切
+                // 已下沉到 cseShimmer 内部，只裁亮带不裁文字。
+                // 说明加载中时整卡播放扫光占位，高度撑到 96dp。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(notesCardShape)
                         .background(Color.Transparent)
                         .then(notesCardModifier)
                         .heightIn(min = if (notesShimmer) 96.dp else 0.dp),
@@ -476,6 +503,7 @@ internal fun UpdatePage(
                             .alpha(notesAlpha),
                     )
                 }
+                Spacer(modifier = Modifier.height(NotesEdgeFade))
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -528,6 +556,51 @@ private fun ThemedUpdateText(
             textAlign = textAlign,
             lineHeight = lineHeight,
             modifier = modifier,
+        )
+    }
+}
+
+/** v551：更新内容滚动容器上下边缘渐变遮罩的高度。 */
+private val NotesEdgeFade: Dp = 20.dp
+
+/**
+ * v551：给滚动容器上下边缘叠加不透明度渐变遮罩，专门盖住滚到边缘的文字。
+ *
+ * 画在内容之后（`drawWithContent()` 先画内容）：顶部从 [fadeColor] 实色渐变到
+ * 透明、底部反向。只覆盖边缘 [height] 一段，中间内容完全不遮。这样文字滚动到
+ * 上下边缘时淡出，不再硬切。颜色取页面底色，与背景无缝。
+ *
+ * 注意：遮罩跟随滚动容器本身（不随内容位移），所以首/末行文字另加
+ * [NotesEdgeFade] 的 padding 避开它。
+ */
+private fun Modifier.fadeVerticalEdges(
+    fadeColor: Color,
+    height: Dp,
+): Modifier = this.drawWithContent {
+    drawContent()
+    val fadePx = height.toPx()
+    val h = size.height
+    if (fadePx > 0f && h > 0f) {
+        val band = fadePx.coerceAtMost(h / 2f)
+        // 顶部：实色 → 透明
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(fadeColor, Color.Transparent),
+                startY = 0f,
+                endY = band,
+            ),
+            topLeft = Offset(0f, 0f),
+            size = Size(size.width, band),
+        )
+        // 底部：透明 → 实色
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, fadeColor),
+                startY = h - band,
+                endY = h,
+            ),
+            topLeft = Offset(0f, h - band),
+            size = Size(size.width, band),
         )
     }
 }

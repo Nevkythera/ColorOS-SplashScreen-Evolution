@@ -211,6 +211,15 @@ fun LargeTitlePage(
      * 入参 [scrollState]：本页滚动状态，供装饰随列表带阻尼上移 / 淡出（如关于页双图形）。
      */
     backgroundContent: @Composable BoxScope.(scrollState: ScrollState) -> Unit = {},
+    /**
+     * v551：是否渲染顶栏玻璃条（② 采样端：模糊 + scrim 遮罩）。
+     *
+     * 检查更新页背景是 OS3 流光 / 双几何装饰，顶栏再叠一层模糊与染色遮罩会
+     * 破坏观感 —— 该页显式传 false，顶栏只留透明栏体 + 文字/按钮。默认 true，
+     * 其余页面零影响。注意：关闭的只是玻璃条本身，③ 点击拦截层与顶栏按钮的
+     * 原生材质仍在，不会出现「透明栏体被误触穿透」。
+     */
+    topBarGlassEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // v5xx：顶栏滚动行为按主题分流。
@@ -459,7 +468,10 @@ fun LargeTitlePage(
                     }
                 }
                 .then(
-                    if (isCoui) {
+                    if (!topBarGlassEnabled) {
+                        // v551：检查更新页关闭顶栏玻璃 —— 模糊与染色遮罩一律不挂。
+                        Modifier
+                    } else if (isCoui) {
                         // v523：COUI 的模糊改由下方 Box 内容里的 TopAppBarGlow 绘制，
                         //       这里不再挂 Modifier 模糊。
                         Modifier
@@ -511,7 +523,8 @@ fun LargeTitlePage(
                             curve = 3f,
                         )
                     }
-                    if (glowAlpha > 0f) {
+                    if (topBarGlassEnabled && glowAlpha > 0f) {
+                        // v551：检查更新页关闭玻璃时，整块 COUI 模糊 + scrim 不绘制。
                         // v530：scrim 只在「应用列表这种特殊 topappbar」移除 —— 判定依据
                         // 是 barArea != null（ScopeActivity / SplashAcquireScopeActivity /
                         // ForceShowSplashScopeActivity 传 barArea）。首页/设置/关于这类
@@ -580,8 +593,9 @@ fun LargeTitlePage(
                                 }
                         )
                     }
-                } else {
+                } else if (topBarGlassEnabled) {
                     // 设备不支持 runtime shader：实色兜底，保证标题可读。
+                    // v551：关闭玻璃时连兜底实色也不画，顶栏彻底透明。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

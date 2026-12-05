@@ -14,7 +14,10 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 549
+        versionCode = 550
+        // v550：检查更新页去除顶栏遮罩/模糊；扫光改为显示即从 0 开始（无全局时钟）
+        //       且过早返回的结果等满一轮再显示；更新内容文字列表不被圆角裁切、
+        //       滚动容器上下边缘加渐变遮罩并给文字留白。
         // v549：检查更新页复用关于页视觉 —— COUI 接入 OS3 混色流光背景 + 大标题
         //       Logo Blend 混色；M3E 接入 Pixel 向导双几何图形。
         // v548：COUI 自绘总开关卡片统一左右边距并恢复关闭态普通卡片配色；

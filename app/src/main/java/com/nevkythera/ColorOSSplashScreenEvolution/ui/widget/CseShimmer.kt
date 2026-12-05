@@ -1,17 +1,18 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clip
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalCouiMonet
@@ -19,43 +20,20 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalSystemMonetColo
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * CSE 全局同步扫光时钟（Wear OS M3 `placeholderShimmer` 行为移植，v548）。
+ * 扫光节奏常量（Wear OS M3 `placeholderShimmer` 行为移植，v548）。
  *
- * 两点关键行为与官方一致：
- * 1. 节奏：800ms 扫光 + 2000ms 静止间隔（周期 2800ms）；
- * 2. 同步：所有 [Modifier.cseShimmer] 在 draw 阶段读同一个全局帧时钟，整屏一起闪、
- *    一起停，不会各卡片此起彼伏；读时钟发生在 draw 阶段，只触发重绘、不触发上层重组。
+ * v551：**不再有全局帧时钟**。`Modifier.cseShimmer` 现在用
+ * [rememberInfiniteTransition] 自行播放 —— 每个实例从它第一次显示起就从 0 开始，
+ * 相位不再由 `SystemClock` / `withFrameMillis` 的绝对时间决定。这样"显示即从 0
+ * 开始"，也避免多实例因挂载时刻不同而相位错乱。
  *
- * 由 [CseShimmerHost] 在需要扫光的页面（当前为检查更新页）顶层每帧写入。
+ * 节奏：800ms 扫光 + 2000ms 静止（周期 2800ms）。导出 [PERIOD_MS] 供页面在
+ * "结果过早返回"时决定要等多久再显示正文（至少跑完一轮扫光）。
  */
 object CseShimmerClock {
     const val SWEEP_MS = 800L
     const val GAP_MS = 2000L
     const val PERIOD_MS = SWEEP_MS + GAP_MS
-
-    /** 全局共享的帧时间（单调时钟，ms）。 */
-    val frameMs = mutableLongStateOf(0L)
-
-    /**
-     * 当前扫光进度：-1f = 静止间隔（不画亮带）；0f..1f = 800ms 扫光进度（线性）。
-     */
-    fun progress(): Float {
-        val phase = frameMs.longValue % PERIOD_MS
-        return if (phase < SWEEP_MS) phase.toFloat() / SWEEP_MS else -1f
-    }
-}
-
-/**
- * 全局唯一的扫光帧时钟驱动，挂在检查更新页 setContent 顶层。
- * 自身不发射 UI，只让所有 [Modifier.cseShimmer] 在 draw 阶段读到同一时钟。
- */
-@Composable
-fun CseShimmerHost() {
-    LaunchedEffect(Unit) {
-        while (true) {
-            withFrameMillis { now -> CseShimmerClock.frameMs.longValue = now }
-        }
-    }
 }
 
 /**
@@ -78,32 +56,51 @@ fun cseShimmerHighlight(): Color {
 
 /**
  * 斜向柔光扫过卡片：亮带中心从 -w 匀速扫到 2w（两端都在可视区外，循环重启动时跳变不可见），
- * 静止间隔内只留原内容、不画亮带。按 [shape] 裁剪，透明背景卡片下同样有效。
+ * 静止间隔内只留原内容、不画亮带。
  *
- * 注意：底色/内容务必放在本 modifier 的「内容」里（链式写在它之前会被 clip 绕开）。
+ * v551 两点改动：
+ *  1. **显示即从 0 开始**：改用 [rememberInfiniteTransition] 自驱，不再读全局帧时钟；
+ *  2. **亮带单独裁剪**：`clip(shape)` 只包住亮带绘制，不再套住整条 modifier 链 ——
+ *     正文列表文字因此不会被卡片圆角裁切（用户明确要求）。
  */
 @Composable
 fun Modifier.cseShimmer(shape: Shape): Modifier {
     val highlight = cseShimmerHighlight()
     val transparent = highlight.copy(alpha = 0f)
-    return this
-        .clip(shape)
-        .drawWithContent {
-            drawContent()
-            val progress = CseShimmerClock.progress()
-            if (progress < 0f) return@drawWithContent
-            val w = size.width
-            val h = size.height
-            if (w <= 0f || h <= 0f) return@drawWithContent
-            val centerX = -w + (w * 3f) * progress
-            val halfBand = w * SHIMMER_BAND_HALF_RATIO
-            val brush = Brush.linearGradient(
-                colors = listOf(transparent, highlight, transparent),
-                start = Offset(centerX - halfBand, 0f),
-                end = Offset(centerX + halfBand, h),
-            )
-            drawRect(brush = brush)
-        }
+    // 从组件首次显示起从 0 播放；0..SWEEP_MS 扫过，之后到周期末停在 1f
+    // （亮带中心 2w 在可视区外 = 静止间隔），下一轮 Restart 回 0f 时跳变不可见。
+    val progress = rememberInfiniteTransition(label = "cse_shimmer").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = CseShimmerClock.PERIOD_MS.toInt()
+                0f at 0
+                1f at CseShimmerClock.SWEEP_MS.toInt()
+                1f at CseShimmerClock.PERIOD_MS.toInt()
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "cse_shimmer_progress",
+    )
+    return this.drawWithContent {
+        drawContent()
+        // draw 阶段读取 State：只触发重绘、不触发上层重组。
+        val p = progress.value
+        if (p >= 1f) return@drawWithContent
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@drawWithContent
+        val centerX = -w + (w * 3f) * p
+        val halfBand = w * SHIMMER_BAND_HALF_RATIO
+        val brush = Brush.linearGradient(
+            colors = listOf(transparent, highlight, transparent),
+            start = Offset(centerX - halfBand, 0f),
+            end = Offset(centerX + halfBand, h),
+        )
+        // 只裁亮带，不裁正文文字。
+        clip(shape) { drawRect(brush = brush) }
+    }
 }
 
 private const val SHIMMER_HIGHLIGHT_ALPHA = 0.18f

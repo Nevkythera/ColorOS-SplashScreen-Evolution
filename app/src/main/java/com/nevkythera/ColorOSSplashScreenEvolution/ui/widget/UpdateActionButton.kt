@@ -38,8 +38,6 @@ import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
-import io.github.suqi8.coui.kmp.effect.ContentButtonMaterialType
-import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val UpdateButtonHeight = 56.dp
@@ -47,11 +45,11 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v547）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
- *   [ButtonMaterial.None]（不进 COUI contentButtonMaterial shader 路径，避免真机崩溃），
- *   但通过 `LocalMaterialBackdrop` 手动取 [ContentButtonMaterialType.Secondary] 的 backdropSpec，
- *   在按钮背后绘制官方次要按钮的透明亚克力模糊；按压反馈与 `insideMargin` 仍走 COUI 默认。
- *   - 默认态：官方次要按钮 [ButtonDefaults.buttonColors]（secondaryButton 透明亚克力）；
+ * - **COUI（v553）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
+ *   [ButtonMaterial.None]（不进 COUI contentButtonMaterial shader 路径），且**不读**
+ *   `LocalMaterialBackdrop`（见下方栈溢出根因说明）；配色用官方半透明次要按钮色，
+ *   按压反馈与 `insideMargin` 仍走 COUI 默认。
+ *   - 默认态：官方次要按钮 [ButtonDefaults.buttonColors]（secondaryButton 半透明底色）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
@@ -95,12 +93,15 @@ internal fun UpdateActionButton(
 /**
  * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v547：v546 把材质设为 [ButtonMaterial.Secondary] 后，真机进入检查更新页
- * 直接崩溃（COUI contentButtonMaterial shader / 次要材质分支）。这里改为
- * 材质固定 [ButtonMaterial.None]，彻底绕开该 shader；透明度与模糊感改由
- * 官方 `LocalMaterialBackdrop` + [ContentButtonMaterialType.Secondary] 的
- * backdropSpec 单独绘制。配色仍是官方 [ButtonDefaults.buttonColors]
- * （secondaryButton 半透明底色），所以不是无边框按钮。
+ * v553：v547 曾改成「材质 None + 手动取 LocalMaterialBackdrop 绘制亚克力」，
+ * 但按钮位于 [LargeTitlePage] 的 couiTopBackdrop **记录端子树内**，手动
+ * `materialBackdrop()` 采样的是祖先记录端 couiTopBackdrop —— 采样端落进自己的
+ * 记录端，形成 RenderNode 自引用环，RenderThread prepareTree 无限递归 →
+ * 栈溢出（tombstone: 256 层 prepareTreeImpl / stack overflow）。这正是一进
+ * 检查更新页就崩、且 v548 的 NaN 修复与 v549 的混色都无效的根因。
+ * 现改为材质固定 [ButtonMaterial.None] + 官方 [ButtonDefaults.buttonColors]
+ * 的 secondaryButton 半透明底色：不读 backdrop、不建合成环，保留官方配色与
+ * 按压形变，唯一代价是没有背景亚克力模糊（相对稳定性可接受）。
  */
 @Composable
 private fun CouiUpdateActionButton(
@@ -131,23 +132,8 @@ private fun CouiUpdateActionButton(
         else -> secondaryColors
     }
 
-    // v547：手动取 COUI 官方次要按钮的 backdropSpec 并交给页面注入的 provider，
-    // 单独绘制亚克力模糊。按钮本体仍用 None 材质，绕开会崩溃的 contentButtonMaterial。
-    // provider 不存在或 spec 构造失败时安全回退到无模糊，只保留半透明底色。
-    val backdropProvider = LocalMaterialBackdrop.current
-    val isDark = COUITheme.colorScheme.isDark
-    val secondaryButtonColor = COUITheme.colorScheme.secondaryButton
-    val acrylicModifier = remember(backdropProvider, enabled, isDark, secondaryButtonColor) {
-        runCatching {
-            val spec = ContentButtonMaterialType.Secondary.backdropSpec(
-                isDark,
-                enabled,
-                secondaryButtonColor,
-            )
-            if (spec == null) return@runCatching Modifier
-            backdropProvider?.materialBackdrop(spec, RoundedCornerShape(28.dp)) ?: Modifier
-        }.getOrNull() ?: Modifier
-    }
+    // v553：不再手动读 LocalMaterialBackdrop 画亚克力 —— 见函数 KDoc 的栈溢出根因。
+    // 官方 secondaryButton 配色自带半透明质感，配合 None 材质既有观感又不建合成环。
 
     val trackColor = COUITheme.colorScheme.secondary
     val progressColor = COUITheme.colorScheme.primary
@@ -161,8 +147,8 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // v547：官方 Button + None 材质（绕开 shader 崩溃）；亚克力由 acrylicModifier
-    // 单独绘制，进度色块仍走自绘且覆盖在亚克力之上。按压反馈走 COUI 原生 Button。
+    // v553：官方 Button + None 材质 + 官方半透明配色；不采样 backdrop（避免合成环）。
+    // 进度色块仍走自绘覆盖其上，按压反馈走 COUI 原生 Button。
     CouiButton(
         onClick = onClick,
         colors = colors,
@@ -170,7 +156,6 @@ private fun CouiUpdateActionButton(
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)
-            .then(acrylicModifier)
             .then(progressModifier),
         enabled = enabled,
     ) {

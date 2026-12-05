@@ -47,8 +47,13 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v555）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
- *   [ButtonMaterial.Primary]（走 COUI 官方主按钮材质），按压反馈与 `insideMargin` 仍走 COUI 默认。
+ * - **COUI（v557）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
+ *   [ButtonMaterial.Primary]（走 COUI 官方主按钮材质的描边 / 聚光 shader），按压反馈与
+ *   `insideMargin` 仍走 COUI 默认。
+ *   - **关键**：显式关闭 `materialBackdrop`（backdrop 模糊采样）。本按钮位于 [LargeTitlePage]
+ *     的 `couiTopBackdrop` 记录端子树内，若开启采样会采样祖先记录端，形成 RenderNode
+ *     自引用环 → RenderThread prepareTree 无限递归 → 栈溢出（一进检查更新页就崩）。
+ *     关闭后仍保留 Primary 材质的 shader 视觉，只是不做背景模糊采样。
  *   - 默认态：容器色全透明（[ButtonDefaults.buttonColorsTransparent]），材质效果由 Primary
  *     通道提供，不留不透明色块；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
@@ -97,8 +102,9 @@ internal fun UpdateActionButton(
 /**
  * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v555：材质走官方 [ButtonMaterial.Primary] 通道，配色见顶层 KDoc；
- * 不在本文件手动读取 `LocalMaterialBackdrop`、也不自建 backdrop 采样端。
+ * v557：材质走官方 [ButtonMaterial.Primary] 通道，配色见顶层 KDoc；
+ * 不在本文件手动读取 `LocalMaterialBackdrop`、也不自建 backdrop 采样端，并通过
+ * `materialBackdrop = false` 关闭官方按钮内部的 backdrop 采样（否则落在记录端子树内会自引用崩溃）。
  */
 @Composable
 private fun CouiUpdateActionButton(
@@ -149,10 +155,13 @@ private fun CouiUpdateActionButton(
     }
 
     // 官方 Button + Primary 材质 + 透明配色；进度色块走自绘覆盖，按压反馈走 COUI 原生 Button。
+    // v557：materialBackdrop=false 关闭按钮内部的 backdrop 模糊采样 —— 本按钮是 couiTopBackdrop
+    // 记录端的子节点，采样祖先记录端会形成 RenderNode 自引用环导致 RenderThread 栈溢出（打开即崩）。
     CouiButton(
         onClick = onClick,
         colors = colors,
         material = ButtonMaterial.Primary,
+        materialBackdrop = false,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)

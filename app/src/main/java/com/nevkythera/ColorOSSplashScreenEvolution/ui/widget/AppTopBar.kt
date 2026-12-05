@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,8 +69,10 @@ import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
 import io.github.suqi8.coui.kmp.popup.OverlayDropdownPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
@@ -352,13 +355,44 @@ fun AppTopBar(
             }
             io.github.suqi8.coui.kmp.basic.TopAppBar(
                 title = title,
-                largeTitle = title,
+                // v548：COUI 官方 title / largeTitle 只接受 String，无法直接挂 basicMarquee。
+                // 大标题改由下方同坐标 overlay 绘制，官方小标题与滚动 morph 仍保留。
+                largeTitle = "",
                 color = Color.Transparent,
                 showDivider = false,
                 glow = null,
                 navigationIcon = navigationSlot,
                 actions = actionsSlot,
                 scrollBehavior = dragFreeScrollBehavior,
+            )
+            // 与 COUI TopAppBarKt 的默认几何保持一致：
+            //   LargeTitleTopPadding = 54dp，largeTitleFontSize = 32.dp.toSp()，SemiBold，
+            //   水平 padding 取 compact 档 16dp。overlay 只在展开/半折叠期可见，
+            //   完全折叠时交给官方小标题，避免出现两个标题。
+            val couiBarState = dragFreeScrollBehavior.state
+            Text(
+                text = title,
+                color = COUITheme.colorScheme.labelPrimary,
+                fontSize = with(LocalDensity.current) { 32.dp.toSp() },
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 54.dp)
+                    .offset { IntOffset(0, couiBarState.displayedHeightOffset.toInt()) }
+                    .graphicsLayer {
+                        val limit = couiBarState.heightOffsetLimit
+                        val progress = if (limit != 0f) {
+                            (couiBarState.displayedHeightOffset / limit).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        alpha = 1f - progress
+                    }
+                    .basicMarquee()
             )
         } else if (forceCollapsed) {
             // v544：检查更新页专用——直接渲染 64dp 小标题栏。

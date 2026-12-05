@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,7 +72,6 @@ fun LauncherUnlockAnimPage(
             // ---- ① 总开关（总门控，无注释）----
             Spacer(modifier = Modifier.height(8.dp))
             HighlightSwitchCard(
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp),
                 title = stringResource(R.string.unlock_anim_master_title),
                 checked = config.unlockAnimEnabled,
                 onCheckedChange = { on ->

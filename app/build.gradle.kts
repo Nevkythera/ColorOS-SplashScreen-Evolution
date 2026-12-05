@@ -14,7 +14,9 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 547
+        versionCode = 548
+        // v548：COUI 自绘总开关卡片统一左右边距并恢复关闭态普通卡片配色；
+        //       COUI 大标题接入 Wear 风格跑马灯；同时纳入 M3E 密码盘冷重启可见性修复。
         // v547：更新内容接入异步扫光卡片 + 加载完成 500ms 淡入；失败/无说明统一文案。
         // v546：COUI 检查更新按钮默认态改为官方次要按钮透明亚克力材质；
         //       versionName 升级到 2.2.15，用于 GitHub Release 更新检测测试。

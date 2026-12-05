@@ -59,6 +59,12 @@ fun BasePanelPage(
     isRestartAvailable: Boolean = true,
     /** v542：内容区占满剩余高度且不滚动（检查更新页固定排版用）。 */
     contentFillHeight: Boolean = false,
+    /** v543：右上角「更多」action（临时调试入口等）。 */
+    isMoreAvailable: Boolean = false,
+    /** M3E 分支的「更多」下拉菜单内容。 */
+    moreMenuContent: @Composable ColumnScope.() -> Unit = {},
+    /** COUI 分支的「更多」菜单项（原生材质 popup）。 */
+    moreMenuItems: List<io.github.suqi8.coui.kmp.basic.DropdownItem> = emptyList(),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -94,6 +100,9 @@ fun BasePanelPage(
         onBackClick = onBackClick,
         isRestartAvailable = isRestartAvailable,
         onRestartClick = { showRestartDialog = true },
+        isMoreAvailable = isMoreAvailable,
+        moreMenuContent = moreMenuContent,
+        moreMenuItems = moreMenuItems,
         forceCollapsed = forceCollapsed,
         contentFillHeight = contentFillHeight,
         // 重启菜单：全屏浮层画在骨架最上层（含顶栏之上），遮罩才能盖满整屏。

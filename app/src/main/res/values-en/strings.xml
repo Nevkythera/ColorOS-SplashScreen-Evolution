@@ -399,4 +399,11 @@
     <string name="update_hero_ready">Update ready to install</string>
     <string name="update_hero_error">Update check failed</string>
     <string name="update_changelog">What\'s new</string>
+
+    <!-- v543: temporary debug entry in the update checker top bar -->
+    <string name="update_debug_menu">Debug: simulate update and install</string>
+    <string name="update_debug_version">99.0.0</string>
+    <string name="update_debug_title">Simulated update</string>
+    <string name="update_debug_notes">This is a temporary debug entry, not a real update.\n\nA newer version was simulated and the installed APK was copied to an installable path to test the check → ready → install flow.\n\nDuring a real update check, this area reads the GitHub Release body.</string>
+    <string name="update_debug_source_missing">Cannot copy the installed APK; debug simulation failed</string>
 </resources>

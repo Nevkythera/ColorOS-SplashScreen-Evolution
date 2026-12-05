@@ -21,12 +21,16 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
  * 仍允许安装（覆盖同版本重建的场景）。全部通过才交给系统安装器。
  *
  * @param onNeedPermission 缺少未知来源权限时的回调；为 null 时直接写入错误态。
+ * @param skipVersionCheck 仅用于「模拟更新并安装」的临时调试入口：当前 APK 版本与
+ *        已安装版本相同，调试安装时需要跳过「版本必须更高」这一条。正式检测/下载
+ *        路径一律保持默认 false，签名校验仍照常执行。
  */
 internal fun tryInstallUpdate(
     context: Context,
     file: java.io.File,
     controller: UpdateController,
     onNeedPermission: (() -> Unit)? = null,
+    skipVersionCheck: Boolean = false,
 ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         !context.packageManager.canRequestPackageInstalls()
@@ -54,29 +58,33 @@ internal fun tryInstallUpdate(
     val current: PackageInfo = context.packageManager.getPackageInfo(context.packageName, flags)
 
     // 版本号（X.Y.Z）三段比较为主；无法解析时回退 versionCode。
-    val archiveVersion = archive.versionName.orEmpty()
-    val currentVersion = current.versionName.orEmpty()
-    val versionOk = AppUpdate.parseVersion(archiveVersion)?.let { a ->
-        AppUpdate.parseVersion(currentVersion)?.let { b ->
-            (0..2).firstOrNull { a[it] != b[it] }?.let { a[it] > b[it] }
+    // 临时调试入口用当前 APK 走安装流程，版本必然相同，因此仅在显式 skipVersionCheck
+    // 时跳过这一条；包名、签名证书、未知来源权限等正式校验一步不少。
+    if (!skipVersionCheck) {
+        val archiveVersion = archive.versionName.orEmpty()
+        val currentVersion = current.versionName.orEmpty()
+        val versionOk = AppUpdate.parseVersion(archiveVersion)?.let { a ->
+            AppUpdate.parseVersion(currentVersion)?.let { b ->
+                (0..2).firstOrNull { a[it] != b[it] }?.let { a[it] > b[it] }
+            }
         }
-    }
-    val ok = versionOk ?: run {
-        val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            archive.longVersionCode
-        } else {
-            @Suppress("DEPRECATION") archive.versionCode.toLong()
+        val ok = versionOk ?: run {
+            val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                archive.longVersionCode
+            } else {
+                @Suppress("DEPRECATION") archive.versionCode.toLong()
+            }
+            val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                current.longVersionCode
+            } else {
+                @Suppress("DEPRECATION") current.versionCode.toLong()
+            }
+            archiveCode > currentCode
         }
-        val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            current.longVersionCode
-        } else {
-            @Suppress("DEPRECATION") current.versionCode.toLong()
+        if (!ok) {
+            controller.installError(context.getString(R.string.update_err_version))
+            return
         }
-        archiveCode > currentCode
-    }
-    if (!ok) {
-        controller.installError(context.getString(R.string.update_err_version))
-        return
     }
 
     val expected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

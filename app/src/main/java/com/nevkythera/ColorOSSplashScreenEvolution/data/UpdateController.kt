@@ -2,6 +2,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ internal data class UpdateState(
     val release: AppRelease? = null,
     /** 错误文案（非空时展示错误态）。 */
     val error: String? = null,
+    /** v543：当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
+    val debug: Boolean = false,
 ) {
     val downloadFraction: Float
         get() = release?.size?.takeIf { it > 0 }?.let { (bytes.toFloat() / it).coerceIn(0f, 1f) }
@@ -119,6 +122,55 @@ internal class UpdateController(
                 )
             }
         }
+    }
+
+    /**
+     * v543：临时调试入口 —— 模拟「检测到新版本 + 安装包已就绪」。
+     *
+     * 调试用的是当前已安装 APK 的副本：先复制到 FileProvider 允许的
+     * `filesDir/updates/`，再伪造一条高于当前版本的 Release（更新说明写明是调试）。
+     * 这样能完整走「更多 → 模拟 → 权限 → 系统安装器」链路，但不会请求 GitHub，
+     * 也不影响正式检测/下载状态机。安装时的签名证书校验照常执行；版本比较由
+     * [tryInstallUpdate] 的 skipVersionCheck 参数单独跳过（仅此入口使用）。
+     */
+    fun debugSimulateUpdateAndInstall(): java.io.File? {
+        job?.cancel()
+        job = null
+
+        val fakeVersion = context.getString(R.string.update_debug_version)
+        val target = AppUpdate.apkFile(context.filesDir, fakeVersion)
+        val copied = runCatching {
+            target.parentFile?.mkdirs()
+            java.io.File(context.applicationInfo.sourceDir).inputStream().use { input ->
+                target.outputStream().use { out -> input.copyTo(out) }
+            }
+            target.exists() && target.length() > 0L
+        }.getOrDefault(false)
+
+        if (!copied) {
+            _state.value = UpdateState(
+                visible = true,
+                error = context.getString(R.string.update_debug_source_missing),
+            )
+            return null
+        }
+
+        val fakeRelease = AppRelease(
+            version = fakeVersion,
+            title = context.getString(R.string.update_debug_title),
+            notes = context.getString(R.string.update_debug_notes),
+            url = "",
+            size = target.length(),
+            sha256 = "",
+        )
+        _state.value = UpdateState(
+            visible = true,
+            release = fakeRelease,
+            file = target,
+            bytes = target.length(),
+            debug = true,
+        )
+        return target
     }
 
     /** 关闭弹窗；清理下载态，避免下次打开残留。 */

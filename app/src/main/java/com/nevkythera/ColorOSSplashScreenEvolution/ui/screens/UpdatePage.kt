@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +54,9 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  * v542 起页面**只保留 apptopbar**，正文清空后按参考图重排：
  *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本 / 检测中 / 检测失败」；
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
- *  - 更新内容：说明文本（有新版本时为 Release Notes）；
- *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]。
+ *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
+ *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
+ *  - 右上角：v543 临时调试菜单，模拟检测到更新并立即走安装测试（不影响正式检测）。
  *
  * 逻辑仍与 [UpdateDialog] 共用同一个 [UpdateController]：本页只观察状态，
  * 所有检测/下载走控制器，安装校验复用 [tryInstallUpdate]（口径完全一致）。
@@ -62,9 +67,16 @@ internal fun UpdatePage(
     controller: UpdateController,
     onBackClick: () -> Unit,
     onRestartClick: () -> Unit,
+    /** v543：是否显示右上角「临时调试」入口；目前仅独立检查更新页开启。 */
+    debugMenuEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+
+    // v543：权限返回后需要知道重试的是「正式安装包」还是「调试副本」，
+    // 因为只有调试副本才跳过版本号比较（包名 / 签名校验仍照常执行）。
+    var pendingInstallFile by remember { mutableStateOf<java.io.File?>(null) }
+    var pendingInstallDebug by remember { mutableStateOf(false) }
 
     // 未知来源安装权限：从设置页返回后自动重试安装（同弹窗口径）。
     val installPermissionLauncher = rememberLauncherForActivityResult(
@@ -73,20 +85,49 @@ internal fun UpdatePage(
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
         if (allowed) {
-            state.file?.let { tryInstallUpdate(context, it, controller) }
+            pendingInstallFile?.let { file ->
+                tryInstallUpdate(
+                    context = context,
+                    file = file,
+                    controller = controller,
+                    skipVersionCheck = pendingInstallDebug,
+                )
+            }
         }
+        pendingInstallFile = null
+        pendingInstallDebug = false
+    }
+
+    fun requestInstall(file: java.io.File, debug: Boolean = false) {
+        tryInstallUpdate(
+            context = context,
+            file = file,
+            controller = controller,
+            onNeedPermission = {
+                pendingInstallFile = file
+                pendingInstallDebug = debug
+                installPermissionLauncher.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    )
+                )
+            },
+            skipVersionCheck = debug,
+        )
     }
 
     fun requestInstall() {
         val file = state.file ?: return
-        tryInstallUpdate(context, file, controller, onNeedPermission = {
-            installPermissionLauncher.launch(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                )
-            )
-        })
+        // 正式安装包 debug=false；调试副本 debug=true（跳过版本比较，签名仍校验）。
+        requestInstall(file, debug = state.debug)
+    }
+
+    // v543：右上角临时调试入口。构造 fake release 后直接把副本交给安装链路，
+    // 不请求 GitHub、不走 download()，因此不会影响正式更新检测状态机。
+    fun simulateUpdateAndInstall() {
+        val file = controller.debugSimulateUpdateAndInstall() ?: return
+        requestInstall(file, debug = true)
     }
 
     val currentVersion = remember {
@@ -121,7 +162,13 @@ internal fun UpdatePage(
         state.file != null -> {
             headline = stringResource(R.string.update_hero_ready)
             versionBadge = state.release?.version ?: currentVersion
-            detail = stringResource(R.string.update_msg_ready)
+            // v543：调试模拟跳过了下载态，直接把说明放回正文，方便验证 Release body 通路。
+            detail = if (state.debug) {
+                state.release?.notes?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.update_msg_ready)
+            } else {
+                stringResource(R.string.update_msg_ready)
+            }
         }
         state.release != null -> {
             headline = stringResource(R.string.update_hero_available)
@@ -170,7 +217,11 @@ internal fun UpdatePage(
         state.error != null -> {
             buttonText = stringResource(R.string.update_btn_retry)
             buttonEnabled = true
-            buttonAction = { controller.check(manual = true, force = true) }
+            // v543：调试模拟失败时重试仍走模拟链路，避免误触正式 GitHub 检测。
+            buttonAction = {
+                if (state.debug) simulateUpdateAndInstall()
+                else controller.check(manual = true, force = true)
+            }
             buttonAccent = false
             buttonProgress = null
         }
@@ -187,10 +238,24 @@ internal fun UpdatePage(
         title = stringResource(R.string.update_check),
         onBackClick = onBackClick,
         onRestartClick = onRestartClick,
-        // v541/542：顶栏固定折叠态、右上角 action 删除。
+        // v541/542：顶栏固定折叠态；重启 action 保持隐藏，v543 用「更多」承载临时调试入口。
         forceCollapsed = true,
         isRestartAvailable = false,
         contentFillHeight = true,
+        isMoreAvailable = debugMenuEnabled,
+        moreMenuContent = {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.update_debug_menu)) },
+                onClick = { simulateUpdateAndInstall() },
+            )
+        },
+        moreMenuItems = listOf(
+            io.github.suqi8.coui.kmp.basic.DropdownItem(
+                text = stringResource(R.string.update_debug_menu),
+                selected = false,
+                onClick = { simulateUpdateAndInstall() },
+            ),
+        ),
     ) {
         // 页面占满剩余高度：上部弹性占位把内容推到视觉中心，底部按钮贴底。
         Column(
@@ -250,6 +315,19 @@ internal fun UpdatePage(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
+                // v543：GitHub Release 的 name 作为说明区副标题；正式检测与调试模拟
+                // 共用同一条数据通路，正文 detail 仍取自 Release body。
+                if (state.release != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ThemedUpdateText(
+                        text = state.release!!.title,
+                        color = if (isCoui) COUITheme.colorScheme.labelSecondary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 ThemedUpdateText(
                     text = detail,

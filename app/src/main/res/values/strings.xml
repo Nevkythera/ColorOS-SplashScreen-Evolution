@@ -396,4 +396,11 @@
     <string name="update_hero_ready">安装包已就绪</string>
     <string name="update_hero_error">检测失败</string>
     <string name="update_changelog">更新内容</string>
+
+    <!-- v543：检查更新页右上角临时调试入口 -->
+    <string name="update_debug_menu">临时调试：模拟更新并安装</string>
+    <string name="update_debug_version">99.0.0</string>
+    <string name="update_debug_title">模拟更新</string>
+    <string name="update_debug_notes">这是一个临时调试入口，不是正式更新。\n\n已模拟检测到新版本，并把当前安装包复制到可安装路径，用于测试「检测 → 就绪 → 安装」整条链路。\n\n正式检测更新时，「更新内容」会读取 GitHub Release 的 body（版本说明）。</string>
+    <string name="update_debug_source_missing">无法复制当前安装包，调试模拟失败</string>
 </resources>

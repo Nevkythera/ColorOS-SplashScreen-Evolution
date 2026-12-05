@@ -422,6 +422,8 @@
     <string name="guide_welcome_start">Get Started</string>
     <string name="guide_privacy_title">Privacy &amp; Permissions</string>
     <string name="guide_privacy_content">Welcome to COS SplashScreen Evolution (hereinafter "this module").\n\nThis module customizes the ColorOS system Splash Screen animation using Xposed. To serve you better, we would like to explain the following:\n\n1. This module processes your device information and settings only locally; no personal data is uploaded to any server.\n2. Some features require Root access and the LSPosed framework to read and modify system UI resources. Granting these permissions is entirely up to you.\n3. The update check accesses GitHub to fetch public release information.\n4. This module is open source; the code is publicly available for review.\n\nTapping "Agree &amp; Continue" means you have read and understood the above. If you do not agree, please exit the app.</string>
+    <string name="guide_privacy_hint">Please read the statement below to understand how this module uses permissions and handles data</string>
+    <string name="guide_agreement_accept">I have read and agree to the statement above</string>
     <string name="guide_agree">Agree &amp; Continue</string>
     <string name="guide_exit">Exit App</string>
     <string name="guide_perm_title">Required Permissions</string>

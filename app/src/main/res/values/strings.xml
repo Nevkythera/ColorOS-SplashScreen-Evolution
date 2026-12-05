@@ -419,6 +419,8 @@
     <string name="guide_welcome_start">开始设置</string>
     <string name="guide_privacy_title">隐私与权限声明</string>
     <string name="guide_privacy_content">欢迎使用 COS遮罩进化（以下简称“本模块”）。\n\n本模块是一款用于自定义 ColorOS 系统 Splash Screen 动画的 Xposed 模块。为了更好地提供服务，我们需要向您说明以下事项：\n\n1. 本模块仅在本地处理您的设备信息与配置，不会上传任何个人数据到服务器。\n2. 部分功能需要 Root 权限与 LSPosed 框架支持，用于读取和修改系统界面的资源；相关权限的授予完全由您自行决定。\n3. 检查更新功能会访问 GitHub 以获取公开的版本信息。\n4. 本模块为开源软件，代码公开可查，欢迎监督。\n\n点击“同意并继续”即表示您已阅读并理解上述声明。若不同意，请退出应用。</string>
+    <string name="guide_privacy_hint">请阅读以下声明，了解本模块如何使用权限与处理数据</string>
+    <string name="guide_agreement_accept">我已阅读并同意上述声明</string>
     <string name="guide_agree">同意并继续</string>
     <string name="guide_exit">退出应用</string>
     <string name="guide_perm_title">所需权限</string>

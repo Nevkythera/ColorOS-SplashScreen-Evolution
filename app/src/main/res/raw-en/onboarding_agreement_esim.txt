@@ -1,3 +1,0 @@
-CSE does not provide eSIM profile writing, carrier authentication, or real-name verification, and does not use these features to bypass carrier, regional, or billing rules.
-
-CSE accesses the network only when you explicitly enable automatic update checks.

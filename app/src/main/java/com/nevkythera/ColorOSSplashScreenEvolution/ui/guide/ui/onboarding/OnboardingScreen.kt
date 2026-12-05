@@ -154,6 +154,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.Settings
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSandwich
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
@@ -2778,6 +2779,8 @@ private fun CompletePage(
 ) {
     val logoAlpha = remember { Animatable(0f) }
     var typedTitle by remember { mutableStateOf("") }
+    // 视频解码失败时启用纯 Compose 撒花兜底，保证完成页不会「没动画」。
+    var confettiFallback by remember { mutableStateOf(false) }
     val title = stringResource(R.string.onboarding_complete_title)
     val logoExitProgress = CubicBezierEasing(0.31f, 0f, 0.11f, 0.97f)
         .transform(exitProgress)
@@ -2812,6 +2815,7 @@ private fun CompletePage(
             autoPlay = !isExiting,
             layersVisible = !isExiting,
             fadeInDurationMillis = 0,
+            onError = { confettiFallback = true },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
@@ -2866,6 +2870,9 @@ private fun CompletePage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter),
             )
+        }
+        if (confettiFallback) {
+            CseConfettiOverlay(modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -3020,7 +3027,7 @@ private fun C17MorphArrowButton(
                 .width(width.dp)
                 .height(height.dp)
                 .graphicsLayer(alpha = if (visible) 1f else 0f)
-                .semantics { contentDescription = contentDescription },
+                .semantics { this.contentDescription = contentDescription },
         ) {
             Image(
                 painter = painterResource(R.drawable.c17_arrow_next),
@@ -3065,7 +3072,7 @@ private fun C17FixedArrowButton(
                 onBoundsChanged(coordinates.boundsInRoot())
             }
             .graphicsLayer(alpha = if (visible) 1f else 0f)
-            .semantics { contentDescription = contentDescription },
+            .semantics { this.contentDescription = contentDescription },
     ) {
         Image(
             painter = painterResource(R.drawable.c17_arrow_next),

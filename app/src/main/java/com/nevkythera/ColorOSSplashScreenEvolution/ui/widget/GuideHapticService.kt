@@ -8,7 +8,6 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Process
 import android.os.SystemClock
-import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
@@ -72,7 +71,11 @@ class GuideHapticService : Service() {
             if (remaining != null &&
                 Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0) {
                 playing = message.arg1
-                vibrator.vibrate(api.effect(remaining), attributes)
+                // HE 原始强度包络必须由 RichTap 自己解释。显式写成 USAGE_TOUCH 时，
+                // ColorOS 会按触控反馈统一压平强度，导致渐强渐弱被固定成一段常量。
+                // oshin 的 HE 路径也是用 Vibrator.vibrate(VibrationEffect) 单参调用，
+                // 这里改回单参，保留 HE 内的 Curve/Intensity 动态包络。
+                vibrator.vibrate(api.effect(remaining))
             }
             GuideHapticProtocol.Accepted
         }.getOrElse {
@@ -92,7 +95,8 @@ class GuideHapticService : Service() {
         if (playing == null) return
         playing = null
         // The RichTap engine stops a running HE sequence with a zero-parameter command.
-        runCatching { vibrator.vibrate(api.stopEffect, attributes) }
+        // 停止命令同样走单参，避免被触控 usage 的强度策略改写。
+        runCatching { vibrator.vibrate(api.stopEffect) }
             .onFailure { vibrator.cancel() }
     }
 
@@ -104,7 +108,6 @@ class GuideHapticService : Service() {
 
     private companion object {
         val worker by lazy { HandlerThread("GuideRichTap").apply { start() } }
-        val attributes = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
     }
 
     private class RichTapPlayer {

@@ -1232,13 +1232,15 @@ private fun AppearanceStylePoster(
     )
     Column(
         modifier = modifier
+            // clip 必须前置到 guideInteractive 之前，让官方 clickable 的按压 indication
+            // （高光/压暗遮罩）也被裁进圆角，否则按下时会出现直角溢出。
+            .clip(RoundedCornerShape(20.dp))
             .guideInteractive(
                 state = interaction,
                 onClick = onClick,
                 role = Role.RadioButton,
                 onClickLabel = label,
             )
-            .clip(RoundedCornerShape(20.dp))
             .background(surface)
             .border(1.dp, borderColor, RoundedCornerShape(20.dp))
             .padding(8.dp),
@@ -1803,6 +1805,8 @@ private fun MigrationPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // clip 前置，裁切官方按压 indication 到卡片圆角内。
+                .clip(cardShape)
                 .guideInteractive(
                     state = importInteraction,
                     onClick = {
@@ -1812,7 +1816,6 @@ private fun MigrationPage(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.onboarding_migration_import_action),
                 )
-                .clip(cardShape)
                 .background(importSurface)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
@@ -2335,13 +2338,14 @@ private fun UnifiedAgreementsPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 14.dp)
+                // clip 前置，裁切官方按压 indication 到卡片圆角内。
+                .clip(RoundedCornerShape(24.dp))
                 .guideInteractive(
                     state = acceptInteraction,
                     onClick = { onAgreementChanged(!accepted) },
                     role = Role.Checkbox,
                     onClickLabel = stringResource(R.string.onboarding_agreements_accept_all),
                 )
-                .clip(RoundedCornerShape(24.dp))
                 .background(acceptSurface)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3019,6 +3023,8 @@ private fun C17MorphArrowButton(
                 .offset(y = (translationY - bottomMargin).dp)
                 .width(width.dp)
                 .height(height.dp)
+                // clip 前置到 guideInteractive 之前，让按压 indication 也被裁成圆形。
+                .clip(CircleShape)
                 .guideInteractive(
                     state = interaction,
                     onClick = onClick,
@@ -3027,7 +3033,6 @@ private fun C17MorphArrowButton(
                     onClickLabel = contentDescription,
                 )
                 .graphicsLayer(alpha = if (visible) 1f else 0f)
-                .clip(CircleShape)
                 .background(surface),
             contentAlignment = Alignment.Center,
         ) {
@@ -3068,6 +3073,8 @@ private fun C17FixedArrowButton(
             .onGloballyPositioned { coordinates ->
                 onBoundsChanged(coordinates.boundsInRoot())
             }
+            // clip 前置到 guideInteractive 之前，让按压 indication 也被裁成圆形。
+            .clip(CircleShape)
             .guideInteractive(
                 state = interaction,
                 onClick = onClick,
@@ -3076,7 +3083,6 @@ private fun C17FixedArrowButton(
                 onClickLabel = contentDescription,
             )
             .graphicsLayer(alpha = if (visible) 1f else 0f)
-            .clip(CircleShape)
             .background(surface),
         contentAlignment = Alignment.Center,
     ) {

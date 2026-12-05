@@ -79,6 +79,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Destination
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.navigationBars
@@ -1314,6 +1315,9 @@ private fun AboutPage(
                         title = stringResource(R.string.debug_reset_wizard_title),
                         description = stringResource(R.string.debug_reset_wizard_desc),
                         onClick = {
+                            // 同时清掉引导草稿（draft_step / 协议勾选 / completed），
+                            // 否则下次进入引导页会读到最后停留的页而不是第一页。
+                            OnboardingPreferences.reset(context)
                             store.setSetupWizardDone(false)
                             Toast.makeText(
                                 context,

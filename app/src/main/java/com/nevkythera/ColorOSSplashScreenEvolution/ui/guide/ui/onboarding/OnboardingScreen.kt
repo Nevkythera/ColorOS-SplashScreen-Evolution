@@ -2896,6 +2896,7 @@ private fun CompletePage(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
+        // oshin 完成页的撒花动画是左右半幅的颜色/遮罩视频，必须由 matte sandwich 合成播放。
         BootregMatteVideoSandwich(
             videoResId = R.raw.c17_anim_of_complete_page,
             hapticResId = R.raw.c17_vibration_res_of_complete_page,

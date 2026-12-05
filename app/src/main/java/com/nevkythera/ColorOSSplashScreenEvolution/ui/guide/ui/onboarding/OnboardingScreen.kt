@@ -1072,16 +1072,6 @@ private fun WelcomeGuidePage(active: Boolean, onNext: () -> Unit) {
             backgroundColor = Color.Transparent,
             modifier = Modifier.fillMaxWidth().height(480.dp).align(Alignment.TopCenter),
         )
-        Text(
-            text = stringResource(R.string.app_name),
-            color = ActivationInk,
-            fontSize = 36.sp,
-            lineHeight = 44.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().align(Alignment.Center)
-                .padding(horizontal = 16.dp).offset(y = 92.dp),
-        )
         C17MorphArrowButton(
             visible = true,
             enabled = active,

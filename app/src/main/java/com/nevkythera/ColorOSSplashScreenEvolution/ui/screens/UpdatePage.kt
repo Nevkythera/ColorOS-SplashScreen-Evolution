@@ -57,7 +57,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
  *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
  *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
- *  - 右上角：v543 临时调试菜单，模拟检测到更新并立即走安装测试（不影响正式检测）。
+ *  - 右上角：v544 临时调试菜单，只模拟检测到更新；后续下载/安装仍由底部「更新应用」按钮触发。
  *
  * 逻辑仍与 [UpdateDialog] 共用同一个 [UpdateController]：本页只观察状态，
  * 所有检测/下载走控制器，安装校验复用 [tryInstallUpdate]（口径完全一致）。
@@ -124,12 +124,10 @@ internal fun UpdatePage(
         requestInstall(file, debug = state.debug)
     }
 
-    // v543：右上角临时调试入口。控制器按「检测 → 下载 → 就绪」推进状态，
-    // 完成后回调这里拉起安装；全程不请求 GitHub，不影响正式更新状态机。
-    fun simulateUpdateAndInstall() {
-        controller.debugSimulateUpdateAndInstall { file ->
-            requestInstall(file, debug = true)
-        }
+    // v544：右上角临时调试入口只推进到「发现新版本」；下载/安装交给
+    // 底部「更新应用」按钮复用正式链路，调试态仅把下载源换成本地 APK 副本。
+    fun simulateUpdateFound() {
+        controller.debugSimulateUpdateFound()
     }
 
     val currentVersion = remember {
@@ -225,7 +223,7 @@ internal fun UpdatePage(
             buttonEnabled = true
             // v543：调试模拟失败时重试仍走模拟链路，避免误触正式 GitHub 检测。
             buttonAction = {
-                if (state.debug) simulateUpdateAndInstall()
+                if (state.debug) simulateUpdateFound()
                 else controller.check(manual = true, force = true)
             }
             buttonAccent = false
@@ -252,14 +250,14 @@ internal fun UpdatePage(
         moreMenuContent = {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.update_debug_menu)) },
-                onClick = { simulateUpdateAndInstall() },
+                onClick = { simulateUpdateFound() },
             )
         },
         moreMenuItems = listOf(
             io.github.suqi8.coui.kmp.basic.DropdownItem(
                 text = stringResource(R.string.update_debug_menu),
                 selected = false,
-                onClick = { simulateUpdateAndInstall() },
+                onClick = { simulateUpdateFound() },
             ),
         ),
     ) {

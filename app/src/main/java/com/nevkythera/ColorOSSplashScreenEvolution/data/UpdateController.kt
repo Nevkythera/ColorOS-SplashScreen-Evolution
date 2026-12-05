@@ -99,6 +99,10 @@ internal class UpdateController(
      */
     fun download(onReady: ((java.io.File) -> Unit)? = null) {
         val release = _state.value.release ?: return
+        // v544：调试入口现在只模拟「检测到更新」，真正的「更新应用」按钮复用同一条
+        // download() 路径；这里记住点击时的 debug 标记，调试下载走本地分块复制，
+        // 正式更新仍走 GitHub asset 下载。
+        val debugDownload = _state.value.debug
         if (job?.isActive == true) return
         job = scope.launch {
             _state.value = _state.value.copy(
@@ -115,9 +119,25 @@ internal class UpdateController(
                     // 直接取 coroutineContext；下载进度回调是普通 lambda，
                     // 用捕获到的 context 调非 suspend 的 ensureActive。
                     val downloadContext = coroutineContext
-                    AppUpdate.download(release, target, { bytes ->
-                        _state.value = _state.value.copy(bytes = bytes)
-                    }) { downloadContext.ensureActive() }
+                    if (debugDownload) {
+                        val source = java.io.File(context.applicationInfo.sourceDir)
+                        check(source.exists()) {
+                            context.getString(R.string.update_debug_source_missing)
+                        }
+                        copyDebugUpdate(
+                            source = source,
+                            target = target,
+                            expectedSize = release.size,
+                            onProgress = { bytes ->
+                                _state.value = _state.value.copy(bytes = bytes)
+                            },
+                            ensureActive = { downloadContext.ensureActive() },
+                        )
+                    } else {
+                        AppUpdate.download(release, target, { bytes ->
+                            _state.value = _state.value.copy(bytes = bytes)
+                        }) { downloadContext.ensureActive() }
+                    }
                 }
                 _state.value = _state.value.copy(downloading = false, file = file)
                 // v544：一键更新时下载完成即回调安装；弹窗入口未传回调，行为不变。
@@ -134,19 +154,16 @@ internal class UpdateController(
     }
 
     /**
-     * v543：临时调试入口 —— 完整模拟「检测更新 → 下载更新 → 安装更新」。
+     * v544：临时调试入口只模拟「检测到更新」。
      *
-     * 三个阶段都走同一份 [UpdateState]，因此页面上的标题、版本胶囊、更新内容、
-     * 底部按钮与下载进度都会按真实更新的节奏变化：
-     *  1. checking：短暂停留后给出一条伪 Release（说明写明是调试，不请求 GitHub）；
-     *  2. downloading：把当前已安装 APK 分块复制到 FileProvider 允许的
-     *     `filesDir/updates/`，每块回写一次进度，模拟真实下载；
-     *  3. ready：复制完成后回调 [onReady]，由 UI 立即拉起安装校验链路。
-     *
-     * 安装时的未知来源权限 / 包名 / 签名证书校验照常执行；版本比较由
-     * [tryInstallUpdate] 的 skipVersionCheck 参数单独跳过（仅此入口使用）。
+     * 调试与正式检测现在共用同一套 UI 状态机：右上角入口先进入 checking，
+     * 短暂停留后给出一条伪 Release（说明写明是调试，不请求 GitHub），随后
+     * 停在「发现新版本」状态。真正的下载/安装由底部「更新应用」按钮触发，
+     * 走 [download] → [tryInstallUpdate] 的正式链路；只有下载源换成当前 APK
+     * 的本地分块复制，安装时的包名 / 签名校验照常执行，版本比较由
+     * skipVersionCheck 单独跳过（仅此入口使用）。
      */
-    fun debugSimulateUpdateAndInstall(onReady: (java.io.File) -> Unit) {
+    fun debugSimulateUpdateFound() {
         job?.cancel()
         job = null
         job = scope.launch {
@@ -163,80 +180,67 @@ internal class UpdateController(
                 return@launch
             }
 
-            val fakeVersion = context.getString(R.string.update_debug_version)
-            val target = AppUpdate.apkFile(context.filesDir, fakeVersion)
-            var fakeRelease = AppRelease(
-                version = fakeVersion,
+            val fakeRelease = AppRelease(
+                version = context.getString(R.string.update_debug_version),
                 title = context.getString(R.string.update_debug_title),
                 notes = context.getString(R.string.update_debug_notes),
                 url = "",
                 size = source.length(),
                 sha256 = "",
             )
-
-            // 阶段 ②：让「发现新版本」稳定停留一瞬，再进入下载态。
+            // 只推进到「发现新版本」；下载与安装交给「更新应用」按钮。
             _state.value = UpdateState(visible = true, release = fakeRelease, debug = true)
-            delay(DEBUG_FOUND_DELAY_MS)
+        }
+    }
 
-            _state.value = _state.value.copy(
-                visible = true,
-                checking = false,
-                downloading = true,
-                bytes = 0,
-                file = null,
-                error = null,
-            )
-
-            try {
-                withContext(Dispatchers.IO) {
-                    target.parentFile?.mkdirs()
-                    source.inputStream().use { input ->
-                        target.outputStream().use { out ->
-                            val buffer = ByteArray(DEBUG_COPY_BUFFER_SIZE)
-                            val total = source.length().coerceAtLeast(1L)
-                            val step = (total / DEBUG_DOWNLOAD_STEPS).coerceAtLeast(1L)
-                            var count = 0L
-                            var next = step
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                out.write(buffer, 0, read)
-                                count += read
-                                if (count >= next) {
-                                    _state.value = _state.value.copy(bytes = count)
-                                    delay(DEBUG_PROGRESS_DELAY_MS)
-                                    next += step
-                                }
-                            }
-                            check(count > 0L && target.length() > 0L) {
-                                context.getString(R.string.update_debug_source_missing)
-                            }
-                        }
+    /**
+     * v544：调试态的模拟下载 —— 把当前已安装 APK 分块复制到 FileProvider 允许的
+     * `filesDir/updates/`，每块回写一次进度，模拟真实安装的下载节奏。
+     */
+    private suspend fun copyDebugUpdate(
+        source: java.io.File,
+        target: java.io.File,
+        expectedSize: Long,
+        onProgress: (Long) -> Unit,
+        ensureActive: () -> Unit,
+    ): java.io.File {
+        target.parentFile?.mkdirs()
+        if (target.exists() && !target.delete()) {
+            error(context.getString(R.string.update_debug_source_missing))
+        }
+        source.inputStream().use { input ->
+            target.outputStream().use { out ->
+                val buffer = ByteArray(DEBUG_COPY_BUFFER_SIZE)
+                val total = source.length().coerceAtLeast(1L)
+                val step = (total / DEBUG_DOWNLOAD_STEPS).coerceAtLeast(1L)
+                var count = 0L
+                var next = step
+                while (true) {
+                    ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    count += read
+                    if (count >= next) {
+                        onProgress(count)
+                        delay(DEBUG_PROGRESS_DELAY_MS)
+                        next += step
                     }
                 }
-
-                val total = target.length()
-                fakeRelease = fakeRelease.copy(size = total)
-                _state.value = _state.value.copy(
-                    downloading = false,
-                    bytes = total,
-                    file = target,
-                    release = fakeRelease,
-                )
-                delay(DEBUG_READY_DELAY_MS)
-                onReady(target)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.value = UpdateState(
-                    visible = true,
-                    release = fakeRelease,
-                    error = e.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.update_debug_source_missing),
-                    debug = true,
-                )
+                check(count > 0L && target.length() > 0L) {
+                    context.getString(R.string.update_debug_source_missing)
+                }
             }
         }
+        val copied = target.length()
+        if (expectedSize > 0L) {
+            check(copied == expectedSize) {
+                context.getString(R.string.update_debug_source_missing)
+            }
+        }
+        // 模拟下载收尾，让「更新应用」按钮有一个完整的弹簧进度收束。
+        delay(DEBUG_READY_DELAY_MS)
+        return target
     }
 
     /** 关闭弹窗；清理下载态，避免下次打开残留。 */
@@ -278,10 +282,9 @@ internal class UpdateController(
         const val KEY_LAST_AUTO_CHECK = "last_auto_check"
         const val KEY_PENDING_DELETE = "pending_delete_version"
 
-        // v543 调试节奏：检测 / 发现 / 下载每步 / 就绪四个停顿，
+        // v544 调试节奏：检测 / 下载每步 / 就绪三个停顿，
         // 均为演示用常量，正式更新路径完全不读取。
         const val DEBUG_CHECK_DELAY_MS = 700L
-        const val DEBUG_FOUND_DELAY_MS = 900L
         const val DEBUG_READY_DELAY_MS = 250L
         const val DEBUG_PROGRESS_DELAY_MS = 90L
         const val DEBUG_DOWNLOAD_STEPS = 12

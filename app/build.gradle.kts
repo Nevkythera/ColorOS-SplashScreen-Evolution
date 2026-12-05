@@ -14,7 +14,9 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 543
+        versionCode = 544
+        // v544：调试入口只模拟检测到更新，下载/安装统一由「更新应用」按钮触发；
+        //       M3E 检查更新页顶栏直接渲染折叠态小标题栏，修正大标题停在半折叠位置。
         // v543：GitHub Release 更新说明接入检查更新页；右上角临时调试入口完整模拟
         //       检测 → 下载 → 安装；M3E 变形加载条与按钮 300ms 淡出。
         // v542：L6「禁止图标拉伸形变」三处强写降级，避免与外部「仿 iOS 倾斜应用窗口打开动画」冲突：

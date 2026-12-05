@@ -623,6 +623,9 @@ fun LargeTitlePage(
             restartEnabled = restartEnabled,
             onRestartClick = onRestartClick,
             isMoreAvailable = isMoreAvailable,
+            // v544：M3E 强制折叠页直接渲染 64dp 小标题栏，避免 LargeTopAppBar 的
+            // heightOffsetLimit 反推把标题停在半折叠位置。COUI 分支忽略。
+            forceCollapsed = forceCollapsed,
             moreMenuContent = moreMenuContent,
             moreMenuItems = moreMenuItems
         )

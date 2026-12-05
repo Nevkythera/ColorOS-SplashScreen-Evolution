@@ -189,6 +189,16 @@ fun AppTopBar(
     onRestartClick: () -> Unit = {},
     /** v338：右上角「更多」图标（替代部分页面的重启按钮位）。 */
     isMoreAvailable: Boolean = false,
+    /**
+     * v544：M3E 分支强制按折叠态的小标题栏渲染。
+     *
+     * 检查更新页不需要大标题欢迎区。此前只给 LargeTopAppBar 注入折叠初值，
+     * 但框架在 measure 阶段会反推 heightOffsetLimit，标题 override 又读
+     * collapsedFraction，结果标题停在半折叠位置。强制折叠时直接渲染普通
+     * TopAppBar，几何与 [LargeTitlePage] 的 collapsedBarHeight 完全一致，
+     * 不再经过 LargeTopAppBar 的高度反推链；COUI 分支忽略此参数。
+     */
+    forceCollapsed: Boolean = false,
     /** 「更多」下拉菜单内容（M3E 分支：[androidx.compose.material3.DropdownMenuItem] 等）。 */
     moreMenuContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
     /** v522：COUI 分支的「更多」菜单项（数据驱动，COUI 原生行渲染 + 材质 popup）。 */
@@ -315,6 +325,17 @@ fun AppTopBar(
             }
         }
 
+        // M3E 两套顶栏共用同一份透明配色，避免强制折叠分支与 LargeTopAppBar 观感漂移。
+        val m3eColors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
+            // 显式给内容色：默认值是 Unspecified，落到 Icon 上就是"用矢量图
+            // 自带的固定填充色"（arrow_back 是白色），深浅模式下都不会反转。
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+        )
+
         if (isCoui) {
             // v5xx：COUI 主题整栏改用组件库原生 TopAppBar —— 栏体在 measure 阶段直接读
             // displayedHeightOffset（弹簧跟随），标题/内容随之自然拖拽跟随，正是诉求。
@@ -345,6 +366,26 @@ fun AppTopBar(
                 actions = actionsSlot,
                 scrollBehavior = dragFreeScrollBehavior,
             )
+        } else if (forceCollapsed) {
+            // v544：检查更新页专用——直接渲染 64dp 小标题栏。
+            // 不用 LargeTopAppBar + 折叠初值：框架的 adjustHeightOffsetLimit 会在 measure
+            // 阶段用实测高度重写 limit，标题 override 再读 collapsedFraction，最终停
+            // 在半折叠位置。普通 TopAppBar 没有这条高度反推链，首帧即到位。
+            androidx.compose.material3.TopAppBar(
+                title = {
+                    Text(
+                        text = title,
+                        style = LocalTextStyle.current,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee()
+                    )
+                },
+                navigationIcon = navigationSlot,
+                actions = actionsSlot,
+                colors = m3eColors,
+            )
         } else {
             CompositionLocalProvider(
                 LocalTwoRowsTopAppBarOverride provides SingleSlidingTitleOverride
@@ -368,15 +409,7 @@ fun AppTopBar(
                     },
                     navigationIcon = navigationSlot,
                     actions = actionsSlot,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                        //  显式给内容色：默认值是 Unspecified，落到 Icon 上就是"用矢量图
-                        //  自带的固定填充色"（arrow_back 是白色），深浅模式下都不会反转。
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    colors = m3eColors,
                     scrollBehavior = scrollBehavior
                 )
             }

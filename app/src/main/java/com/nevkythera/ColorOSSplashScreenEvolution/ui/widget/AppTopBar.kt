@@ -381,40 +381,49 @@ fun AppTopBar(
             //     graphicsLayer.alpha=NaN，直接让 RenderThread 崩溃（用户反馈的
             //     「COUI 下打开检查更新仍崩溃」）。这里对所有 state 派生值做
             //     finite 校验，非法一律回退到 0f，绝不让 NaN 进入图形层。
-            val couiBarState = dragFreeScrollBehavior.state
-            val morphEasing = remember { CubicBezierEasing(0.33f, 0f, 0.67f, 1f) }
-            Text(
-                text = title,
-                color = COUITheme.colorScheme.labelPrimary,
-                fontSize = with(LocalDensity.current) { 32.dp.toSp() },
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 54.dp)
-                    .graphicsLayer {
-                        val follow = runCatching { couiBarState.displayedHeightOffset }
-                            .getOrNull()?.takeIf { it.isFinite() } ?: 0f
-                        val limit = runCatching { couiBarState.heightOffsetLimit }
-                            .getOrNull()?.takeIf { it.isFinite() && it != 0f } ?: 0f
-                        val raw = if (limit != 0f) (follow / limit).coerceIn(0f, 1f) else 0f
-                        val progress = morphEasing.transform(raw)
+            // v552：强制折叠页（检查更新）完全不渲染这个大标题 overlay。
+            // 原因：forceCollapsed 时 follow==limit==collapsedOffsetPx，progress 恒为 1、
+            // alpha 恒为 0 —— 该标题本就不可见，却仍带着 basicMarquee 动画 + graphicsLayer
+            // 常驻合成树、每帧读顶栏 state。v549 同页又新增了 Os3MixedBackground +
+            // textureBlur 的 backdrop 采样层，两块动态图层叠加极易触发 RenderThread
+            // SIGSEGV（COUI 打开检查更新页即崩）。折叠态标题由官方小标题负责，
+            // 这里直接跳过，既消除崩溃源又不改变可见观感。
+            if (!forceCollapsed) {
+                val couiBarState = dragFreeScrollBehavior.state
+                val morphEasing = remember { CubicBezierEasing(0.33f, 0f, 0.67f, 1f) }
+                Text(
+                    text = title,
+                    color = COUITheme.colorScheme.labelPrimary,
+                    fontSize = with(LocalDensity.current) { 32.dp.toSp() },
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 54.dp)
+                        .graphicsLayer {
+                            val follow = runCatching { couiBarState.displayedHeightOffset }
+                                .getOrNull()?.takeIf { it.isFinite() } ?: 0f
+                            val limit = runCatching { couiBarState.heightOffsetLimit }
+                                .getOrNull()?.takeIf { it.isFinite() && it != 0f } ?: 0f
+                            val raw = if (limit != 0f) (follow / limit).coerceIn(0f, 1f) else 0f
+                            val progress = morphEasing.transform(raw)
 
-                        // 浮点平移：跟随 COUI 弹簧值，无整数截断 → 动画连贯。
-                        translationY = follow
-                        // 官方 morph 缩放：展开 1f → 折叠 0.7f（FadedLargeTitleScale）。
-                        val s = 1f - 0.3f * progress
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        // 全程 finite，杜绝 alpha=NaN 触发的 RenderThread 崩溃。
-                        alpha = (1f - progress).coerceIn(0f, 1f)
-                    }
-                    .basicMarquee()
-            )
+                            // 浮点平移：跟随 COUI 弹簧值，无整数截断 → 动画连贯。
+                            translationY = follow
+                            // 官方 morph 缩放：展开 1f → 折叠 0.7f（FadedLargeTitleScale）。
+                            val s = 1f - 0.3f * progress
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            // 全程 finite，杜绝 alpha=NaN 触发的 RenderThread 崩溃。
+                            alpha = (1f - progress).coerceIn(0f, 1f)
+                        }
+                        .basicMarquee()
+                )
+            }
         } else if (forceCollapsed) {
             // v544：检查更新页专用——直接渲染 64dp 小标题栏。
             // 不用 LargeTopAppBar + 折叠初值：框架的 adjustHeightOffsetLimit 会在 measure

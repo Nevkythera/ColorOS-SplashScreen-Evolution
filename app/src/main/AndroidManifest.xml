@@ -13,6 +13,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!--
+        v558：C17 引导动画震动（RichTap HE / 波形 fallback）。
+        Vibrator.vibrate() 缺少此权限时会静默失败（不抛异常、只是不震动），
+        这正是此前「震动坏了」的根因 —— oshin 原版同样声明了它。
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"

@@ -1,3 +1,5 @@
+@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding
 
 import androidx.compose.runtime.setValue
@@ -31,7 +33,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -41,11 +42,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -73,13 +76,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -104,7 +105,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -119,9 +119,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -159,12 +156,12 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
+import io.github.suqi8.coui.kmp.effect.couiPressScale
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
 import io.github.suqi8.coui.kmp.theme.ThemeController
@@ -190,30 +187,32 @@ private val ActivationCapsuleSurface = Color.Black.copy(alpha = 0.0784f)
 private val ActivationCapsuleSurfacePressed = Color.Black.copy(alpha = 0.14f)
 private val ActivationCapsuleSurfaceDisabled = Color.Black.copy(alpha = 0.04f)
 
+/**
+ * C17 引导页控件交互状态。
+ *
+ * v558：形变与高光全部交给 COUI 官方实现，这里只保留 pressed 状态来源
+ * （由官方 `clickable` 的 `interactionSource` 驱动），不再自绘 scale / drag / spring。
+ */
 private class GuideInteractionState(
-    val scale: Animatable<Float, *>,
-    val press: Animatable<Float, *>,
-    val drag: Animatable<Offset, *>,
-    val dragOffset: MutableState<Offset>,
+    val interactionSource: MutableInteractionSource,
 )
 
 @Composable
 private fun rememberGuideInteractionState(): GuideInteractionState = remember {
-    GuideInteractionState(
-        scale = Animatable(1f),
-        press = Animatable(0f),
-        drag = Animatable(Offset.Zero, Offset.VectorConverter),
-        dragOffset = mutableStateOf(Offset.Zero),
-    )
+    GuideInteractionState(interactionSource = MutableInteractionSource())
 }
 
 /**
- * C17 引导页自绘控件的统一交互层。
+ * C17 引导页自绘控件的统一交互层（v558：官方默认参数）。
  *
- * - 按下：缩放 + COUI `CardDefaults` 按压色过渡；
- * - 拖拽：跟手偏移，但不消费事件，不破坏父容器滚动；
- * - 松手：弹簧回弹，位移过大自动取消点击；
- * - 禁用：颜色和平移动画一起收敛到禁用态。
+ * 严格对齐 ONextBox / COUI 17 官方控件手感：
+ * - **形变**：[couiPressScale] 是 COUI 官方区域按压形变，target / spring 全部由
+ *   `pressFractionSpring` 按控件自身 dp 尺寸与宽高比计算（官方默认参数）；
+ * - **高光**：官方 `clickable` 携带的 `LocalIndication` 高光波纹（由 COUITheme 提供）；
+ * - **点击**：官方 `clickable`（interactionSource 驱动按压态），禁用态不响应。
+ *
+ * 形变幅度完全交给 COUI 官方公式，不再暴露自绘 scale / drag / spring 参数，
+ * 避免自定义参数导致的异常手感。
  */
 @Composable
 private fun Modifier.guideInteractive(
@@ -222,70 +221,20 @@ private fun Modifier.guideInteractive(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     onClickLabel: String? = null,
-    minPressScale: Float = 0.96f,
-    dragLimit: Dp = 10.dp,
 ): Modifier {
-    val scope = rememberCoroutineScope()
-    val currentOnClick = rememberUpdatedState(onClick)
-    val currentEnabled = rememberUpdatedState(enabled)
-    val maxDragPx = with(LocalDensity.current) { dragLimit.toPx() }
+    val pressed by state.interactionSource.collectIsPressedAsState()
     return this
-        .graphicsLayer {
-            scaleX = state.scale.value
-            scaleY = state.scale.value
-            translationX = state.dragOffset.value.x
-            translationY = state.dragOffset.value.y
-        }
-        .pointerInput(minPressScale, maxDragPx) {
-            awaitEachGesture {
-                if (!currentEnabled.value) return@awaitEachGesture
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var shouldClick = false
-                var travel = 0f
-                val pressJob = scope.launch {
-                    state.press.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
-                    state.scale.animateTo(minPressScale, tween(150, easing = FastOutSlowInEasing))
-                }
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) {
-                        shouldClick = event.type == PointerEventType.Release &&
-                            travel <= maxDragPx * 0.85f
-                        break
-                    }
-                    val dx = change.position.x - down.position.x
-                    val dy = change.position.y - down.position.y
-                    travel = kotlin.math.sqrt(dx * dx + dy * dy)
-                    state.dragOffset.value = Offset(
-                        x = dx.coerceIn(-maxDragPx, maxDragPx) * 0.42f,
-                        y = dy.coerceIn(-maxDragPx, maxDragPx) * 0.42f,
-                    )
-                }
-                pressJob.cancel()
-                scope.launch {
-                    state.scale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 420f))
-                }
-                scope.launch {
-                    state.drag.snapTo(state.dragOffset.value)
-                    state.drag.animateTo(
-                        Offset.Zero,
-                        spring(dampingRatio = 0.72f, stiffness = 380f),
-                    ) {
-                        state.dragOffset.value = value
-                    }
-                }
-                scope.launch {
-                    state.press.animateTo(0f, tween(150, easing = FastOutSlowInEasing))
-                }
-                if (shouldClick && currentEnabled.value) {
-                    currentOnClick.value()
-                }
-            }
-        }
-        .semantics(mergeDescendants = true) {
-            if (role != null) this.role = role
-        }
+        // COUI 官方区域按压形变（默认参数：按控件尺寸/宽高比计算 target 与 spring）。
+        .couiPressScale(pressed = pressed && enabled, enabled = enabled)
+        // 官方点击 + COUI 官方高光波纹（LocalIndication，由 COUITheme 提供）。
+        .clickable(
+            interactionSource = state.interactionSource,
+            indication = LocalIndication.current,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onClick = onClick,
+        )
 }
 
 @Composable
@@ -298,20 +247,13 @@ private fun guideSurfaceColor(
     selectedBase: Color = ActivationSurfaceSelected,
     disabled: Color = ActivationSurfaceDisabled,
 ): Color {
-    val press = state.press.value
-    val cardColors = CardDefaults.defaultColors(
-        color = if (selected) selectedBase else base,
-        contentColor = ActivationInk,
-        pressedColor = pressed,
-    )
-    val target = when {
-        !enabled -> disabled
-        press > 0.01f -> cardColors.pressedColor
-        else -> cardColors.color
-    }
+    // 颜色过渡改由官方 Card 按压语义驱动：读取官方 interactionSource 的 pressed 态。
+    val isPressed by state.interactionSource.collectIsPressedAsState()
+    val pressColor = if (isPressed && enabled) pressed else if (selected) selectedBase else base
+    val target = if (enabled) pressColor else disabled
     val animated by animateColorAsState(
         targetValue = target,
-        animationSpec = tween(140, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 438.65f),
         label = "guideInteractiveSurface",
     )
     return animated
@@ -1277,8 +1219,6 @@ private fun AppearanceStylePoster(
                 onClick = onClick,
                 role = Role.RadioButton,
                 onClickLabel = label,
-                minPressScale = 0.97f,
-                dragLimit = 8.dp,
             )
             .clip(RoundedCornerShape(20.dp))
             .background(surface)
@@ -1853,8 +1793,6 @@ private fun MigrationPage(
                     enabled = importEnabled,
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.onboarding_migration_import_action),
-                    minPressScale = 0.985f,
-                    dragLimit = 8.dp,
                 )
                 .clip(cardShape)
                 .background(importSurface)
@@ -2309,7 +2247,6 @@ private fun ActivationBackButton(onBack: () -> Unit) {
         onClick = onBack,
         color = ActivationInk,
         onClickLabel = stringResource(R.string.onboarding_back),
-        minPressScale = 0.92f,
     )
 }
 
@@ -2321,7 +2258,6 @@ private fun ActivationTextButton(
     color: Color = ActivationInk,
     role: Role = Role.Button,
     onClickLabel: String? = null,
-    minPressScale: Float = 0.94f,
     modifier: Modifier = Modifier,
 ) {
     val interaction = rememberGuideInteractionState()
@@ -2344,8 +2280,6 @@ private fun ActivationTextButton(
                 enabled = enabled,
                 role = role,
                 onClickLabel = onClickLabel,
-                minPressScale = minPressScale,
-                dragLimit = 8.dp,
             )
             .clip(RoundedCornerShape(18.dp))
             .background(surface)
@@ -2420,8 +2354,6 @@ private fun UnifiedAgreementsPage(
                     onClick = { onAgreementChanged(!accepted) },
                     role = Role.Checkbox,
                     onClickLabel = stringResource(R.string.onboarding_agreements_accept_all),
-                    minPressScale = 0.99f,
-                    dragLimit = 6.dp,
                 )
                 .clip(RoundedCornerShape(24.dp))
                 .background(acceptSurface)
@@ -2498,8 +2430,6 @@ private fun ExpandableAgreementCard(
                     onClick = onToggle,
                     role = Role.Button,
                     onClickLabel = expandLabel,
-                    minPressScale = 0.99f,
-                    dragLimit = 6.dp,
                 )
                 .background(headerSurface)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -2655,7 +2585,6 @@ private fun LsposedPage(
                 enabled = !refreshing,
                 color = ActivationBlue,
                 onClickLabel = stringResource(R.string.onboarding_refresh),
-                minPressScale = 0.94f,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -3110,8 +3039,6 @@ private fun C17MorphArrowButton(
                     enabled = ready,
                     role = Role.Button,
                     onClickLabel = contentDescription,
-                    minPressScale = 0.93f,
-                    dragLimit = 8.dp,
                 )
                 .graphicsLayer(alpha = if (visible) 1f else 0f)
                 .clip(CircleShape)
@@ -3161,8 +3088,6 @@ private fun C17FixedArrowButton(
                 enabled = ready,
                 role = Role.Button,
                 onClickLabel = contentDescription,
-                minPressScale = 0.93f,
-                dragLimit = 8.dp,
             )
             .graphicsLayer(alpha = if (visible) 1f else 0f)
             .clip(CircleShape)
@@ -3242,8 +3167,6 @@ private fun ActivationCapsuleButton(
                 enabled = interactionEnabled,
                 role = Role.Button,
                 onClickLabel = label,
-                minPressScale = 0.965f,
-                dragLimit = 8.dp,
             )
             .width(width.value.dp)
             .height(height.value.dp)

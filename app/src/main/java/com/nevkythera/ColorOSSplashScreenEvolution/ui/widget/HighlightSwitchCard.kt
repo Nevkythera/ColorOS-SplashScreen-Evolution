@@ -1,6 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,26 +72,38 @@ fun HighlightSwitchCard(
         val view = LocalView.current
         // v548：总开关关闭（或整卡禁用）时回到 COUI 官方普通卡片配色，
         // 只有真正启用时才使用强调色容器，避免一进页面整屏都是高亮块。
+        // v551：切换开关时卡片底色与文字色走 220ms 淡入淡出，不再硬切。
         val highlighted = checked && enabled
-        val cardColors = if (highlighted) {
-            CardDefaults.defaultColors(
-                color = COUITheme.colorScheme.containerTheme,
-                contentColor = COUITheme.colorScheme.onPrimary,
-                pressedColor = COUITheme.colorScheme.containerThemeHalftone,
-            )
-        } else {
-            CardDefaults.defaultColors()
-        }
-        val titleColor = if (highlighted) {
-            COUITheme.colorScheme.onPrimary
-        } else {
-            COUITheme.colorScheme.labelPrimary
-        }
-        val subtitleColor = if (highlighted) {
-            COUITheme.colorScheme.onPrimary.copy(alpha = 0.78f)
-        } else {
-            COUITheme.colorScheme.labelSecondary
-        }
+        val colorSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 220)
+        val cardFill by animateColorAsState(
+            targetValue = if (highlighted) COUITheme.colorScheme.containerTheme
+                          else COUITheme.colorScheme.cardBackground,
+            animationSpec = colorSpec,
+            label = "highlight_card_fill",
+        )
+        val cardPressed by animateColorAsState(
+            targetValue = if (highlighted) COUITheme.colorScheme.containerThemeHalftone
+                          else COUITheme.colorScheme.cardPressed,
+            animationSpec = colorSpec,
+            label = "highlight_card_pressed",
+        )
+        val titleColor by animateColorAsState(
+            targetValue = if (highlighted) COUITheme.colorScheme.onPrimary
+                          else COUITheme.colorScheme.labelPrimary,
+            animationSpec = colorSpec,
+            label = "highlight_card_title",
+        )
+        val subtitleColor by animateColorAsState(
+            targetValue = if (highlighted) COUITheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+                          else COUITheme.colorScheme.labelSecondary,
+            animationSpec = colorSpec,
+            label = "highlight_card_subtitle",
+        )
+        val cardColors = CardDefaults.defaultColors(
+            color = cardFill,
+            contentColor = titleColor,
+            pressedColor = cardPressed,
+        )
         Card(
             modifier = modifier
                 .fillMaxWidth()

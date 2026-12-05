@@ -1,5 +1,6 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,7 +73,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
@@ -370,7 +369,20 @@ fun AppTopBar(
             //   LargeTitleTopPadding = 54dp，largeTitleFontSize = 32.dp.toSp()，SemiBold，
             //   水平 padding 取 compact 档 16dp。overlay 只在展开/半折叠期可见，
             //   完全折叠时交给官方小标题，避免出现两个标题。
+            //
+            // v551 修复两个真机问题：
+            //  1) 位移改用 graphicsLayer.translationY（浮点，不再 .toInt() 截断）——
+            //     之前整数像素阶梯导致物理位移动画「一格一格」跳，看着不连贯。
+            //     同时补回官方 morph 的 scale 插值（展开 1f → 折叠 0.7f，
+            //     对齐 COUI FadedLargeTitleScale），平移 + 缩放连成一体。
+            //  2) NaN 防御：检查更新页 contentFillHeight=true、不可滚动，COUI 的
+            //     heightOffsetLimit 未被 measure 写入仍是 NaN，此时读 displayedHeightOffset
+            //     内部 coerceIn(follow, NaN, 0) 会抛；即便拿到值，progress=NaN 令
+            //     graphicsLayer.alpha=NaN，直接让 RenderThread 崩溃（用户反馈的
+            //     「COUI 下打开检查更新仍崩溃」）。这里对所有 state 派生值做
+            //     finite 校验，非法一律回退到 0f，绝不让 NaN 进入图形层。
             val couiBarState = dragFreeScrollBehavior.state
+            val morphEasing = remember { CubicBezierEasing(0.33f, 0f, 0.67f, 1f) }
             Text(
                 text = title,
                 color = COUITheme.colorScheme.labelPrimary,
@@ -383,15 +395,23 @@ fun AppTopBar(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 54.dp)
-                    .offset { IntOffset(0, couiBarState.displayedHeightOffset.toInt()) }
                     .graphicsLayer {
-                        val limit = couiBarState.heightOffsetLimit
-                        val progress = if (limit != 0f) {
-                            (couiBarState.displayedHeightOffset / limit).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        alpha = 1f - progress
+                        val follow = runCatching { couiBarState.displayedHeightOffset }
+                            .getOrNull()?.takeIf { it.isFinite() } ?: 0f
+                        val limit = runCatching { couiBarState.heightOffsetLimit }
+                            .getOrNull()?.takeIf { it.isFinite() && it != 0f } ?: 0f
+                        val raw = if (limit != 0f) (follow / limit).coerceIn(0f, 1f) else 0f
+                        val progress = morphEasing.transform(raw)
+
+                        // 浮点平移：跟随 COUI 弹簧值，无整数截断 → 动画连贯。
+                        translationY = follow
+                        // 官方 morph 缩放：展开 1f → 折叠 0.7f（FadedLargeTitleScale）。
+                        val s = 1f - 0.3f * progress
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        // 全程 finite，杜绝 alpha=NaN 触发的 RenderThread 崩溃。
+                        alpha = (1f - progress).coerceIn(0f, 1f)
                     }
                     .basicMarquee()
             )

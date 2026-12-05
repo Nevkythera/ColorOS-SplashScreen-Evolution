@@ -23,19 +23,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.drawRoundRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.CouiButton
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -44,8 +43,8 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v543）**：直接用 COUI 原生 [CouiButton]，材质完全交给 COUI
- *   （`materialType` / `insideMargin` / 按压反馈全走默认），本文件不再
+ * - **COUI（v543）**：直接用 COUI 原生 [CouiButton]（公开 `Button`），材质完全交给 COUI
+ *   （`materialType` 默认 Auto、`insideMargin` / 按压反馈全走默认），本文件不再
  *   自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
  *   - 默认态：透明（[ButtonDefaults.buttonColorsTransparent]）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
@@ -134,12 +133,11 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // 材质完全交给 COUI：materialType=null 让其按 colors 自动推导原生材质，
+    // 材质完全交给 COUI 原生 Button（materialType 默认 Auto）：
     // 不传 indication、不加自造 touchFeedback、不做自定义圆角形变。
     CouiButton(
         onClick = onClick,
         colors = colors,
-        materialType = null,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)

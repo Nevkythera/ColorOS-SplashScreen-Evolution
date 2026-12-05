@@ -254,6 +254,13 @@ data class CseConfig(
      * 与检查更新页的手动检测互不干扰，同步远程 Hook 无意义故 syncRemote=false。
      */
     val autoCheckUpdate: Boolean = AUTO_CHECK_UPDATE_DEFAULT,
+
+    /**
+     * v556：启动引导是否已完成。默认 false（新安装 / 老用户升级都走一次引导），
+     * 走完四页后写 true，之后启动不再显示。关于页「调试」组可重置回 false。
+     * 纯本地偏好，不同步 Hook 进程（syncRemote=false）。
+     */
+    val setupWizardDone: Boolean = false,
     ) {
     companion object {
         const val PREFS_NAME = "cse_config"
@@ -264,6 +271,8 @@ data class CseConfig(
         /** v552：启动自动检查更新开关（默认开，纯本地偏好）。 */
         const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         const val AUTO_CHECK_UPDATE_DEFAULT = true
+        /** v556：启动引导完成标记（默认未完成，纯本地偏好）。 */
+        const val KEY_SETUP_WIZARD_DONE = "setup_wizard_done"
         const val UI_THEME_M3E = 0
         const val UI_THEME_COUI = 1
 
@@ -681,7 +690,8 @@ class ConfigStore(context: Context) {
         couiMonet = repo.getBoolean(CseConfig.KEY_COUI_MONET, false),
         autoCheckUpdate = repo.getBoolean(
             CseConfig.KEY_AUTO_CHECK_UPDATE, CseConfig.AUTO_CHECK_UPDATE_DEFAULT
-        )
+        ),
+        setupWizardDone = repo.getBoolean(CseConfig.KEY_SETUP_WIZARD_DONE, false)
     )
 
     fun setScopeMode(value: String) =
@@ -896,6 +906,12 @@ class ConfigStore(context: Context) {
     /** v552：写启动自动检查更新开关（纯本地偏好，不同步 Hook 进程）。 */
     fun setAutoCheckUpdate(value: Boolean) {
         repo.setBoolean(CseConfig.KEY_AUTO_CHECK_UPDATE, value, syncRemote = false)
+        _state.value = read()
+    }
+
+    /** v556：标记启动引导已完成 / 重置为未完成（纯本地，不同步 Hook）。 */
+    fun setSetupWizardDone(value: Boolean) {
+        repo.setBoolean(CseConfig.KEY_SETUP_WIZARD_DONE, value, syncRemote = false)
         _state.value = read()
     }
 

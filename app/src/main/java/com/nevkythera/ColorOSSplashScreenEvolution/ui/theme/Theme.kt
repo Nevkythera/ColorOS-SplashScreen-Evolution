@@ -138,12 +138,14 @@ fun couiSwitchColors(): SwitchColors {
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    /** v556：强制 COUI 样式 —— 启动引导页专用（无论用户选了哪种主题都走 COUI）。 */
+    forceCoui: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val store = remember { ConfigStore(context) }
     val cfg = store.read()
-    val isCoui = cfg.uiTheme == CseConfig.UI_THEME_COUI
+    val isCoui = forceCoui || cfg.uiTheme == CseConfig.UI_THEME_COUI
     val useMonet = isCoui && cfg.couiMonet
     // v528：系统莫奈色始终计算一套，供 Hero / 卡片图标直取（与 COUI 开关解耦）。
     val systemMonet = rememberSystemMonetColorScheme(darkTheme)

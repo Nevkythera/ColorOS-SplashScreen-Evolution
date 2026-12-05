@@ -14,7 +14,7 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 551
+        versionCode = 552
         // v551：检查更新页右上角菜单改为「自动检查更新」开关（默认开，启动时静默检查，
         //       命中更新弹「稍后/前往更新」提醒），删除原调试入口；COUI 检查中按钮用
         //       无限进度圈（莫奈/中性色随深浅适配）替文字、大标题保持模块名不变。

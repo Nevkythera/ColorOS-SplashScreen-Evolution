@@ -414,4 +414,33 @@
     <string name="update_reminder_msg">新版本 %1$s 已发布，是否前往更新？</string>
     <string name="update_reminder_later">稍后</string>
     <string name="update_reminder_go">前往更新</string>
+
+    <!-- v556：首次启动引导页 -->
+    <string name="guide_welcome_title">欢迎使用 COS遮罩进化</string>
+    <string name="guide_welcome_subtitle">让每一次点亮屏幕，都成为一场赏心悦目的过渡</string>
+    <string name="guide_welcome_start">开始设置</string>
+    <string name="guide_privacy_title">隐私与权限声明</string>
+    <string name="guide_privacy_content">欢迎使用 COS遮罩进化（以下简称“本模块”）。\n\n本模块是一款用于自定义 ColorOS 系统 Splash Screen 动画的 Xposed 模块。为了更好地提供服务，我们需要向您说明以下事项：\n\n1. 本模块仅在本地处理您的设备信息与配置，不会上传任何个人数据到服务器。\n2. 部分功能需要 Root 权限与 LSPosed 框架支持，用于读取和修改系统界面的资源；相关权限的授予完全由您自行决定。\n3. 检查更新功能会访问 GitHub 以获取公开的版本信息。\n4. 本模块为开源软件，代码公开可查，欢迎监督。\n\n点击“同意并继续”即表示您已阅读并理解上述声明。若不同意，请退出应用。</string>
+    <string name="guide_agree">同意并继续</string>
+    <string name="guide_exit">退出应用</string>
+    <string name="guide_perm_title">所需权限</string>
+    <string name="guide_perm_desc">本模块需要以下两项权限才能完整工作，请在系统中授予后返回</string>
+    <string name="guide_perm_root">Root 权限</string>
+    <string name="guide_perm_root_desc">用于读取和修改系统界面资源，实现遮罩与动画效果</string>
+    <string name="guide_perm_lsposed">LSPosed 框架</string>
+    <string name="guide_perm_lsposed_desc">模块运行的核心依赖，需在 LSPosed 中启用本模块及作用域</string>
+    <string name="guide_granted">已就绪</string>
+    <string name="guide_not_granted">未就绪</string>
+    <string name="guide_perm_hint">两项权限均满足后即可点击“下一步”；也可选择“跳过”稍后再设置</string>
+    <string name="guide_skip">跳过</string>
+    <string name="guide_next">下一步</string>
+    <string name="guide_done_title">设置完成</string>
+    <string name="guide_done_content">一切就绪，您现在可以开始使用 COS遮罩进化了。\n\n如果后续需要调整权限，可以随时回到这里修改，或在“关于”页底部的“调试”卡片组中重置启动引导。</string>
+    <string name="guide_enter">进入模块</string>
+
+    <!-- v556：关于页底部调试卡片组 -->
+    <string name="debug_group_title">调试</string>
+    <string name="debug_reset_wizard_title">重置启动引导状态</string>
+    <string name="debug_reset_wizard_desc">重置后，下次启动应用将重新显示启动引导页</string>
+    <string name="debug_reset_wizard_done">已重置，下次启动将重新显示引导</string>
 </resources>

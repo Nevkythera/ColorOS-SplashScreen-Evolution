@@ -415,4 +415,33 @@
     <string name="update_reminder_msg">Version %1$s is available. Go to update now?</string>
     <string name="update_reminder_later">Later</string>
     <string name="update_reminder_go">Go to update</string>
+
+    <!-- v556: First-launch setup wizard -->
+    <string name="guide_welcome_title">Welcome to COS SplashScreen Evolution</string>
+    <string name="guide_welcome_subtitle">Make every screen wake a delightful transition</string>
+    <string name="guide_welcome_start">Get Started</string>
+    <string name="guide_privacy_title">Privacy &amp; Permissions</string>
+    <string name="guide_privacy_content">Welcome to COS SplashScreen Evolution (hereinafter "this module").\n\nThis module customizes the ColorOS system Splash Screen animation using Xposed. To serve you better, we would like to explain the following:\n\n1. This module processes your device information and settings only locally; no personal data is uploaded to any server.\n2. Some features require Root access and the LSPosed framework to read and modify system UI resources. Granting these permissions is entirely up to you.\n3. The update check accesses GitHub to fetch public release information.\n4. This module is open source; the code is publicly available for review.\n\nTapping "Agree &amp; Continue" means you have read and understood the above. If you do not agree, please exit the app.</string>
+    <string name="guide_agree">Agree &amp; Continue</string>
+    <string name="guide_exit">Exit App</string>
+    <string name="guide_perm_title">Required Permissions</string>
+    <string name="guide_perm_desc">This module needs both permissions below to work fully. Grant them in your system, then return here</string>
+    <string name="guide_perm_root">Root Access</string>
+    <string name="guide_perm_root_desc">Used to read and modify system UI resources for masks and animations</string>
+    <string name="guide_perm_lsposed">LSPosed Framework</string>
+    <string name="guide_perm_lsposed_desc">Core dependency; enable this module and its scope in LSPosed</string>
+    <string name="guide_granted">Ready</string>
+    <string name="guide_not_granted">Not Ready</string>
+    <string name="guide_perm_hint">Once both permissions are ready, tap "Next"; or tap "Skip" to set up later</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_done_title">Setup Complete</string>
+    <string name="guide_done_content">All set! You can now start using COS SplashScreen Evolution.\n\nYou can adjust permissions later, or reset the setup wizard from the "Debug" card group at the bottom of the "About" page.</string>
+    <string name="guide_enter">Enter Module</string>
+
+    <!-- v556: Debug card group at bottom of About page -->
+    <string name="debug_group_title">Debug</string>
+    <string name="debug_reset_wizard_title">Reset Setup Wizard</string>
+    <string name="debug_reset_wizard_desc">After reset, the setup wizard will show again on next launch</string>
+    <string name="debug_reset_wizard_done">Reset done, wizard will show on next launch</string>
 </resources>

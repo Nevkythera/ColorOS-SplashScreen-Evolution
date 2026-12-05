@@ -415,6 +415,7 @@ fun MainScreen() {
                     )
 
                     Tab.ABOUT -> AboutPage(
+                        store = store,
                         bottomSpacer = bottomBarSpace,
                         barSurfaceColor = barSurfaceColor,
                         // v538：改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
@@ -1061,6 +1062,7 @@ private fun SettingPage(
 
 @Composable
 private fun AboutPage(
+    store: ConfigStore,
     bottomSpacer: Dp,
     barSurfaceColor: Color,
     onCheckUpdate: () -> Unit = {},
@@ -1294,12 +1296,35 @@ private fun AboutPage(
             }
         )
 
-        // ---- 致谢插画（页面最底部） ----
+        // ---- 致谢插画 ----
         //   需求：默认展示「睁眼」(thanks1)；点击切「闭眼笑」(thanks2)；
         //         之后「停留 2 秒」或「再次点击」都回到 thanks1。
         //   图片放 drawable-nodpi（原图 768×480 不做任何密度换算），
         //   保持素材原样、不描摹、不压缩。
         ThanksIllustration()
+
+        // ---- 调试（页面最底部，v556）----
+        //   便于测试启动引导：重置后下次启动应用会重新显示四页向导。
+        SplicedColumnGroup(
+            title = stringResource(R.string.debug_group_title),
+            entries = buildList {
+                entry("reset_setup_wizard") {
+                    OptionWidget(
+                        iconRes = R.drawable.ic_restart_device,
+                        title = stringResource(R.string.debug_reset_wizard_title),
+                        description = stringResource(R.string.debug_reset_wizard_desc),
+                        onClick = {
+                            store.setSetupWizardDone(false)
+                            Toast.makeText(
+                                context,
+                                R.string.debug_reset_wizard_done,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    )
+                }
+            }
+        )
 
         if (showDonate) {
             DonateDialog(onDismiss = { showDonate = false })

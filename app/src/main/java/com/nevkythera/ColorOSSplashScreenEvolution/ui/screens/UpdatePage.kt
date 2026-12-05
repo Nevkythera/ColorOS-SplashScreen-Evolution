@@ -43,6 +43,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -235,29 +237,47 @@ internal fun UpdatePage(
         }
     }
 
-    // v551：仅「默认态 + 说明加载中」时给更新内容卡片叠加异步扫光；
-    // 检测/下载/发现新版等状态各有独立文案与加载条，不播放扫光。
-    val notesShimmer = state.notesStatus == NotesStatus.LOADING &&
+    // v558：仅「默认态 + 说明加载中」请求扫光；检测/下载/发现新版等状态
+    // 各有独立文案与加载条，不播放扫光。
+    val notesShimmerRequested = state.notesStatus == NotesStatus.LOADING &&
         state.error == null && !state.checking && !state.downloading &&
         state.file == null && state.release == null
+
+    // v558：结果提前返回时不能把正在播放的扫光直接卸载。这里用 shimmerToken
+    // 记录当前扫光轮次：首次进入 LOADING 立即起一轮；结果返回后只要这一轮
+    // 还没跑完就继续显示，跑完后才隐藏扫光并淡入正文。若说明加载本身就慢于
+    // 一轮周期，则扫光持续到结果返回，符合「加载中占位」语义。
+    var shimmerToken by remember { mutableStateOf(if (notesShimmerRequested) 1 else 0) }
+    var shimmerCycleDone by remember { mutableStateOf(false) }
+    var lastShimmerRequested by remember { mutableStateOf(notesShimmerRequested) }
+
+    LaunchedEffect(notesShimmerRequested) {
+        if (notesShimmerRequested && !lastShimmerRequested) {
+            shimmerToken += 1
+            shimmerCycleDone = false
+        }
+        lastShimmerRequested = notesShimmerRequested
+    }
+
+    LaunchedEffect(shimmerToken) {
+        if (shimmerToken == 0) return@LaunchedEffect
+        delay(CseShimmerClock.PERIOD_MS)
+        shimmerCycleDone = true
+    }
+
+    val notesShimmerVisible =
+        shimmerToken > 0 && (notesShimmerRequested || !shimmerCycleDone)
     val notesCardShape = RoundedCornerShape(20.dp)
-    val notesCardModifier = if (notesShimmer) {
+    val notesCardModifier = if (notesShimmerVisible) {
         Modifier.cseShimmer(notesCardShape)
     } else {
         Modifier
     }
 
-    // v551：扫光「显示即从 0 开始」（cseShimmer 自驱，无全局时钟）。
-    // 若结果过早返回（LOADING 很快结束），不让正文立刻盖掉扫光 —— 至少等满
-    // 一轮周期（CseShimmerClock.PERIOD_MS）再淡入，避免扫光一闪而过。
-    // 计时从本页首次组合起算：notesReady 时刻不足一轮则补等剩余时长。
-    var shimmerCycleDone by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(CseShimmerClock.PERIOD_MS)
-        shimmerCycleDone = true
-    }
-    // 正文可见 = 说明已加载 + 扫光至少跑完一轮。淡入仍走 500ms。
-    val notesReveal = !notesShimmer && shimmerCycleDone
+    // 正文可见 = 说明已结束加载 + 当前扫光轮次已完成（或从未启动扫光）。
+    // 淡入仍走 500ms。
+    val notesReveal = !notesShimmerRequested &&
+        (shimmerToken == 0 || shimmerCycleDone)
     val notesAlpha by animateFloatAsState(
         targetValue = if (notesReveal) 1f else 0f,
         animationSpec = tween(durationMillis = 500),
@@ -448,16 +468,13 @@ internal fun UpdatePage(
             }
 
             // ---- ③ 更新内容 ----
-            // v551：滚动容器上下边缘加不透明度渐变遮罩，专门用来盖住文字 —— 文字滚到
-            // 边缘时自然淡出，不再硬切。遮罩色取页面底色，与 LargeTitlePage 的背景一致。
-            val fadeColor = if (isCoui) COUITheme.colorScheme.background
-                            else MaterialTheme.colorScheme.surfaceContainer
+            // v558：滚动容器上下边缘用 alpha 蒙版淡出文字，不再绘制页面底色色块。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1.15f, fill = true)
                     .verticalScroll(rememberScrollState())
-                    .fadeVerticalEdges(fadeColor, NotesEdgeFade)
+                    .fadeVerticalEdges(NotesEdgeFade)
                     .padding(horizontal = 28.dp),
             ) {
                 // v551：文字列表上下各留一段 padding，避免首/末行被边缘渐变盖住。
@@ -491,7 +508,7 @@ internal fun UpdatePage(
                         .fillMaxWidth()
                         .background(Color.Transparent)
                         .then(notesCardModifier)
-                        .heightIn(min = if (notesShimmer) 96.dp else 0.dp),
+                        .heightIn(min = if (notesShimmerVisible) 96.dp else 0.dp),
                 ) {
                     ThemedUpdateText(
                         text = detail,
@@ -568,43 +585,50 @@ private fun ThemedUpdateText(
 private val NotesEdgeFade: Dp = 20.dp
 
 /**
- * v551：给滚动容器上下边缘叠加不透明度渐变遮罩，专门盖住滚到边缘的文字。
+ * v558：给滚动容器上下边缘做真正的 alpha 蒙版，专门淡出滚到边缘的文字。
  *
- * 画在内容之后（`drawWithContent()` 先画内容）：顶部从 [fadeColor] 实色渐变到
- * 透明、底部反向。只覆盖边缘 [height] 一段，中间内容完全不遮。这样文字滚动到
- * 上下边缘时淡出，不再硬切。颜色取页面底色，与背景无缝。
+ * 先让内容进入离屏层，再在内容之后用 `DstIn` 画一条「源 alpha 渐变」：
+ * 顶部源 alpha 0→1、底部 1→0，只改变本容器内容自身的透明度，不再绘制
+ * 页面底色色块。这样在 OS3 流光 / M3E 几何图形这类复杂背景下也不会出现
+ * 明显色块，文字到边缘自然淡出。
  *
  * 注意：遮罩跟随滚动容器本身（不随内容位移），所以首/末行文字另加
  * [NotesEdgeFade] 的 padding 避开它。
  */
 private fun Modifier.fadeVerticalEdges(
-    fadeColor: Color,
     height: Dp,
-): Modifier = this.drawWithContent {
-    drawContent()
-    val fadePx = height.toPx()
-    val h = size.height
-    if (fadePx > 0f && h > 0f) {
-        val band = fadePx.coerceAtMost(h / 2f)
-        // 顶部：实色 → 透明
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(fadeColor, Color.Transparent),
-                startY = 0f,
-                endY = band,
-            ),
-            topLeft = Offset(0f, 0f),
-            size = Size(size.width, band),
-        )
-        // 底部：透明 → 实色
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, fadeColor),
-                startY = h - band,
-                endY = h,
-            ),
-            topLeft = Offset(0f, h - band),
-            size = Size(size.width, band),
-        )
+): Modifier = this
+    .graphicsLayer {
+        // 隔离本节点内容，DstIn 只作用于更新说明容器，不擦掉页面背景。
+        compositingStrategy = CompositingStrategy.Offscreen
     }
-}
+    .drawWithContent {
+        drawContent()
+        val fadePx = height.toPx()
+        val h = size.height
+        if (fadePx > 0f && h > 0f) {
+            val band = fadePx.coerceAtMost(h / 2f)
+            // 顶部：源 alpha 0→1，DstIn 后内容透明度 0→1。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.White),
+                    startY = 0f,
+                    endY = band,
+                ),
+                topLeft = Offset(0f, 0f),
+                size = Size(size.width, band),
+                blendMode = ComposeBlendMode.DstIn,
+            )
+            // 底部：源 alpha 1→0，DstIn 后内容透明度 1→0。
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White, Color.Transparent),
+                    startY = h - band,
+                    endY = h,
+                ),
+                topLeft = Offset(0f, h - band),
+                size = Size(size.width, band),
+                blendMode = ComposeBlendMode.DstIn,
+            )
+        }
+    }

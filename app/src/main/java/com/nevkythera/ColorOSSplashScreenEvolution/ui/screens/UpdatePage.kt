@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -213,6 +216,12 @@ internal fun UpdatePage(
     } else {
         Modifier
     }
+    // v549：说明加载完成后文案 500ms 淡入；加载中保持透明，由扫光占位。
+    val notesAlpha by animateFloatAsState(
+        targetValue = if (notesShimmer) 0f else 1f,
+        animationSpec = tween(durationMillis = 500),
+        label = "update_notes_fade_in",
+    )
 
     // ---- 底部按钮：文案、动作、强调色、下载进度随状态切换 ----
     val buttonText: String
@@ -390,7 +399,9 @@ internal fun UpdatePage(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
                         lineHeight = 24.sp,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(notesAlpha),
                     )
                 }
             }

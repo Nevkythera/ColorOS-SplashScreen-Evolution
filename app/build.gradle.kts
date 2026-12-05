@@ -14,7 +14,8 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 546
+        versionCode = 547
+        // v547：更新内容接入异步扫光卡片 + 加载完成 500ms 淡入；失败/无说明统一文案。
         // v546：COUI 检查更新按钮默认态改为官方次要按钮透明亚克力材质；
         //       versionName 升级到 2.2.15，用于 GitHub Release 更新检测测试。
         // v545：COUI 检查更新按钮改用官方 Button + None 材质绕开材质 shader 崩溃；

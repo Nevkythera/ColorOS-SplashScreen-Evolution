@@ -123,11 +123,12 @@ internal fun UpdatePage(
         requestInstall(file, debug = state.debug)
     }
 
-    // v543：右上角临时调试入口。构造 fake release 后直接把副本交给安装链路，
-    // 不请求 GitHub、不走 download()，因此不会影响正式更新检测状态机。
+    // v543：右上角临时调试入口。控制器按「检测 → 下载 → 就绪」推进状态，
+    // 完成后回调这里拉起安装；全程不请求 GitHub，不影响正式更新状态机。
     fun simulateUpdateAndInstall() {
-        val file = controller.debugSimulateUpdateAndInstall() ?: return
-        requestInstall(file, debug = true)
+        controller.debugSimulateUpdateAndInstall { file ->
+            requestInstall(file, debug = true)
+        }
     }
 
     val currentVersion = remember {

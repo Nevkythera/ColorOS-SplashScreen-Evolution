@@ -73,14 +73,21 @@ android {
     }
 }
 
-// 仅把 androidx.compose.material3:material3 钉在 1.4.0-alpha16（保留 MD3E
-// expressive API）。material-kolor 5.x 传递依赖 material3 1.12（要求 AGP 9.1），
-// 这里强制回落到工程版本即可规避，而不去动其余 androidx.compose.*（否则会破坏
-// miuix-blur 经 Compose Multiplatform 映射来的 runtime-retain 等构件的正常解析）。
+// M3E / Material 3 Expressive 版本基线：官方最新 alpha 线 1.6.0-alpha02。
+// 这里只统一 androidx.compose.material3 下四个官方 M3E 构件，不触碰项目内
+// com.materialkolor.* / ui.m3e.* / ui.widget.* 这些自建组件源码。
+// 统一版本可避免 COUI 或其他传递依赖把 material3 拉回旧线，导致新组件缺失。
+val m3eVersion = "1.6.0-alpha02"
+val m3eModules = setOf(
+    "material3",
+    "material3-adaptive-navigation-suite",
+    "material3-window-size-class",
+    "material3-ripple",
+)
 configurations.all {
     resolutionStrategy.eachDependency {
-        if (requested.group == "androidx.compose.material3" && requested.name == "material3") {
-            useVersion("1.4.0-alpha16")
+        if (requested.group == "androidx.compose.material3" && requested.name in m3eModules) {
+            useVersion(m3eVersion)
         }
     }
 }
@@ -177,13 +184,19 @@ dependencies {
     // 把 MaterialExpressiveTheme / MotionScheme / expressiveXxxColorScheme /
     // ExperimentalMaterial3ExpressiveApi 全部标为 internal，模块侧无法引用。
     // 因此这里放弃 BOM，逐项显式固定版本。
-    val composeUi = "1.9.3"
-    implementation("androidx.compose.material3:material3:1.4.0-alpha16")
+    // material3 1.6.0-alpha02 对应 Compose UI 1.13.0-alpha03 / graphics-shapes 1.1.0。
+    // 显式对齐，避免旧 UI 版本与新 M3E 组件混用。
+    val composeUi = "1.13.0-alpha03"
+    val graphicsShapes = "1.1.0"
+    implementation("androidx.compose.material3:material3:$m3eVersion")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:$m3eVersion")
+    implementation("androidx.compose.material3:material3-window-size-class:$m3eVersion")
+    implementation("androidx.compose.material3:material3-ripple:$m3eVersion")
     implementation("androidx.compose.ui:ui:$composeUi")
     implementation("androidx.compose.ui:ui-graphics:$composeUi")
     // MD3E 加载指示器的官方形状库（RoundedPolygon / Morph / MaterialShapes）。
-    // material3 只是传递依赖它，这里显式声明以便直接 import 使用官方形状。
-    implementation("androidx.graphics:graphics-shapes:1.0.1")
+    // material3 1.6.0-alpha02 起需要 1.1.0；这里显式声明以便直接 import 使用官方形状。
+    implementation("androidx.graphics:graphics-shapes:$graphicsShapes")
     implementation("androidx.compose.ui:ui-tooling-preview:$composeUi")
     debugImplementation("androidx.compose.ui:ui-tooling:$composeUi")
 

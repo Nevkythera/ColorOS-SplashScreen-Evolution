@@ -47,10 +47,10 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v554）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
- *   [ButtonMaterial.None]（不进 COUI contentButtonMaterial shader 路径），且**不读**
- *   `LocalMaterialBackdrop`（见下方栈溢出根因说明）；按压反馈与 `insideMargin` 仍走 COUI 默认。
- *   - 默认态：完全透明无底色（[ButtonDefaults.buttonColorsTransparent]，只留文字/进度圈与按压反馈）；
+ * - **COUI（v555）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
+ *   [ButtonMaterial.Primary]（走 COUI 官方主按钮材质），按压反馈与 `insideMargin` 仍走 COUI 默认。
+ *   - 默认态：容器色全透明（[ButtonDefaults.buttonColorsTransparent]），材质效果由 Primary
+ *     通道提供，不留不透明色块；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
@@ -97,15 +97,8 @@ internal fun UpdateActionButton(
 /**
  * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v553：v547 曾改成「材质 None + 手动取 LocalMaterialBackdrop 绘制亚克力」，
- * 但按钮位于 [LargeTitlePage] 的 couiTopBackdrop **记录端子树内**，手动
- * `materialBackdrop()` 采样的是祖先记录端 couiTopBackdrop —— 采样端落进自己的
- * 记录端，形成 RenderNode 自引用环，RenderThread prepareTree 无限递归 →
- * 栈溢出（tombstone: 256 层 prepareTreeImpl / stack overflow）。这正是一进
- * 检查更新页就崩、且 v548 的 NaN 修复与 v549 的混色都无效的根因。
- * 现改为材质固定 [ButtonMaterial.None] + 官方 [ButtonDefaults.buttonColors]
- * 的 secondaryButton 半透明底色：不读 backdrop、不建合成环，保留官方配色与
- * 按压形变，唯一代价是没有背景亚克力模糊（相对稳定性可接受）。
+ * v555：材质走官方 [ButtonMaterial.Primary] 通道，配色见顶层 KDoc；
+ * 不在本文件手动读取 `LocalMaterialBackdrop`、也不自建 backdrop 采样端。
  */
 @Composable
 private fun CouiUpdateActionButton(
@@ -129,8 +122,7 @@ private fun CouiUpdateActionButton(
     )
 
     // v554：正常态去掉不透明色块，容器色全透明，只保留文字/进度圈与 COUI 原生按压反馈。
-    // buttonColorsTransparent + ButtonMaterial.None 是历史验证过的组合：
-    // 不进 COUI contentButtonMaterial shader，也不采样 backdrop，不会重建合成环。
+    // 材质效果交给 ButtonMaterial.Primary 通道，本文件不自建 backdrop 采样端。
     val transparentColors = ButtonDefaults.buttonColorsTransparent(
         color = Color.Transparent,
         disabledColor = Color.Transparent,
@@ -144,8 +136,6 @@ private fun CouiUpdateActionButton(
         else -> transparentColors
     }
 
-    // v553：不再手动读 LocalMaterialBackdrop 画亚克力 —— 见函数 KDoc 的栈溢出根因。
-
     val trackColor = COUITheme.colorScheme.secondary
     val progressColor = COUITheme.colorScheme.primary
     val progressModifier = if (downloading) {
@@ -158,12 +148,11 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // v553：官方 Button + None 材质 + 透明配色；不采样 backdrop（避免合成环）。
-    // 进度色块仍走自绘覆盖其上，按压反馈走 COUI 原生 Button。
+    // 官方 Button + Primary 材质 + 透明配色；进度色块走自绘覆盖，按压反馈走 COUI 原生 Button。
     CouiButton(
         onClick = onClick,
         colors = colors,
-        material = ButtonMaterial.None,
+        material = ButtonMaterial.Primary,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)

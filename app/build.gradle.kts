@@ -14,7 +14,9 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 548
+        versionCode = 549
+        // v549：检查更新页复用关于页视觉 —— COUI 接入 OS3 混色流光背景 + 大标题
+        //       Logo Blend 混色；M3E 接入 Pixel 向导双几何图形。
         // v548：COUI 自绘总开关卡片统一左右边距并恢复关闭态普通卡片配色；
         //       COUI 大标题接入 Wear 风格跑马灯；同时纳入 M3E 密码盘冷重启可见性修复。
         // v547：更新内容接入异步扫光卡片 + 加载完成 500ms 淡入；失败/无说明统一文案。

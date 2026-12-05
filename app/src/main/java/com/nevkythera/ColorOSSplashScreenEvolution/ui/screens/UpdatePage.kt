@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,10 +52,20 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiLayerBackdrop
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiLogoBlurRadius
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiLogoNoiseCoefficient
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eWizardFigures
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eMorphLoadingBar
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.Os3MixedBackground
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.UpdateActionButton
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.couiLogoBlendColors
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.cseShimmer
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
+import io.github.suqi8.coui.kmp.blur.BlurDefaults
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.textureBlur
+import io.github.suqi8.coui.kmp.shader.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
@@ -80,6 +92,17 @@ internal fun UpdatePage(
 ) {
     val context = LocalContext.current
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+
+    // v550：COUI 下复用关于页的 OS3 混色流光背景 + 大标题 Logo Blend 混色。
+    // backdrop 单独录制 OS3 背景（不掺列表内容），标题是它的兄弟采样端 ——
+    // 若把采样端塞进被录制子树会「一边录一边读同一层」触发 RenderThread SIGSEGV。
+    // onDraw 先垫一层不透明页面底色，保证模糊采样恒定有色。
+    val heroLogoBaseColor = COUITheme.colorScheme.background
+    val heroLogoBackdrop = rememberLayerBackdrop {
+        drawRect(heroLogoBaseColor)
+        drawContent()
+    }
+    val useCouiLogoBlend = isCoui && isRuntimeShaderSupported()
 
     // v547：进入页面即拉取当前版本的 GitHub Release 说明，作为「更新内容」默认内容；
     // 检测到新版本后 detail 会自动切到新版本 Release body。
@@ -285,6 +308,25 @@ internal fun UpdatePage(
         forceCollapsed = true,
         isRestartAvailable = false,
         contentFillHeight = true,
+        // v550：背景装饰层复用关于页 —— COUI 走 OS3 官方混色流光（录制到 heroLogoBackdrop
+        // 供标题采样），M3E 走 Pixel 向导双几何图形。两者都落在 LargeTitlePage 记录端、
+        // 卡片之下，并被顶栏玻璃条采样模糊。
+        backgroundContent = { scrollState ->
+            if (isCoui) {
+                Os3MixedBackground(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .couiLayerBackdrop(heroLogoBackdrop),
+                    isDark = isSystemInDarkTheme(),
+                    dynamic = true,
+                    // 顶栏固定折叠，本页不滚动，scrollState 恒 0 → 常显不淡出。
+                    alpha = 1f,
+                )
+            } else {
+                // 检查更新页不滚动，传 null 让双图形固定显示（不做视差/淡出）。
+                M3eWizardFigures(Modifier.fillMaxSize(), scrollState = null)
+            }
+        },
         isMoreAvailable = debugMenuEnabled,
         moreMenuContent = {
             DropdownMenuItem(
@@ -308,17 +350,47 @@ internal fun UpdatePage(
             Spacer(modifier = Modifier.weight(0.85f))
 
             // ---- ① 状态大标题 ----
-            ThemedUpdateText(
-                text = headline,
-                color = if (isCoui) COUITheme.colorScheme.labelPrimary
-                        else MaterialTheme.colorScheme.onSurface,
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-            )
+            // v550：COUI 下与关于页完全同款的 Logo Blend —— 文字作为模糊层的 alpha
+            // 遮罩（color 不透明即可，实际颜色由 couiLogoBlendColors 决定），采样
+            // 录制了 OS3 流光背景的 heroLogoBackdrop，标题因此「可见且高饱和」。
+            // 采样端与录制端是兄弟节点（背景在 backgroundContent、标题在 content），
+            // 不会出现「一边录一边读同一层」的 RenderThread 崩溃。
+            if (useCouiLogoBlend) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    ),
+                    color = Color.Black, // DstIn 下仅作 alpha 遮罩
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .textureBlur(
+                            backdrop = heroLogoBackdrop,
+                            shape = RoundedCornerShape(0.dp),
+                            blurRadius = CouiLogoBlurRadius,
+                            noiseCoefficient = CouiLogoNoiseCoefficient,
+                            colors = BlurDefaults.blurColors(
+                                blendColors = couiLogoBlendColors(),
+                            ),
+                            contentBlendMode = ComposeBlendMode.DstIn,
+                        ),
+                )
+            } else {
+                ThemedUpdateText(
+                    text = headline,
+                    color = if (isCoui) COUITheme.colorScheme.labelPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

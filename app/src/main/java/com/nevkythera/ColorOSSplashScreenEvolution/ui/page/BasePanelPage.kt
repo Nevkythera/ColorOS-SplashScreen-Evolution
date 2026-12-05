@@ -1,6 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.page
 
 import android.widget.Toast
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -65,6 +67,12 @@ fun BasePanelPage(
     moreMenuContent: @Composable ColumnScope.() -> Unit = {},
     /** COUI 分支的「更多」菜单项（原生材质 popup）。 */
     moreMenuItems: List<io.github.suqi8.coui.kmp.basic.DropdownItem> = emptyList(),
+    /**
+     * v550：背景装饰层（画在卡片之下、顶栏模糊采样之内），透传给 [LargeTitlePage]。
+     * 用途：检查更新页复用关于页的 OS3 混色流光（COUI）/ 双几何图形（M3E）。
+     * 默认空实现，其余页面零影响。
+     */
+    backgroundContent: @Composable BoxScope.(scrollState: ScrollState) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -105,6 +113,8 @@ fun BasePanelPage(
         moreMenuItems = moreMenuItems,
         forceCollapsed = forceCollapsed,
         contentFillHeight = contentFillHeight,
+        // v550：背景装饰层透传（检查更新页复用关于页的混色背景/几何图形）。
+        backgroundContent = backgroundContent,
         // 重启菜单：全屏浮层画在骨架最上层（含顶栏之上），遮罩才能盖满整屏。
         // v535：COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         overlay = {

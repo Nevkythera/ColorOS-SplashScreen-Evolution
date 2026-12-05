@@ -26,8 +26,17 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
  */
 class UpdateActivity : ComponentActivity() {
 
+    /** v544：供 onResume 清理已安装的安装包（Compose 内的 controller 实例）。 */
+    private var pendingController: UpdateController? = null
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleManager.wrap(newBase))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // v544：从系统安装器返回后清理已安装的安装包（拉起时只标记，不在响应中删）。
+        pendingController?.cleanupPendingInstallFile()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +58,7 @@ class UpdateActivity : ComponentActivity() {
                     }.getOrDefault("")
                 }
                 val controller = remember { UpdateController(this@UpdateActivity, scope, version) }
+                pendingController = controller
                 val state by controller.state.collectAsState()
 
                 UpdatePage(

@@ -90,8 +90,14 @@ internal class UpdateController(
         }
     }
 
-    /** 开始下载（由 UI 在用户确认后调用）。 */
-    fun download() {
+    /**
+     * 开始下载（由 UI 在用户确认后调用）。
+     *
+     * v544：[onReady] 非空时，下载成功后回调安装包并立即拉起安装流程——
+     * 检查更新页的「更新应用」按钮用此实现「一次点击 = 下载 + 安装」，
+     * 弹窗入口不传该参数，仍保持「下载 → 安装」两步不变。
+     */
+    fun download(onReady: ((java.io.File) -> Unit)? = null) {
         val release = _state.value.release ?: return
         if (job?.isActive == true) return
         job = scope.launch {
@@ -114,6 +120,8 @@ internal class UpdateController(
                     }) { downloadContext.ensureActive() }
                 }
                 _state.value = _state.value.copy(downloading = false, file = file)
+                // v544：一键更新时下载完成即回调安装；弹窗入口未传回调，行为不变。
+                onReady?.invoke(file)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -243,6 +251,24 @@ internal class UpdateController(
         _state.value = _state.value.copy(file = null, error = message)
     }
 
+    /**
+     * v544：安装器已拉起，记录本次安装包的绝对路径，等待页面回到前台时清理。
+     * 不在拉起瞬间删除——系统安装器是异步读取 FileProvider URI 的，提前删会导致安装失败。
+     */
+    fun markPendingDelete(file: java.io.File) {
+        prefs.edit().putString(KEY_PENDING_DELETE, file.absolutePath).apply()
+    }
+
+    /** v544：页面回到前台时删除上一次安装遗留的安装包，并清掉就绪态。 */
+    fun cleanupPendingInstallFile() {
+        val path = prefs.getString(KEY_PENDING_DELETE, null) ?: return
+        prefs.edit().remove(KEY_PENDING_DELETE).apply()
+        runCatching { java.io.File(path).delete() }
+        if (_state.value.file?.absolutePath == path) {
+            _state.value = _state.value.copy(file = null)
+        }
+    }
+
     private fun dueForAutoCheck(): Boolean {
         val last = prefs.getLong(KEY_LAST_AUTO_CHECK, 0L)
         return System.currentTimeMillis() - last >= AUTO_CHECK_INTERVAL_MS
@@ -250,6 +276,7 @@ internal class UpdateController(
 
     private companion object {
         const val KEY_LAST_AUTO_CHECK = "last_auto_check"
+        const val KEY_PENDING_DELETE = "pending_delete_version"
 
         // v543 调试节奏：检测 / 发现 / 下载每步 / 就绪四个停顿，
         // 均为演示用常量，正式更新路径完全不读取。

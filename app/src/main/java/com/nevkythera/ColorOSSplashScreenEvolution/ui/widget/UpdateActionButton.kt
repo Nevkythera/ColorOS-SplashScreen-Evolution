@@ -22,13 +22,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -227,15 +227,15 @@ private fun M3eUpdateActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // v544：按下后由页面切到检测/下载态，这里用 300ms 补间淡出按钮本体；
+    // v544：按下后由页面切到检测/下载态，这里用 300ms 补间渐变到完全隐藏（alpha=0）。
+    // 用 animateFloatAsState 返回的 State 直接驱动 Modifier.alpha()：
+    // 既保证 300ms 平滑过渡，又让每帧重组稳定订阅，不会因 lambda 读取遗漏而停在半透明。
     // 只动 alpha 不动可见性/布局，正文与底部间距保持稳定。
-    val alpha = remember { Animatable(1f) }
-    LaunchedEffect(fadeOut) {
-        alpha.animateTo(
-            targetValue = if (fadeOut) 0f else 1f,
-            animationSpec = tween(durationMillis = 300),
-        )
-    }
+    val alpha by animateFloatAsState(
+        targetValue = if (fadeOut) 0f else 1f,
+        animationSpec = tween(durationMillis = 300),
+        label = "cse_update_action_alpha",
+    )
 
     val radius = remember { Animatable(28f) }
     LaunchedEffect(pressed) {
@@ -269,7 +269,7 @@ private fun M3eUpdateActionButton(
             .height(UpdateButtonHeight)
             .clip(shape)
             .background(effectiveContainer)
-            .graphicsLayer { this.alpha = alpha.value }
+            .alpha(alpha)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

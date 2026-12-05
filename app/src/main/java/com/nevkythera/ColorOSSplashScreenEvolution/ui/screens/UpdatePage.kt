@@ -210,9 +210,13 @@ internal fun UpdatePage(
             buttonProgress = null
         }
         state.release != null -> {
-            buttonText = stringResource(R.string.update_btn_download)
+            // v544：发现新版本后只给一个「更新应用」按钮，点击后下载完成立即拉起安装，
+            // 不再先下载再让用户点第二次「安装」（弹窗入口仍保持两步口径）。
+            buttonText = stringResource(R.string.update_btn_update_app)
             buttonEnabled = true
-            buttonAction = { controller.download() }
+            buttonAction = {
+                controller.download { file -> requestInstall(file, debug = state.debug) }
+            }
             buttonAccent = true
             buttonProgress = null
         }

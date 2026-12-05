@@ -111,7 +111,12 @@ internal fun tryInstallUpdate(
         .setDataAndType(uri, "application/vnd.android.package-archive")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }.onFailure {
+    val launched = runCatching { context.startActivity(intent) }
+    launched.onFailure {
         Toast.makeText(context, R.string.update_err_installer, Toast.LENGTH_SHORT).show()
+    }
+    if (launched.isSuccess) {
+        // v544：安装器已拉起，标记待删；页面下次回到前台时再删，避免安装器还没读完 URI。
+        controller.markPendingDelete(file)
     }
 }

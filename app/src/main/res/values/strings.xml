@@ -370,6 +370,7 @@
     <string name="update_btn_wait">请稍候</string>
     <string name="update_btn_install">安装</string>
     <string name="update_btn_download">下载</string>
+    <string name="update_btn_update_app">更新应用</string>
     <string name="update_btn_retry">重试</string>
     <string name="update_err_permission">请先允许本模块安装未知来源的应用</string>
     <string name="update_err_parse">无法解析安装包，请重新下载</string>

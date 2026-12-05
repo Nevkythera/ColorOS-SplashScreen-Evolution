@@ -373,6 +373,7 @@
     <string name="update_btn_wait">Please wait</string>
     <string name="update_btn_install">Install</string>
     <string name="update_btn_download">Download</string>
+    <string name="update_btn_update_app">Update app</string>
     <string name="update_btn_retry">Retry</string>
     <string name="update_err_permission">Please allow installing unknown apps for this module</string>
     <string name="update_err_parse">Cannot parse the package, please download again</string>

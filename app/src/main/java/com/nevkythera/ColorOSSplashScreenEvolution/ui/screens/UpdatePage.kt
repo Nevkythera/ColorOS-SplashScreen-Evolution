@@ -178,9 +178,11 @@ internal fun UpdatePage(
             }
         }
         else -> {
-            headline = stringResource(R.string.update_hero_latest)
+            // v547：刚进入页面、尚未检测时不要展示「已是最新版本」这类结论性文案，
+            // 大标题直接显示模块名；更新内容区留空，避免默认态就下结论。
+            headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
-            detail = stringResource(R.string.update_msg_none)
+            detail = ""
         }
     }
 

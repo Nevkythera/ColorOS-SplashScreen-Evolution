@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,12 @@ internal fun UpdatePage(
 ) {
     val context = LocalContext.current
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+
+    // v547：进入页面即拉取当前版本的 GitHub Release 说明，作为「更新内容」默认内容；
+    // 检测到新版本后 detail 会自动切到新版本 Release body。
+    LaunchedEffect(Unit) {
+        controller.loadCurrentNotes()
+    }
 
     // v543：权限返回后需要知道重试的是「正式安装包」还是「调试副本」，
     // 因为只有调试副本才跳过版本号比较（包名 / 签名校验仍照常执行）。
@@ -179,10 +186,10 @@ internal fun UpdatePage(
         }
         else -> {
             // v547：刚进入页面、尚未检测时不要展示「已是最新版本」这类结论性文案，
-            // 大标题直接显示模块名；更新内容区留空，避免默认态就下结论。
+            // 大标题直接显示模块名；更新内容区显示当前版本 GitHub Release 说明。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
-            detail = ""
+            detail = state.currentNotes
         }
     }
 

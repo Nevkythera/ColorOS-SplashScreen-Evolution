@@ -32,6 +32,8 @@ internal data class UpdateState(
     val file: java.io.File? = null,
     /** 检测到的新版本（含更新说明）。 */
     val release: AppRelease? = null,
+    /** v547：当前版本的更新说明（GitHub Release body），页面默认态展示。 */
+    val currentNotes: String = "",
     /** 错误文案（非空时展示错误态）。 */
     val error: String? = null,
     /** v543：当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
@@ -57,8 +59,26 @@ internal class UpdateController(
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     private var job: Job? = null
+    /** v547：当前版本说明的独立请求，不与检测/下载共用单飞 Job。 */
+    private var notesJob: Job? = null
     private val prefs: SharedPreferences =
         context.getSharedPreferences("cse_update", Context.MODE_PRIVATE)
+
+    /**
+     * v547：进入检查更新页时加载当前版本的 Release 说明。
+     * 失败静默留空，不进入错误态，避免影响用户手动检测。
+     */
+    fun loadCurrentNotes() {
+        if (notesJob?.isActive == true) return
+        notesJob = scope.launch {
+            val notes = withContext(Dispatchers.IO) {
+                runCatching { AppUpdate.currentReleaseNotes(currentVersion) }.getOrDefault("")
+            }
+            if (notes.isNotBlank()) {
+                _state.value = _state.value.copy(currentNotes = notes)
+            }
+        }
+    }
 
     /**
      * 触发检测。
@@ -71,13 +91,18 @@ internal class UpdateController(
         if (!manual && !force && !dueForAutoCheck()) return
 
         job = scope.launch {
-            _state.value = UpdateState(visible = manual, checking = true)
+            _state.value = UpdateState(
+                visible = manual,
+                checking = true,
+                currentNotes = _state.value.currentNotes,
+            )
             try {
                 val release = withContext(Dispatchers.IO) { AppUpdate.latest(currentVersion) }
                 prefs.edit().putLong(KEY_LAST_AUTO_CHECK, System.currentTimeMillis()).apply()
                 _state.value = UpdateState(
                     visible = manual || release != null,
                     release = release,
+                    currentNotes = _state.value.currentNotes,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -85,6 +110,7 @@ internal class UpdateController(
                 _state.value = UpdateState(
                     visible = manual,
                     error = e.message?.takeIf { it.isNotBlank() } ?: "检测更新失败，请稍后重试",
+                    currentNotes = _state.value.currentNotes,
                 )
             }
         }
@@ -167,7 +193,12 @@ internal class UpdateController(
         job?.cancel()
         job = null
         job = scope.launch {
-            _state.value = UpdateState(visible = true, checking = true, debug = true)
+            _state.value = UpdateState(
+                visible = true,
+                checking = true,
+                debug = true,
+                currentNotes = _state.value.currentNotes,
+            )
             delay(DEBUG_CHECK_DELAY_MS)
 
             val source = java.io.File(context.applicationInfo.sourceDir)
@@ -176,6 +207,7 @@ internal class UpdateController(
                     visible = true,
                     error = context.getString(R.string.update_debug_source_missing),
                     debug = true,
+                    currentNotes = _state.value.currentNotes,
                 )
                 return@launch
             }
@@ -189,7 +221,12 @@ internal class UpdateController(
                 sha256 = "",
             )
             // 只推进到「发现新版本」；下载与安装交给「更新应用」按钮。
-            _state.value = UpdateState(visible = true, release = fakeRelease, debug = true)
+            _state.value = UpdateState(
+                visible = true,
+                release = fakeRelease,
+                debug = true,
+                currentNotes = _state.value.currentNotes,
+            )
         }
     }
 
@@ -247,7 +284,7 @@ internal class UpdateController(
     fun dismiss() {
         job?.cancel()
         job = null
-        _state.value = UpdateState()
+        _state.value = UpdateState(currentNotes = _state.value.currentNotes)
     }
 
     /** 安装失败：回到错误态但保留 release，允许重试下载。 */

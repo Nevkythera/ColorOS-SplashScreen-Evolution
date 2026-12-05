@@ -16,7 +16,7 @@
 -->
 <resources>
     <string name="app_name">CSE</string>
-    <string name="module_name">COS SplashScreen Evolution</string>
+    <string name="module_name">CSE</string>
     <string name="module_description">Customize the Splash Screen on ColorOS</string>
 
     <!-- Activation state -->

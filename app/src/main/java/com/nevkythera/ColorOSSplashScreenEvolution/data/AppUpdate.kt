@@ -87,6 +87,25 @@ internal object AppUpdate {
         return parse(raw, currentVersion)
     }
 
+    /**
+     * 读取**当前版本**的 Release 更新说明（v547）。
+     *
+     * 检查更新页刚进入时还没有「新版本」Release 可展示，这里按 versionName
+     * 请求 `releases/tags/v<当前版本>` 的 body，作为「更新内容」默认内容；
+     * 检测到新版本后，UI 再切到新版本 Release 的 body。
+     * 404 / 网络失败由调用方静默回退为空，不影响检测主流程。
+     */
+    internal fun currentReleaseNotes(currentVersion: String): String {
+        val version = normalizeVersion(currentVersion)
+        val raw = fetch(
+            "https://api.github.com/repos/$UPDATE_REPOSITORY/releases/tags/v$version",
+            currentVersion,
+        )
+        val root = JSONObject(raw)
+        if (root.optBoolean("draft") || root.optBoolean("prerelease")) return ""
+        return root.optString("body").ifBlank { "此版本未提供更新说明" }
+    }
+
     private fun fetch(url: String, currentVersion: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {

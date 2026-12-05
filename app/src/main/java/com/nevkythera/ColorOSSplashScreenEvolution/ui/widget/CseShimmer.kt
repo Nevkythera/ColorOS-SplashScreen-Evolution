@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -12,7 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.clip
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalCouiMonet
@@ -98,8 +99,10 @@ fun Modifier.cseShimmer(shape: Shape): Modifier {
             start = Offset(centerX - halfBand, 0f),
             end = Offset(centerX + halfBand, h),
         )
-        // 只裁亮带，不裁正文文字。
-        clip(shape) { drawRect(brush = brush) }
+        // 只裁亮带到组件矩形内，不裁正文文字。
+        // 新版 Compose（UI 1.13）已移除 DrawScope.clip(shape)，改用 clipRect；
+        // shape 由外层卡片容器自身裁剪，亮带是叠加层，矩形裁剪即可防溢出。
+        clipRect { drawRect(brush = brush) }
     }
 }
 

@@ -139,7 +139,7 @@ private fun WelcomePage(onNext: () -> Unit) {
             text = androidx.compose.ui.res.stringResource(R.string.guide_welcome_title),
             style = COUITheme.textStyles.headlineL,
             fontWeight = FontWeight.Bold,
-            color = COUITheme.colorScheme.onBackground,
+            color = COUITheme.colorScheme.labelPrimary,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -210,7 +210,7 @@ private fun PermissionPage(onSkip: () -> Unit, onNext: () -> Unit) {
             text = androidx.compose.ui.res.stringResource(R.string.guide_perm_title),
             style = COUITheme.textStyles.headlineM,
             fontWeight = FontWeight.Bold,
-            color = COUITheme.colorScheme.onBackground,
+            color = COUITheme.colorScheme.labelPrimary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         CouiText(
@@ -282,7 +282,7 @@ private fun PermissionRow(name: String, desc: String, granted: Boolean) {
                 text = name,
                 style = COUITheme.textStyles.bodyXL,
                 fontWeight = FontWeight.Medium,
-                color = COUITheme.colorScheme.onSurface,
+                color = COUITheme.colorScheme.labelPrimary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             CouiText(

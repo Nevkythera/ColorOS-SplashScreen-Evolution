@@ -460,12 +460,6 @@
     <string name="lsp_status_unknown">无法确认启用状态</string>
     <string name="lsp_status_waiting_connection">已启用，等待框架连接</string>
     <string name="lsp_status_waiting_restart">已启用，需要重启系统</string>
-    <string name="onboarding_agreement_authorization_check">我确认有权管理本设备及相关账户</string>
-    <string name="onboarding_agreement_authorization_summary">仅确认你有权使用本机及相关账户，不会额外申请权限</string>
-    <string name="onboarding_agreement_authorization_title">设备归属与使用资格确认</string>
-    <string name="onboarding_agreement_esim_check">我同意仅在合法、已获授权的情况下使用 eSIM 与网络功能</string>
-    <string name="onboarding_agreement_esim_summary">严禁用于电诈、身份冒用、非法写卡或未授权访问</string>
-    <string name="onboarding_agreement_esim_title">eSIM 与网络安全合规协议</string>
     <string name="onboarding_agreement_licenses_check">我已查看《开源软件与许可证声明》</string>
     <string name="onboarding_agreement_licenses_summary">CSE 与第三方组件分别依照各自许可证提供</string>
     <string name="onboarding_agreement_licenses_title">开源软件与许可证声明</string>
@@ -480,7 +474,7 @@
     <string name="onboarding_agreement_terms_title">使用条款与高风险功能声明</string>
     <string name="onboarding_agreements_accept_all">我已阅读并同意上述全部协议与声明</string>
     <string name="onboarding_agreements_required">请先阅读并同意所有必需协议，再继续激活</string>
-    <string name="onboarding_agreements_summary">点按标题展开六份协议，阅读后统一确认即可继续</string>
+    <string name="onboarding_agreements_summary">点按标题展开四份协议，阅读后统一确认即可继续</string>
     <string name="onboarding_agreements_title">协议与声明</string>
     <string name="onboarding_appearance_style_summary">选择激活完成后使用的应用外观风格</string>
     <string name="onboarding_appearance_style_title">外观风格</string>

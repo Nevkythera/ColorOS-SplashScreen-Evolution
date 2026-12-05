@@ -461,12 +461,6 @@
     <string name="lsp_status_unknown">Unable to confirm module status</string>
     <string name="lsp_status_waiting_connection">Enabled, waiting for framework connection</string>
     <string name="lsp_status_waiting_restart">Enabled, restart the system</string>
-    <string name="onboarding_agreement_authorization_check">I confirm that I am authorized to manage this device and its accounts</string>
-    <string name="onboarding_agreement_authorization_summary">This only confirms your right to use the device and its accounts; it grants no extra permission</string>
-    <string name="onboarding_agreement_authorization_title">Device ownership and eligibility</string>
-    <string name="onboarding_agreement_esim_check">I agree to use eSIM and network features lawfully and only with authorization</string>
-    <string name="onboarding_agreement_esim_summary">Never use these features for fraud, identity misuse, or unauthorized access</string>
-    <string name="onboarding_agreement_esim_title">eSIM and network security agreement</string>
     <string name="onboarding_agreement_licenses_check">I have reviewed the Open-source Software and License Notice</string>
     <string name="onboarding_agreement_licenses_summary">CSE and its third-party components remain under their own licenses</string>
     <string name="onboarding_agreement_licenses_title">Open-source software and licenses</string>
@@ -481,7 +475,7 @@
     <string name="onboarding_agreement_terms_title">Terms and high-risk feature notice</string>
     <string name="onboarding_agreements_accept_all">I have read and accept all agreements and notices above</string>
     <string name="onboarding_agreements_required">Please read and accept all required agreements before continuing</string>
-    <string name="onboarding_agreements_summary">Tap a title to expand each of the six agreements, then confirm them together to continue</string>
+    <string name="onboarding_agreements_summary">Tap a title to expand each of the four agreements, then confirm them together to continue</string>
     <string name="onboarding_agreements_title">Agreements and notices</string>
     <string name="onboarding_appearance_style_summary">Choose the app appearance to use after setup</string>
     <string name="onboarding_appearance_style_title">Appearance style</string>

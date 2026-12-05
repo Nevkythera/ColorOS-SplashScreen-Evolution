@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
@@ -81,7 +82,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,6 +157,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMo
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.RadioButton
@@ -202,7 +203,6 @@ private val ActivationSurfacePressed = Color.White.copy(alpha = 0.93f)
 private val ActivationSurfaceSelected = Color(0xFFE8F1FF)
 private val ActivationSurfaceDisabled = Color.White.copy(alpha = 0.44f)
 private val ActivationCapsuleSurface = Color.Black.copy(alpha = 0.0784f)
-private val ActivationCapsuleSurfacePressed = Color.Black.copy(alpha = 0.14f)
 private val ActivationCapsuleSurfaceDisabled = Color.Black.copy(alpha = 0.04f)
 
 /**
@@ -315,22 +315,10 @@ private val agreementRows = listOf(
         R.string.onboarding_agreement_privileged_summary,
     ),
     AgreementUi(
-        Agreement.EsimNetworkSecurity,
-        R.string.onboarding_agreement_esim_title,
-        R.string.onboarding_agreement_esim_check,
-        R.string.onboarding_agreement_esim_summary,
-    ),
-    AgreementUi(
         Agreement.OpenSourceLicenses,
         R.string.onboarding_agreement_licenses_title,
         R.string.onboarding_agreement_licenses_check,
         R.string.onboarding_agreement_licenses_summary,
-    ),
-    AgreementUi(
-        Agreement.DeviceAuthorization,
-        R.string.onboarding_agreement_authorization_title,
-        R.string.onboarding_agreement_authorization_check,
-        R.string.onboarding_agreement_authorization_summary,
     ),
 )
 
@@ -364,9 +352,9 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
     val initialSnapshot = remember(context) { OnboardingPreferences.read(context) }
     var step by remember { mutableStateOf(initialSnapshot.draftStep) }
-    var welcomeIntroFinished by rememberSaveable {
-        mutableStateOf(initialSnapshot.draftStep != DraftStep.Welcome)
-    }
+    // 步骤是会话状态：进程重启后 initialSnapshot.draftStep 恒为 Welcome，
+    // 这里也用 remember（不是 rememberSaveable），避免系统保存的旧标记跳过开场动画。
+    var welcomeIntroFinished by remember { mutableStateOf(false) }
     val agreementState = remember {
         mutableStateMapOf<Agreement, Boolean>().also { state ->
             Agreement.entries.forEach { agreement ->
@@ -3007,34 +2995,32 @@ private fun C17MorphArrowButton(
     }
     val bottomMargin = if (progress <= 2f / 3f) 0f else 120f * phase3
     val ready = visible && enabled && progress >= 0.999f
-    val interaction = rememberGuideInteractionState()
-    val surface = guideSurfaceColor(
-        state = interaction,
-        enabled = ready,
-        base = ActivationCapsuleSurface,
-        pressed = ActivationCapsuleSurfacePressed,
-        disabled = ActivationCapsuleSurfaceDisabled,
-    )
 
+    // 首末页的特殊大箭头按钮改用 COUI 官方 Button：按压缩放、拖拽橡皮筋、面积守恒形变、
+    // 官方 press/hover 遮罩与焦点描边全部由官方实现提供（内部 couiTouchMotion），
+    // 不再用 guideInteractive 的近似实现。material=None 关闭材质层，保留官方按压语义，
+    // 同时避开 COUI 材质 backdrop 采样导致的 RenderThread 自引用环。
     Box(modifier = modifier.fillMaxSize()) {
-        Box(
+        Button(
+            onClick = onClick,
+            enabled = ready,
+            colors = ButtonDefaults.buttonColors(
+                color = ActivationCapsuleSurface,
+                disabledColor = ActivationCapsuleSurfaceDisabled,
+            ),
+            material = ButtonMaterial.None,
+            materialBackdrop = false,
+            cornerRadius = Dp.Unspecified,
+            minWidth = 0.dp,
+            minHeight = 0.dp,
+            insideMargin = PaddingValues(0.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .offset(y = (translationY - bottomMargin).dp)
                 .width(width.dp)
                 .height(height.dp)
-                // clip 前置到 guideInteractive 之前，让按压 indication 也被裁成圆形。
-                .clip(CircleShape)
-                .guideInteractive(
-                    state = interaction,
-                    onClick = onClick,
-                    enabled = ready,
-                    role = Role.Button,
-                    onClickLabel = contentDescription,
-                )
                 .graphicsLayer(alpha = if (visible) 1f else 0f)
-                .background(surface),
-            contentAlignment = Alignment.Center,
+                .semantics { contentDescription = contentDescription },
         ) {
             Image(
                 painter = painterResource(R.drawable.c17_arrow_next),
@@ -3057,15 +3043,20 @@ private fun C17FixedArrowButton(
     modifier: Modifier = Modifier,
 ) {
     val ready = visible && enabled
-    val interaction = rememberGuideInteractionState()
-    val surface = guideSurfaceColor(
-        state = interaction,
+    // 完成页大箭头按钮同样改用官方 Button，交互语义与首页一致。
+    Button(
+        onClick = onClick,
         enabled = ready,
-        base = ActivationCapsuleSurface,
-        pressed = ActivationCapsuleSurfacePressed,
-        disabled = ActivationCapsuleSurfaceDisabled,
-    )
-    Box(
+        colors = ButtonDefaults.buttonColors(
+            color = ActivationCapsuleSurface,
+            disabledColor = ActivationCapsuleSurfaceDisabled,
+        ),
+        material = ButtonMaterial.None,
+        materialBackdrop = false,
+        cornerRadius = Dp.Unspecified,
+        minWidth = 0.dp,
+        minHeight = 0.dp,
+        insideMargin = PaddingValues(0.dp),
         modifier = modifier
             .offset(y = (-120).dp)
             .width(160.dp)
@@ -3073,18 +3064,8 @@ private fun C17FixedArrowButton(
             .onGloballyPositioned { coordinates ->
                 onBoundsChanged(coordinates.boundsInRoot())
             }
-            // clip 前置到 guideInteractive 之前，让按压 indication 也被裁成圆形。
-            .clip(CircleShape)
-            .guideInteractive(
-                state = interaction,
-                onClick = onClick,
-                enabled = ready,
-                role = Role.Button,
-                onClickLabel = contentDescription,
-            )
             .graphicsLayer(alpha = if (visible) 1f else 0f)
-            .background(surface),
-        contentAlignment = Alignment.Center,
+            .semantics { contentDescription = contentDescription },
     ) {
         Image(
             painter = painterResource(R.drawable.c17_arrow_next),

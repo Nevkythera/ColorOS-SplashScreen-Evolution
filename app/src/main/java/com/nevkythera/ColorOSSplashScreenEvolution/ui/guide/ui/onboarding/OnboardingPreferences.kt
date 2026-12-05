@@ -25,14 +25,6 @@ object OnboardingPreferences {
         Lsposed("lsposed"),
         Complete("complete"),
         ;
-
-        companion object {
-            internal fun fromPersistedValue(value: String?): DraftStep =
-                when (value) {
-                    "personalization" -> Migration
-                    else -> entries.firstOrNull { it.persistedValue == value } ?: Welcome
-                }
-        }
     }
 
     /** Every entry is required before [complete] can succeed. */
@@ -43,9 +35,7 @@ object OnboardingPreferences {
         TermsAndRisk(1L shl 0, R.raw.onboarding_agreement_terms),
         Privacy(1L shl 1, R.raw.onboarding_agreement_privacy),
         PrivilegedAccess(1L shl 2, R.raw.onboarding_agreement_privileged),
-        EsimNetworkSecurity(1L shl 3, R.raw.onboarding_agreement_esim),
-        OpenSourceLicenses(1L shl 4, R.raw.onboarding_agreement_licenses),
-        DeviceAuthorization(1L shl 5, R.raw.onboarding_agreement_authorization),
+        OpenSourceLicenses(1L shl 3, R.raw.onboarding_agreement_licenses),
     }
 
     data class Snapshot(
@@ -85,12 +75,8 @@ object OnboardingPreferences {
             completed = versionsAreCurrent &&
                 allAgreementsAccepted &&
                 preferences.getBoolean(KEY_COMPLETED, false),
-            draftStep = normalizedDraftStep(
-                schemaVersion = schemaVersion,
-                policyVersion = policyVersion,
-                persistedValue = preferences.getString(KEY_DRAFT_STEP, null),
-                allAgreementsAccepted = allAgreementsAccepted,
-            ),
+            // 步骤记录永不持久化：未完成向导时每次进入（包括进程重启）都从第一页开始。
+            draftStep = DraftStep.Welcome,
             acceptedAgreements = acceptedAgreements,
             allowBackgroundUpdateChecks = preferences.getBoolean(
                 KEY_ALLOW_BACKGROUND_UPDATE_CHECKS,
@@ -120,11 +106,7 @@ object OnboardingPreferences {
     internal fun readDraftAgreementIndex(preferences: SharedPreferences?): Int = runCatching {
         if (preferences == null) return@runCatching 0
         val snapshot = read(preferences)
-        val storedStep = DraftStep.fromPersistedValue(preferences.getString(KEY_DRAFT_STEP, null))
-        if (snapshot.policyVersion != CURRENT_POLICY_VERSION ||
-            (storedStep in POST_AGREEMENT_STEPS && !snapshot.allRequiredAgreementsAccepted)) {
-            return@runCatching firstMissingAgreementIndex(snapshot) ?: 0
-        }
+        if (snapshot.policyVersion != CURRENT_POLICY_VERSION) return@runCatching 0
         preferences.getInt(KEY_DRAFT_AGREEMENT_INDEX, 0)
             .coerceIn(0, Agreement.entries.lastIndex)
     }.getOrDefault(0)
@@ -139,7 +121,6 @@ object OnboardingPreferences {
         edit(preferences) {
             putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
             putInt(KEY_POLICY_VERSION, CURRENT_POLICY_VERSION)
-            putString(KEY_DRAFT_STEP, DraftStep.Agreements.persistedValue)
             putInt(
                 KEY_DRAFT_AGREEMENT_INDEX,
                 index.coerceIn(0, Agreement.entries.lastIndex),
@@ -149,15 +130,14 @@ object OnboardingPreferences {
     fun saveDraftStep(context: Context, step: DraftStep): Boolean =
         saveDraftStep(preferencesOrNull(context), step)
 
+    /**
+     * 只落版本标记，不落当前步骤。步骤是纯会话状态：未完成向导时进程重启一律从 Welcome 开始。
+     * 保留写入是为了延续“落盘失败要阻断翻页”的既有语义。
+     */
     internal fun saveDraftStep(preferences: SharedPreferences?, step: DraftStep): Boolean =
         edit(preferences) {
             putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
-            // A draft page belongs to the current policy flow even before the user accepts any
-            // agreement. Without this marker an Activity recreation (for example, after changing
-            // language) treats every pre-agreement page as a stale-policy draft and jumps straight
-            // to Agreements.
             putInt(KEY_POLICY_VERSION, CURRENT_POLICY_VERSION)
-            putString(KEY_DRAFT_STEP, step.persistedValue)
         }
 
     fun isAgreementAccepted(context: Context, agreement: Agreement): Boolean =
@@ -270,7 +250,6 @@ object OnboardingPreferences {
                 .putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
                 .putInt(KEY_POLICY_VERSION, CURRENT_POLICY_VERSION)
                 .putBoolean(KEY_ALLOW_BACKGROUND_UPDATE_CHECKS, allowBackgroundUpdateChecks)
-                .putString(KEY_DRAFT_STEP, DraftStep.Complete.persistedValue)
                 .putLong(KEY_COMPLETED_AT_MILLIS, completedAtMillis)
                 // SharedPreferences commits the editor as one change.
                 .putBoolean(KEY_COMPLETED, true)
@@ -315,24 +294,6 @@ object OnboardingPreferences {
 
     private fun hasAllAgreements(mask: Long): Boolean = mask and ALL_AGREEMENTS_MASK == ALL_AGREEMENTS_MASK
 
-    private fun normalizedDraftStep(
-        schemaVersion: Int,
-        policyVersion: Int,
-        persistedValue: String?,
-        allAgreementsAccepted: Boolean,
-    ): DraftStep {
-        if (schemaVersion != CURRENT_SCHEMA_VERSION) return DraftStep.Welcome
-        val persistedStep = DraftStep.fromPersistedValue(persistedValue)
-        if (
-            policyVersion != CURRENT_POLICY_VERSION &&
-            persistedStep != DraftStep.Welcome
-        ) {
-            return DraftStep.Agreements
-        }
-        if (persistedStep in POST_AGREEMENT_STEPS && !allAgreementsAccepted) return DraftStep.Agreements
-        return persistedStep
-    }
-
     private fun preferencesOrNull(context: Context): SharedPreferences? = runCatching {
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }.getOrNull()
@@ -361,9 +322,8 @@ object OnboardingPreferences {
         mask or agreement.persistedBit
     }
 
-    private val POST_AGREEMENT_STEPS = setOf(DraftStep.RootAccess, DraftStep.Lsposed, DraftStep.Complete)
     private val COMPLETION_KEYS = setOf(
-        KEY_ALLOW_BACKGROUND_UPDATE_CHECKS, KEY_DRAFT_STEP, KEY_COMPLETED_AT_MILLIS, KEY_COMPLETED,
+        KEY_ALLOW_BACKGROUND_UPDATE_CHECKS, KEY_COMPLETED_AT_MILLIS, KEY_COMPLETED,
     )
     private val AGREEMENT_KEYS = setOf(
         KEY_SCHEMA_VERSION, KEY_POLICY_VERSION, KEY_ACCEPTED_AGREEMENTS, KEY_COMPLETED, KEY_COMPLETED_AT_MILLIS,
@@ -373,7 +333,6 @@ object OnboardingPreferences {
     private const val KEY_POLICY_VERSION = "policy_version"
     private const val KEY_COMPLETED = "completed"
     private const val KEY_COMPLETED_AT_MILLIS = "completed_at_millis"
-    private const val KEY_DRAFT_STEP = "draft_step"
     private const val KEY_DRAFT_AGREEMENT_INDEX = "draft_agreement_index"
     private const val KEY_ACCEPTED_AGREEMENTS = "accepted_agreements"
     private const val KEY_ALLOW_BACKGROUND_UPDATE_CHECKS = "allow_background_update_checks"

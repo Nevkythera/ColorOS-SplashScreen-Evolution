@@ -4,7 +4,6 @@ import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
@@ -81,11 +80,49 @@ internal class AnimationHapticOutput(context: Context) {
 
     fun play(waveform: AnimationHapticWaveform) {
         val device = vibrator ?: return
-        val effect = VibrationEffect.createWaveform(waveform.timings, waveform.amplitudes, -1)
+        // 显式写 VibrationAttributes.USAGE_TOUCH 时，ColorOS 会按触控反馈等级把
+        // createWaveform 的逐段强度统一压平成 0 / max，渐强渐弱完全丢失。
+        // HE 路径已经用单参 vibrate()，fallback 也对齐为单参，让效果自身的包络生效。
+        val effect = if (device.hasAmplitudeControl()) {
+            VibrationEffect.createWaveform(waveform.timings, waveform.amplitudes, -1)
+        } else {
+            // 硬件只支持开 / 关时，把强度包络编码成小时间片上的占空比，
+            // 仍然能保留可感知的渐强渐弱，而不是只剩两档。
+            val binary = binaryEnvelope(waveform)
+            VibrationEffect.createWaveform(binary.timings, binary.amplitudes, -1)
+        }
         synchronized(lock) {
-            device.vibrate(effect, attributes)
+            device.vibrate(effect)
             activeOutput = this
         }
+    }
+
+    private fun binaryEnvelope(waveform: AnimationHapticWaveform): AnimationHapticWaveform {
+        val timings = mutableListOf<Long>()
+        val amplitudes = mutableListOf<Int>()
+        waveform.timings.forEachIndexed { index, duration ->
+            val amplitude = waveform.amplitudes[index]
+            if (amplitude <= 0) {
+                timings += duration
+                amplitudes += 0
+                return@forEachIndexed
+            }
+            var remaining = duration
+            while (remaining > 0) {
+                val slot = minOf(PwmSlotMillis, remaining)
+                val on = (slot * amplitude + 127) / 255
+                if (on > 0) {
+                    timings += on
+                    amplitudes += 255
+                }
+                if (slot - on > 0) {
+                    timings += slot - on
+                    amplitudes += 0
+                }
+                remaining -= slot
+            }
+        }
+        return AnimationHapticWaveform(timings.toLongArray(), amplitudes.toIntArray())
     }
 
     fun stop() {
@@ -98,8 +135,8 @@ internal class AnimationHapticOutput(context: Context) {
     }
 
     private companion object {
+        const val PwmSlotMillis = 4L
         val lock = Any()
-        val attributes = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
         var activeOutput: AnimationHapticOutput? = null
     }
 }

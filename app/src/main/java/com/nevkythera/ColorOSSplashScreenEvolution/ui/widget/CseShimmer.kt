@@ -12,8 +12,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.clipRect
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalCouiMonet
@@ -61,8 +62,8 @@ fun cseShimmerHighlight(): Color {
  *
  * v551 两点改动：
  *  1. **显示即从 0 开始**：改用 [rememberInfiniteTransition] 自驱，不再读全局帧时钟；
- *  2. **亮带单独裁剪**：`clip(shape)` 只包住亮带绘制，不再套住整条 modifier 链 ——
- *     正文列表文字因此不会被卡片圆角裁切（用户明确要求）。
+ *  2. **亮带单独按形状绘制**：把亮带渐变直接填充进 `shape` 生成的圆角路径，不再套住整条
+ *     modifier 链 —— 正文列表文字不会被卡片圆角裁切（用户明确要求），而扫光本身被圆角裁切。
  */
 @Composable
 fun Modifier.cseShimmer(shape: Shape): Modifier {
@@ -99,10 +100,17 @@ fun Modifier.cseShimmer(shape: Shape): Modifier {
             start = Offset(centerX - halfBand, 0f),
             end = Offset(centerX + halfBand, h),
         )
-        // 只裁亮带到组件矩形内，不裁正文文字。
-        // 新版 Compose（UI 1.13）已移除 DrawScope.clip(shape)，改用 clipRect；
-        // shape 由外层卡片容器自身裁剪，亮带是叠加层，矩形裁剪即可防溢出。
-        clipRect { drawRect(brush = brush) }
+        // 把亮带渐变直接填充到 shape 对应的圆角路径里：亮带本身被圆角裁切，
+        // 而正文文字仍是普通 drawContent()，不会被卡片圆角裁切。
+        // Compose UI 1.13 移除了 DrawScope.clip(shape)，这里用 createOutline + drawPath
+        // 实现同一效果，且只作用于亮带这一层。
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val bandPath = when (outline) {
+            is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+            is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+            is Outline.Generic -> outline.path
+        }
+        drawPath(path = bandPath, brush = brush)
     }
 }
 

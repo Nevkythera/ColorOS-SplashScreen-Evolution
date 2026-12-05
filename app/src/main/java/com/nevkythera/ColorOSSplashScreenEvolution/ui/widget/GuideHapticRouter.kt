@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -32,8 +31,11 @@ internal class GuideHapticRouter private constructor(private val context: Contex
     })
     private val output = AnimationHapticOutput(context)
     private val waves = mutableMapOf<Int, AnimationHapticPattern>()
-    private val prefs = context.getSharedPreferences("guide_haptic_compat", Context.MODE_PRIVATE)
-    private var disabled = prefs.getString("unsupported_build", null) == Build.FINGERPRINT
+    // 不再把「本机不支持 RichTap」写进 SharedPreferences。之前一次 prepare 失败会让
+    // 同一 fingerprint 的后续所有启动都永久走 fallback，而 fallback 在 ColorOS 上会把
+    // 强度压成 0 / max，表现为「震动只有两档」。现在只在本进程内记忆失败状态，
+    // 下次启动仍会重新尝试 HE，保留完整包络。
+    private var disabled = false
     private var active: Track? = null
     private var sequence = 0
     private var connection: Connection? = null
@@ -103,10 +105,7 @@ internal class GuideHapticRouter private constructor(private val context: Contex
 
     private fun fallback(disableOnThisBuild: Boolean) {
         handler.removeCallbacks(timeout)
-        if (disableOnThisBuild) {
-            disabled = true
-            prefs.edit().putString("unsupported_build", Build.FINGERPRINT).apply()
-        }
+        if (disableOnThisBuild) disabled = true
         active?.let { sendStop(it.sequence) }
         disconnect()
         active?.let(::playWave)

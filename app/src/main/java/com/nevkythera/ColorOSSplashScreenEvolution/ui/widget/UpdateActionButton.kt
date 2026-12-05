@@ -47,11 +47,10 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v553）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
+ * - **COUI（v554）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），按钮材质固定
  *   [ButtonMaterial.None]（不进 COUI contentButtonMaterial shader 路径），且**不读**
- *   `LocalMaterialBackdrop`（见下方栈溢出根因说明）；配色用官方半透明次要按钮色，
- *   按压反馈与 `insideMargin` 仍走 COUI 默认。
- *   - 默认态：官方次要按钮 [ButtonDefaults.buttonColors]（secondaryButton 半透明底色）；
+ *   `LocalMaterialBackdrop`（见下方栈溢出根因说明）；按压反馈与 `insideMargin` 仍走 COUI 默认。
+ *   - 默认态：完全透明无底色（[ButtonDefaults.buttonColorsTransparent]，只留文字/进度圈与按压反馈）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
@@ -129,17 +128,23 @@ private fun CouiUpdateActionButton(
         label = "cse_update_download_progress",
     )
 
-    // v547：默认态用官方次要按钮配色（secondaryButton 半透明底色），不是全透明无边框。
-    val secondaryColors = ButtonDefaults.buttonColors()
+    // v554：正常态去掉不透明色块，容器色全透明，只保留文字/进度圈与 COUI 原生按压反馈。
+    // buttonColorsTransparent + ButtonMaterial.None 是历史验证过的组合：
+    // 不进 COUI contentButtonMaterial shader，也不采样 backdrop，不会重建合成环。
+    val transparentColors = ButtonDefaults.buttonColorsTransparent(
+        color = Color.Transparent,
+        disabledColor = Color.Transparent,
+        contentColor = COUITheme.colorScheme.labelPrimary,
+        disabledContentColor = COUITheme.colorScheme.labelSecondary,
+    )
     val accentColors = ButtonDefaults.buttonColorsPrimary()
     val colors = when {
-        downloading -> secondaryColors
+        downloading -> transparentColors
         accent && enabled -> accentColors
-        else -> secondaryColors
+        else -> transparentColors
     }
 
     // v553：不再手动读 LocalMaterialBackdrop 画亚克力 —— 见函数 KDoc 的栈溢出根因。
-    // 官方 secondaryButton 配色自带半透明质感，配合 None 材质既有观感又不建合成环。
 
     val trackColor = COUITheme.colorScheme.secondary
     val progressColor = COUITheme.colorScheme.primary
@@ -153,7 +158,7 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // v553：官方 Button + None 材质 + 官方半透明配色；不采样 backdrop（避免合成环）。
+    // v553：官方 Button + None 材质 + 透明配色；不采样 backdrop（避免合成环）。
     // 进度色块仍走自绘覆盖其上，按压反馈走 COUI 原生 Button。
     CouiButton(
         onClick = onClick,

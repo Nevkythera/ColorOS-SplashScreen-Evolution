@@ -14,7 +14,9 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 545
+        versionCode = 546
+        // v546：COUI 检查更新按钮默认态改为官方次要按钮透明亚克力材质；
+        //       versionName 升级到 2.2.15，用于 GitHub Release 更新检测测试。
         // v545：COUI 检查更新按钮改用官方 Button + None 材质绕开材质 shader 崩溃；
         //       M3E 按钮颜色与透明度在所有状态保持不变。
         // v544：调试入口只模拟检测到更新，下载/安装统一由「更新应用」按钮触发；
@@ -28,7 +30,7 @@ android {
         // v536：重启菜单改用 COUI 原生 OverlayListDialog；修应用列表顶栏硬切模糊；
         //       恢复顶栏 action 按钮按压形变（屏蔽整栏 draggable）；应用列表行控件全量 COUI 化。
         //       v535：COUI 悬浮底栏随容器滚动显隐（复用原生 FloatingNavigationBar 的 visible）。
-        versionName = "2.2.14"
+        versionName = "2.2.15"
 
         // 仅打包 arm64-v8a 原生库
         ndk {

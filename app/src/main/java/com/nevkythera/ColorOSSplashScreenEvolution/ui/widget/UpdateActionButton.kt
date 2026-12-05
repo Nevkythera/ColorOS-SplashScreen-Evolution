@@ -43,10 +43,10 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v545）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），材质固定
- *   [ButtonMaterial.None]（关闭 contentButtonMaterial shader），按压反馈与 `insideMargin` 全走 COUI 默认，
+ * - **COUI（v546）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），材质固定
+ *   [ButtonMaterial.Secondary]（官方次要按钮透明亚克力材质），按压反馈与 `insideMargin` 全走 COUI 默认，
  *   本文件不再自定义圆角脉冲形变，也不再注入 `couiTouchFeedback`。
- *   - 默认态：透明（[ButtonDefaults.buttonColorsTransparent]）；
+ *   - 默认态：官方次要按钮 [ButtonDefaults.buttonColors]（secondaryButton 透明亚克力）；
  *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
@@ -90,11 +90,11 @@ internal fun UpdateActionButton(
 /**
  * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v545：材质固定为 [ButtonMaterial.None]，即完全关闭 COUI contentButtonMaterial
- * shader 路径，只保留官方 Button 的形状、按压反馈与内容排版。反编译 COUI
- * 2.1.0 确认 `Auto` 会把强调色推导成 `Primary`、`Transparent` 也会进入
- * shader 分支；两都会在「检查到更新」切换配色时触发真机崩溃。`None` 映射到
- * `null` materialType，是官方 Button 提供的无材质通道。
+ * v546：材质固定为 [ButtonMaterial.Secondary]，对应 COUI 官方次要按钮的透明
+ * 亚克力效果；不再用 [ButtonMaterial.None] 的无边框通道。默认配色也改回官方
+ * [ButtonDefaults.buttonColors]（secondaryButton/disabledSecondaryButton），
+ * 保持 ColorOS 17 原生次要按钮观感。检查到更新时仅切强调色，材质仍保持
+ * Secondary，避免材质类型来回切换。
  */
 @Composable
 private fun CouiUpdateActionButton(
@@ -116,22 +116,13 @@ private fun CouiUpdateActionButton(
         label = "cse_update_download_progress",
     )
 
-    val transparentColors = ButtonDefaults.buttonColorsTransparent(
-        color = Color.Transparent,
-        disabledColor = Color.Transparent,
-        contentColor = COUITheme.colorScheme.labelPrimary,
-        disabledContentColor = COUITheme.colorScheme.labelSecondary,
-    )
-    val accentColors = ButtonDefaults.buttonColorsPrimary(
-        color = COUITheme.colorScheme.primary,
-        disabledColor = COUITheme.colorScheme.primary.copy(alpha = 0.38f),
-        contentColor = COUITheme.colorScheme.onPrimary,
-        disabledContentColor = COUITheme.colorScheme.onPrimary.copy(alpha = 0.38f),
-    )
+    // v546：默认态用官方次要按钮配色（secondaryButton 透明亚克力），不是全透明无边框。
+    val secondaryColors = ButtonDefaults.buttonColors()
+    val accentColors = ButtonDefaults.buttonColorsPrimary()
     val colors = when {
-        downloading -> transparentColors
+        downloading -> secondaryColors
         accent && enabled -> accentColors
-        else -> transparentColors
+        else -> secondaryColors
     }
 
     val trackColor = COUITheme.colorScheme.secondary
@@ -146,12 +137,12 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // v545：官方 Button + 官方 None 材质，彻底绕开 shader；不再用 Auto/Transparent。
+    // v546：官方 Button + 官方 Secondary 材质，即用户要求的透明亚克力次要按钮。
     // 按压反馈与圆角仍走 COUI 原生 Button，不注入自定义 indication。
     CouiButton(
         onClick = onClick,
         colors = colors,
-        material = ButtonMaterial.None,
+        material = ButtonMaterial.Secondary,
         modifier = modifier
             .fillMaxWidth()
             .height(UpdateButtonHeight)

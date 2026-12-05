@@ -44,6 +44,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eMorphLoadingBar
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.UpdateActionButton
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -301,6 +302,16 @@ internal fun UpdatePage(
 
             Spacer(modifier = Modifier.height(28.dp))
 
+            // v544：M3E 专用变形加载条 —— 检测中不确定态、下载中确定态；
+            // 放在「更新内容」上方，按钮淡出后由它承接当前进度反馈。
+            if (!isCoui && (state.checking || state.downloading)) {
+                M3eMorphLoadingBar(
+                    progress = if (state.downloading) state.downloadFraction else null,
+                    modifier = Modifier.padding(horizontal = 28.dp),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             // ---- ③ 更新内容 ----
             Column(
                 modifier = Modifier
@@ -343,13 +354,14 @@ internal fun UpdatePage(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // ---- ④ 底部主按钮（v543：填满宽度；COUI 原生 CouiButton + 下载色块进度条）----
+            // ---- ④ 底部主按钮（COUI 原生 CouiButton；M3E 按下后 300ms 淡出）----
             UpdateActionButton(
                 text = buttonText,
                 onClick = buttonAction,
                 enabled = buttonEnabled,
                 accent = buttonAccent,
                 downloadProgress = buttonProgress,
+                fadeOut = state.checking || state.downloading,
             )
 
             Spacer(modifier = Modifier.height(16.dp))

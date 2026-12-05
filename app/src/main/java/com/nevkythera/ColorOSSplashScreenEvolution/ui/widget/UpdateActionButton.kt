@@ -3,6 +3,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawRoundRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,11 +54,12 @@ private val UpdateButtonHeight = 56.dp
  *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
  *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束。
  *
- * - **M3E**：保持 v542 实现不变（高亮配色 + 两段圆角按压形变），
- *   待后续单独提出修改方案。
+ * - **M3E（v544）**：高亮配色 + 两段圆角按压形变；当页面进入检测/下载态时，
+ *   按钮在 300ms 内淡出（保留布局占位，避免正文跳动），退出该态后淡入。
  *
  * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
  * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
+ * @param fadeOut M3E 专用：检测/下载期间淡出按钮，COUI 分支忽略。
  */
 @Composable
 internal fun UpdateActionButton(
@@ -66,6 +69,7 @@ internal fun UpdateActionButton(
     enabled: Boolean = true,
     accent: Boolean = false,
     downloadProgress: Float? = null,
+    fadeOut: Boolean = false,
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiUpdateActionButton(
@@ -82,6 +86,7 @@ internal fun UpdateActionButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            fadeOut = fadeOut,
         )
     }
 }
@@ -193,16 +198,27 @@ private fun Modifier.downloadBlockProgress(
     }
 }
 
-/** M3E：保持 v542 实现（高亮配色 + 两段圆角按压形变），本次不改。 */
+/** M3E：高亮配色 + 两段圆角按压形变；检测/下载态 300ms 淡出。 */
 @Composable
 private fun M3eUpdateActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
+    fadeOut: Boolean,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+
+    // v544：按下后由页面切到检测/下载态，这里用 300ms 补间淡出按钮本体；
+    // 只动 alpha 不动可见性/布局，正文与底部间距保持稳定。
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(fadeOut) {
+        alpha.animateTo(
+            targetValue = if (fadeOut) 0f else 1f,
+            animationSpec = tween(durationMillis = 300),
+        )
+    }
 
     val radius = remember { Animatable(28f) }
     LaunchedEffect(pressed) {
@@ -236,6 +252,7 @@ private fun M3eUpdateActionButton(
             .height(UpdateButtonHeight)
             .clip(shape)
             .background(effectiveContainer)
+            .graphicsLayer { this.alpha = alpha.value }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

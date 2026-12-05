@@ -249,8 +249,16 @@ fun MainScreen() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         missingScope = repo.missingScope()
         framework = repo.frameworkInfo()
-        // v538：回到前台触发自动检查（控制器内置 6h 冷却，且无新版本不弹窗）。
-        updateController.check(manual = false)
+    }
+
+    // v552：每次启动 App 自动检查更新（受「自动检查更新」开关控制，默认开）。
+    // 用 LaunchedEffect(Unit) 而非 ON_RESUME：只在 MainScreen 首次进入组合时跑一次，
+    // 避免「前往更新 → 从检查更新页返回」时重复弹提醒。force=true 跳过 6h 冷却，
+    // 兑现「每次启动都检查」；无新版本 / 失败时 visible=false，不打扰用户。
+    LaunchedEffect(Unit) {
+        if (store.read().autoCheckUpdate) {
+            updateController.check(manual = false, force = true)
+        }
     }
 
     // 重启 SystemUI / 热重载的统一入口。
@@ -520,7 +528,19 @@ fun MainScreen() {
         }
 
         // v538：更新检测对话框挂在根层，不受导航与页签切换影响。
-        UpdateDialog(state = updateState, controller = updateController)
+        // v552：自动检查命中新版本时改弹轻量提醒（稍后 / 前往更新），
+        // 与检查更新页的手动检测/下载弹窗（UpdateDialog，位于 UpdateActivity）分工。
+        val reminderRelease = updateState.release?.takeIf { updateState.visible }
+        if (reminderRelease != null) {
+            UpdateReminderDialog(
+                release = reminderRelease,
+                onLater = { updateController.dismiss() },
+                onGoUpdate = {
+                    updateController.dismiss()
+                    UpdateActivity.start(context)
+                },
+            )
+        }
     }
 }
 

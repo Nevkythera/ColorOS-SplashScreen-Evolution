@@ -408,4 +408,11 @@
     <string name="update_debug_title">Simulated update</string>
     <string name="update_debug_notes">This is a temporary debug entry, not a real update.\n\nIt simulates the full flow in order: check for updates → download update → install update. Download progress comes from copying the installed APK to an installable path; the system installer opens automatically when it finishes.\n\nDuring a real update check, this area reads the GitHub Release body.</string>
     <string name="update_debug_source_missing">Cannot copy the installed APK; debug simulation failed</string>
+
+    <!-- v552: auto-check on launch + update reminder dialog -->
+    <string name="update_auto_check">Auto-check for updates</string>
+    <string name="update_reminder_title">New version available</string>
+    <string name="update_reminder_msg">Version %1$s is available. Go to update now?</string>
+    <string name="update_reminder_later">Later</string>
+    <string name="update_reminder_go">Go to update</string>
 </resources>

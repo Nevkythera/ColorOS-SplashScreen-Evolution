@@ -68,8 +68,6 @@ class UpdateActivity : ComponentActivity() {
                     controller = controller,
                     onBackClick = { finish() },
                     onRestartClick = restart,
-                    // v543：临时调试入口只在独立检查更新页开放，弹窗入口完全不受影响。
-                    debugMenuEnabled = true,
                 )
             }
         }

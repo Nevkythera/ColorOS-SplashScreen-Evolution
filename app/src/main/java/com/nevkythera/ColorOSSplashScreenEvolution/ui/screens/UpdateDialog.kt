@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.AppRelease
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateState
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
@@ -143,5 +144,37 @@ internal fun UpdateDialog(
                 }
             }
         },
+    )
+}
+
+/**
+ * v552：启动 App 自动检查更新命中新版本时的**轻量提醒弹窗**。
+ *
+ * 与完整更新流程弹窗 [UpdateDialog] 分工：
+ * - 本弹窗只提醒「发现新版本」，两个选项 ——「稍后」直接关闭、「前往更新」跳转到独立
+ *   检查更新页 [com.Nevkythera.ColorOSSplashScreenEvolution.UpdateActivity]，由用户在那里
+ *   决定下载/安装；不在这里触发下载，避免自动检查的静默流程拉起安装。
+ * - 外壳仍复用 [BaseDialog]，COUI/M3E 双主题一致。
+ *
+ * @param release 自动检查命中的新版本
+ * @param onLater 关闭提醒（稍后）
+ * @param onGoUpdate 前往检查更新页
+ */
+@Composable
+internal fun UpdateReminderDialog(
+    release: AppRelease,
+    onLater: () -> Unit,
+    onGoUpdate: () -> Unit,
+) {
+    BaseDialog(
+        title = stringResource(R.string.update_reminder_title),
+        iconRes = R.drawable.ic_restart_systemui,
+        description = stringResource(R.string.update_reminder_msg, release.version),
+        onDismissRequest = onLater,
+        onConfirmation = onGoUpdate,
+        showDismiss = true,
+        dismissText = stringResource(R.string.update_reminder_later),
+        confirmText = stringResource(R.string.update_reminder_go),
+        content = {},
     )
 }

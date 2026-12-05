@@ -34,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.cardIconTint
 import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.ButtonMaterial
+import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -61,6 +63,7 @@ private val UpdateButtonHeight = 56.dp
  *
  * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
  * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
+ * @param checking v552：是否正在检查更新；COUI 下用无限进度圈替换按钮文字
  */
 @Composable
 internal fun UpdateActionButton(
@@ -70,6 +73,7 @@ internal fun UpdateActionButton(
     enabled: Boolean = true,
     accent: Boolean = false,
     downloadProgress: Float? = null,
+    checking: Boolean = false,
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiUpdateActionButton(
@@ -79,6 +83,7 @@ internal fun UpdateActionButton(
             enabled = enabled,
             accent = accent,
             downloadProgress = downloadProgress,
+            checking = checking,
         )
     } else {
         M3eUpdateActionButton(
@@ -111,6 +116,7 @@ private fun CouiUpdateActionButton(
     enabled: Boolean,
     accent: Boolean,
     downloadProgress: Float?,
+    checking: Boolean,
 ) {
     // 下载态只由 downloadProgress 决定，与按钮是否可点击无关：
     // 下载中按钮不可重复点击（enabled=false），但进度色块必须照常显示。
@@ -159,15 +165,26 @@ private fun CouiUpdateActionButton(
             .then(progressModifier),
         enabled = enabled,
     ) {
-        CouiText(
-            text = text,
-            color = if (accent && !downloading) {
-                COUITheme.colorScheme.onPrimary
-            } else {
-                COUITheme.colorScheme.labelPrimary
-            },
-            style = COUITheme.textStyles.bodyXL.copy(fontWeight = FontWeight.Medium),
-        )
+        // v552：检查中用无限进度圈替换「正在检查」文字。
+        // 取色沿用 cardIconTint 口径：COUI + 莫奈开 → 系统莫奈 primary；
+        // COUI 非莫奈 → labelPrimary 中性色；两者均随深浅模式自动适配。
+        if (checking) {
+            InfiniteProgressIndicator(
+                color = cardIconTint(COUITheme.colorScheme.labelPrimary),
+                size = 22.dp,
+                strokeWidth = 2.5.dp,
+            )
+        } else {
+            CouiText(
+                text = text,
+                color = if (accent && !downloading) {
+                    COUITheme.colorScheme.onPrimary
+                } else {
+                    COUITheme.colorScheme.labelPrimary
+                },
+                style = COUITheme.textStyles.bodyXL.copy(fontWeight = FontWeight.Medium),
+            )
+        }
     }
 }
 

@@ -405,4 +405,11 @@
     <string name="update_debug_title">模拟更新</string>
     <string name="update_debug_notes">这是一个临时调试入口，不是正式更新。\n\n当前正在依次模拟：检测更新 → 下载更新 → 安装更新。下载进度来自当前安装包复制到可安装路径的过程，完成后会自动拉起系统安装器。\n\n正式检测更新时，「更新内容」会读取 GitHub Release 的 body（版本说明）。</string>
     <string name="update_debug_source_missing">无法复制当前安装包，调试模拟失败</string>
+
+    <!-- v552：启动自动检查更新 + 更新提醒弹窗 -->
+    <string name="update_auto_check">自动检查更新</string>
+    <string name="update_reminder_title">发现新版本</string>
+    <string name="update_reminder_msg">新版本 %1$s 已发布，是否前往更新？</string>
+    <string name="update_reminder_later">稍后</string>
+    <string name="update_reminder_go">前往更新</string>
 </resources>

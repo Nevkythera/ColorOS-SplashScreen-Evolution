@@ -65,6 +65,9 @@ fun BaseDialog(
     description: String? = null,
     /** 是否显示左下角「取消」按钮（纯提示框传 false，只留确认键）。 */
     showDismiss: Boolean = true,
+    /** v552：自定义否定/肯定按钮文案；null = 用默认「取消」「确定」。 */
+    dismissText: String? = null,
+    confirmText: String? = null,
     content: @Composable () -> Unit
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
@@ -125,12 +128,12 @@ fun BaseDialog(
                 DialogButtonBar(
                     negative = if (showDismiss) {
                         DialogButtonBarAction(
-                            text = stringResource(R.string.dialog_cancel),
+                            text = dismissText ?: stringResource(R.string.dialog_cancel),
                             onClick = { requestDismiss() },
                         )
                     } else null,
                     positive = DialogButtonBarAction(
-                        text = stringResource(R.string.dialog_confirm),
+                        text = confirmText ?: stringResource(R.string.dialog_confirm),
                         onClick = { requestConfirm() },
                     ),
                 )
@@ -190,7 +193,7 @@ fun BaseDialog(
                                 top = 8.dp, bottom = 8.dp, start = 8.dp, end = 4.dp
                             )
                         ) {
-                            Text(stringResource(R.string.dialog_cancel))
+                            Text(dismissText ?: stringResource(R.string.dialog_cancel))
                         }
                     }
                     TextButton(
@@ -199,7 +202,7 @@ fun BaseDialog(
                             top = 8.dp, bottom = 8.dp, start = 4.dp, end = 16.dp
                         )
                     ) {
-                        Text(stringResource(R.string.dialog_confirm))
+                        Text(confirmText ?: stringResource(R.string.dialog_confirm))
                     }
                 }
             }

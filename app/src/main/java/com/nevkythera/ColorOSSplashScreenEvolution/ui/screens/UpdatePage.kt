@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.NotesStatus
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateState
@@ -83,7 +85,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
  *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
  *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
- *  - 右上角：v544 临时调试菜单，只模拟检测到更新；后续下载/安装仍由底部「更新应用」按钮触发。
+ *  - 右上角：v552「自动检查更新」开关（默认开，控制启动 App 时是否静默检查）。
  *
  * 逻辑仍与 [UpdateDialog] 共用同一个 [UpdateController]：本页只观察状态，
  * 所有检测/下载走控制器，安装校验复用 [tryInstallUpdate]（口径完全一致）。
@@ -94,11 +96,19 @@ internal fun UpdatePage(
     controller: UpdateController,
     onBackClick: () -> Unit,
     onRestartClick: () -> Unit,
-    /** v543：是否显示右上角「临时调试」入口；目前仅独立检查更新页开启。 */
-    debugMenuEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+
+    // v552：右上角「自动检查更新」开关（纯本地偏好，默认开）。
+    // 独立 ConfigStore 实例只读本地 SharedPreferences，写回即生效，不同步 Hook。
+    val configStore = remember { ConfigStore(context) }
+    var autoCheckUpdate by remember { mutableStateOf(configStore.read().autoCheckUpdate) }
+    fun toggleAutoCheckUpdate() {
+        val next = !autoCheckUpdate
+        autoCheckUpdate = next
+        configStore.setAutoCheckUpdate(next)
+    }
 
     // v550：COUI 下复用关于页的 OS3 混色流光背景 + 大标题 Logo Blend 混色。
     // backdrop 单独录制 OS3 背景（不掺列表内容），标题是它的兄弟采样端 ——
@@ -167,12 +177,6 @@ internal fun UpdatePage(
         requestInstall(file, debug = state.debug)
     }
 
-    // v544：右上角临时调试入口只推进到「发现新版本」；下载/安装交给
-    // 底部「更新应用」按钮复用正式链路，调试态仅把下载源换成本地 APK 副本。
-    fun simulateUpdateFound() {
-        controller.debugSimulateUpdateFound()
-    }
-
     val currentVersion = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
@@ -190,7 +194,9 @@ internal fun UpdatePage(
             detail = state.error!!
         }
         state.checking -> {
-            headline = stringResource(R.string.update_hero_checking)
+            // v552：检查中大标题保持模块名不变，不再切成「正在检测更新」；
+            // 进度反馈改由 COUI 按钮内的无限进度圈 / M3E 变形加载条承接。
+            headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
             detail = stringResource(R.string.update_msg_checking)
         }
@@ -205,13 +211,7 @@ internal fun UpdatePage(
         state.file != null -> {
             headline = stringResource(R.string.update_hero_ready)
             versionBadge = state.release?.version ?: currentVersion
-            // v543：调试模拟跳过了下载态，直接把说明放回正文，方便验证 Release body 通路。
-            detail = if (state.debug) {
-                state.release?.notes?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.update_msg_ready)
-            } else {
-                stringResource(R.string.update_msg_ready)
-            }
+            detail = stringResource(R.string.update_msg_ready)
         }
         state.release != null -> {
             headline = stringResource(R.string.update_hero_available)
@@ -301,11 +301,7 @@ internal fun UpdatePage(
         state.error != null -> {
             buttonText = stringResource(R.string.update_btn_retry)
             buttonEnabled = true
-            // v543：调试模拟失败时重试仍走模拟链路，避免误触正式 GitHub 检测。
-            buttonAction = {
-                if (state.debug) simulateUpdateFound()
-                else controller.check(manual = true, force = true)
-            }
+            buttonAction = { controller.check(manual = true, force = true) }
             buttonAccent = false
             buttonProgress = null
         }
@@ -322,7 +318,7 @@ internal fun UpdatePage(
         title = stringResource(R.string.update_check),
         onBackClick = onBackClick,
         onRestartClick = onRestartClick,
-        // v541/542：顶栏固定折叠态；重启 action 保持隐藏，v543 用「更多」承载临时调试入口。
+        // v541/542：顶栏固定折叠态；重启 action 保持隐藏，v552 用「更多」承载自动检查开关。
         forceCollapsed = true,
         isRestartAvailable = false,
         contentFillHeight = true,
@@ -347,18 +343,24 @@ internal fun UpdatePage(
                 M3eWizardFigures(Modifier.fillMaxSize(), scrollState = null)
             }
         },
-        isMoreAvailable = debugMenuEnabled,
+        // v552：右上角「更多」改为「自动检查更新」开关（双主题带 checkbox）。
+        isMoreAvailable = true,
         moreMenuContent = {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.update_debug_menu)) },
-                onClick = { simulateUpdateFound() },
+                text = { Text(stringResource(R.string.update_auto_check)) },
+                leadingIcon = {
+                    // onCheckedChange=null：checkbox 只做状态展示，点击交给整条菜单项，
+                    // 避免 checkbox 与 menu item 同时回调导致开关被切换两次。
+                    Checkbox(checked = autoCheckUpdate, onCheckedChange = null)
+                },
+                onClick = { toggleAutoCheckUpdate() },
             )
         },
         moreMenuItems = listOf(
             io.github.suqi8.coui.kmp.basic.DropdownItem(
-                text = stringResource(R.string.update_debug_menu),
-                selected = false,
-                onClick = { simulateUpdateFound() },
+                text = stringResource(R.string.update_auto_check),
+                selected = autoCheckUpdate,
+                onClick = { toggleAutoCheckUpdate() },
             ),
         ),
     ) {
@@ -517,6 +519,8 @@ internal fun UpdatePage(
                 enabled = buttonEnabled,
                 accent = buttonAccent,
                 downloadProgress = buttonProgress,
+                // v552：COUI 检查中用无限进度圈替换「请稍候」文字。
+                checking = state.checking,
             )
 
             Spacer(modifier = Modifier.height(16.dp))

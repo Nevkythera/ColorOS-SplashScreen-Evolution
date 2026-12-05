@@ -244,7 +244,16 @@ data class CseConfig(
     /** 应用 UI 主题：0 = Material 3 Expressive（默认，完整保留）/ 1 = COUI 17。 */
     val uiTheme: Int = UI_THEME_M3E,
     /** 莫奈取色：仅 COUI 主题下生效（v519 起自读系统色 + vendored material-kolor 计算，非 COUI 原生 Monet）。 */
-    val couiMonet: Boolean = false
+    val couiMonet: Boolean = false,
+
+    /**
+     * v552：启动 App 时自动检查更新（纯本地 UI 偏好，默认开）。
+     *
+     * 控制 MainScreen 每次启动时的一次静默检查（跳过 6h 冷却，命中更新弹轻量提醒
+     * [com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.UpdateReminderDialog]）。
+     * 与检查更新页的手动检测互不干扰，同步远程 Hook 无意义故 syncRemote=false。
+     */
+    val autoCheckUpdate: Boolean = AUTO_CHECK_UPDATE_DEFAULT,
     ) {
     companion object {
         const val PREFS_NAME = "cse_config"
@@ -252,6 +261,9 @@ data class CseConfig(
         // ── 应用 UI 主题（v518）──
         const val KEY_UI_THEME = "ui_theme"
         const val KEY_COUI_MONET = "coui_monet"
+        /** v552：启动自动检查更新开关（默认开，纯本地偏好）。 */
+        const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        const val AUTO_CHECK_UPDATE_DEFAULT = true
         const val UI_THEME_M3E = 0
         const val UI_THEME_COUI = 1
 
@@ -666,7 +678,10 @@ class ConfigStore(context: Context) {
         pinM3eEnabled = repo.getBoolean(CseConfig.KEY_PIN_M3E_ENABLED, CseConfig.PIN_M3E_ENABLED_DEFAULT),
         uiTheme = repo.getInt(CseConfig.KEY_UI_THEME, CseConfig.UI_THEME_M3E)
             .coerceIn(CseConfig.UI_THEME_M3E, CseConfig.UI_THEME_COUI),
-        couiMonet = repo.getBoolean(CseConfig.KEY_COUI_MONET, false)
+        couiMonet = repo.getBoolean(CseConfig.KEY_COUI_MONET, false),
+        autoCheckUpdate = repo.getBoolean(
+            CseConfig.KEY_AUTO_CHECK_UPDATE, CseConfig.AUTO_CHECK_UPDATE_DEFAULT
+        )
     )
 
     fun setScopeMode(value: String) =
@@ -875,6 +890,12 @@ class ConfigStore(context: Context) {
 
     fun setCouiMonet(value: Boolean) {
         repo.setBoolean(CseConfig.KEY_COUI_MONET, value, syncRemote = false)
+        _state.value = read()
+    }
+
+    /** v552：写启动自动检查更新开关（纯本地偏好，不同步 Hook 进程）。 */
+    fun setAutoCheckUpdate(value: Boolean) {
+        repo.setBoolean(CseConfig.KEY_AUTO_CHECK_UPDATE, value, syncRemote = false)
         _state.value = read()
     }
 

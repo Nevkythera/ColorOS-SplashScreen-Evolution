@@ -31,6 +31,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -41,9 +42,10 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -71,11 +73,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -100,18 +104,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
@@ -150,6 +159,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -171,6 +181,141 @@ private val ActivationMutedInk = Color(0xFF62666C)
 private val ActivationBlue = Color(0xFF2B76F6)
 private val ActivationGreen = Color(0xFF29A86B)
 private val ActivationRed = Color(0xFFD94A4A)
+
+private val ActivationSurface = Color.White.copy(alpha = 0.76f)
+private val ActivationSurfacePressed = Color.White.copy(alpha = 0.93f)
+private val ActivationSurfaceSelected = Color(0xFFE8F1FF)
+private val ActivationSurfaceDisabled = Color.White.copy(alpha = 0.44f)
+private val ActivationCapsuleSurface = Color.Black.copy(alpha = 0.0784f)
+private val ActivationCapsuleSurfacePressed = Color.Black.copy(alpha = 0.14f)
+private val ActivationCapsuleSurfaceDisabled = Color.Black.copy(alpha = 0.04f)
+
+private class GuideInteractionState(
+    val scale: Animatable<Float, *>,
+    val press: Animatable<Float, *>,
+    val drag: Animatable<Offset, *>,
+    val dragOffset: MutableState<Offset>,
+)
+
+@Composable
+private fun rememberGuideInteractionState(): GuideInteractionState = remember {
+    GuideInteractionState(
+        scale = Animatable(1f),
+        press = Animatable(0f),
+        drag = Animatable(Offset.Zero, Offset.VectorConverter),
+        dragOffset = mutableStateOf(Offset.Zero),
+    )
+}
+
+/**
+ * C17 引导页自绘控件的统一交互层。
+ *
+ * - 按下：缩放 + COUI `CardDefaults` 按压色过渡；
+ * - 拖拽：跟手偏移，但不消费事件，不破坏父容器滚动；
+ * - 松手：弹簧回弹，位移过大自动取消点击；
+ * - 禁用：颜色和平移动画一起收敛到禁用态。
+ */
+@Composable
+private fun Modifier.guideInteractive(
+    state: GuideInteractionState,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    role: Role? = Role.Button,
+    onClickLabel: String? = null,
+    minPressScale: Float = 0.96f,
+    dragLimit: Dp = 10.dp,
+): Modifier {
+    val scope = rememberCoroutineScope()
+    val currentOnClick = rememberUpdatedState(onClick)
+    val currentEnabled = rememberUpdatedState(enabled)
+    val maxDragPx = with(LocalDensity.current) { dragLimit.toPx() }
+    return this
+        .graphicsLayer {
+            scaleX = state.scale.value
+            scaleY = state.scale.value
+            translationX = state.dragOffset.value.x
+            translationY = state.dragOffset.value.y
+        }
+        .pointerInput(minPressScale, maxDragPx) {
+            awaitEachGesture {
+                if (!currentEnabled.value) return@awaitEachGesture
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var shouldClick = false
+                var travel = 0f
+                val pressJob = scope.launch {
+                    state.press.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
+                    state.scale.animateTo(minPressScale, tween(150, easing = FastOutSlowInEasing))
+                }
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        shouldClick = event.type == PointerEventType.Release &&
+                            travel <= maxDragPx * 0.85f
+                        break
+                    }
+                    val dx = change.position.x - down.position.x
+                    val dy = change.position.y - down.position.y
+                    travel = kotlin.math.sqrt(dx * dx + dy * dy)
+                    state.dragOffset.value = Offset(
+                        x = dx.coerceIn(-maxDragPx, maxDragPx) * 0.42f,
+                        y = dy.coerceIn(-maxDragPx, maxDragPx) * 0.42f,
+                    )
+                }
+                pressJob.cancel()
+                scope.launch {
+                    state.scale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 420f))
+                }
+                scope.launch {
+                    state.drag.snapTo(state.dragOffset.value)
+                    state.drag.animateTo(
+                        Offset.Zero,
+                        spring(dampingRatio = 0.72f, stiffness = 380f),
+                    ) {
+                        state.dragOffset.value = value
+                    }
+                }
+                scope.launch {
+                    state.press.animateTo(0f, tween(150, easing = FastOutSlowInEasing))
+                }
+                if (shouldClick && currentEnabled.value) {
+                    currentOnClick.value()
+                }
+            }
+        }
+        .semantics(mergeDescendants = true) {
+            if (role != null) this.role = role
+        }
+}
+
+@Composable
+private fun guideSurfaceColor(
+    state: GuideInteractionState,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    base: Color = ActivationSurface,
+    pressed: Color = ActivationSurfacePressed,
+    selectedBase: Color = ActivationSurfaceSelected,
+    disabled: Color = ActivationSurfaceDisabled,
+): Color {
+    val press = state.press.value
+    val cardColors = CardDefaults.defaultColors(
+        color = if (selected) selectedBase else base,
+        contentColor = ActivationInk,
+        pressedColor = pressed,
+    )
+    val target = when {
+        !enabled -> disabled
+        press > 0.01f -> cardColors.pressedColor
+        else -> cardColors.color
+    }
+    val animated by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(140, easing = FastOutSlowInEasing),
+        label = "guideInteractiveSurface",
+    )
+    return animated
+}
 
 private data class AgreementUi(
     val agreement: Agreement,
@@ -1128,11 +1273,26 @@ private fun AppearanceStylePoster(
     modifier: Modifier = Modifier,
     preview: @Composable BoxScope.() -> Unit,
 ) {
+    val interaction = rememberGuideInteractionState()
+    val surface = guideSurfaceColor(interaction, selected = selected)
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color(0x802B76F6) else Color.Transparent,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "appearancePosterBorder",
+    )
     Column(
         modifier = modifier
+            .guideInteractive(
+                state = interaction,
+                onClick = onClick,
+                role = Role.RadioButton,
+                onClickLabel = label,
+                minPressScale = 0.97f,
+                dragLimit = 8.dp,
+            )
             .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) Color(0xFFE8F1FF) else Color.White.copy(alpha = 0.78f))
-            .clickable(onClick = onClick)
+            .background(surface)
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
             .padding(8.dp),
     ) {
         Box(
@@ -1683,14 +1843,31 @@ private fun MigrationPage(
         Spacer(modifier = Modifier.height(16.dp))
         val cardRadius = AppUiTokens.CardCornerRadius
         val cardShape = RoundedCornerShape(cardRadius)
+        val importEnabled = importState !is MigrationImportState.Importing
+        val importInteraction = rememberGuideInteractionState()
+        val importSurface = guideSurfaceColor(
+            state = importInteraction,
+            enabled = importEnabled,
+            base = Color.White.copy(alpha = 0.72f),
+            pressed = Color.White.copy(alpha = 0.93f),
+            disabled = Color.White.copy(alpha = 0.58f),
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .guideInteractive(
+                    state = importInteraction,
+                    onClick = {
+                        importLauncher.launch(arrayOf(ConfigBackup.MIME_TYPE, "text/*"))
+                    },
+                    enabled = importEnabled,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.onboarding_migration_import_action),
+                    minPressScale = 0.985f,
+                    dragLimit = 8.dp,
+                )
                 .clip(cardShape)
-                .background(Color.White.copy(alpha = 0.72f))
-                .clickable(enabled = importState !is MigrationImportState.Importing) {
-                    importLauncher.launch(arrayOf(ConfigBackup.MIME_TYPE, "text/*"))
-                }
+                .background(importSurface)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
             Text(
@@ -2105,13 +2282,15 @@ private fun migrationSmoothStep(start: Float, end: Float, value: Float): Float {
 private fun C17RadioIndicator(selected: Boolean) {
     val selectionProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = 300,
-            easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
-        ),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
         label = "c17RadioSelection",
     )
-    Canvas(modifier = Modifier.size(24.dp)) {
+    val selectionScale = 0.94f + 0.06f * selectionProgress
+    Canvas(
+        modifier = Modifier
+            .size(24.dp)
+            .graphicsLayer(scaleX = selectionScale, scaleY = selectionScale),
+    ) {
         val offAlpha = 1f - selectionProgress
         if (offAlpha > 0f) {
             drawCircle(
@@ -2135,14 +2314,51 @@ private fun C17RadioIndicator(selected: Boolean) {
 
 @Composable
 private fun ActivationBackButton(onBack: () -> Unit) {
-    Text(
+    ActivationTextButton(
         text = "‹  ${stringResource(R.string.onboarding_back)}",
+        onClick = onBack,
         color = ActivationInk,
+        onClickLabel = stringResource(R.string.onboarding_back),
+        minPressScale = 0.92f,
+    )
+}
+
+@Composable
+private fun ActivationTextButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    color: Color = ActivationInk,
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    minPressScale: Float = 0.94f,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = rememberGuideInteractionState()
+    val surface = guideSurfaceColor(
+        state = interaction,
+        enabled = enabled,
+        base = Color.Transparent,
+        pressed = Color.White.copy(alpha = 0.66f),
+        disabled = Color.Transparent,
+    )
+    Text(
+        text = text,
+        color = if (enabled) color else ActivationMutedInk,
         fontSize = 16.sp,
         fontWeight = FontWeight.Medium,
-        modifier = Modifier
+        modifier = modifier
+            .guideInteractive(
+                state = interaction,
+                onClick = onClick,
+                enabled = enabled,
+                role = role,
+                onClickLabel = onClickLabel,
+                minPressScale = minPressScale,
+                dragLimit = 8.dp,
+            )
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onBack)
+            .background(surface)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
@@ -2198,13 +2414,27 @@ private fun UnifiedAgreementsPage(
             }
             Spacer(modifier = Modifier.height(4.dp))
         }
+        val acceptInteraction = rememberGuideInteractionState()
+        val acceptSurface = guideSurfaceColor(
+            state = acceptInteraction,
+            selected = accepted,
+            base = Color.White.copy(alpha = 0.76f),
+            pressed = Color.White.copy(alpha = 0.94f),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 14.dp)
+                .guideInteractive(
+                    state = acceptInteraction,
+                    onClick = { onAgreementChanged(!accepted) },
+                    role = Role.Checkbox,
+                    onClickLabel = stringResource(R.string.onboarding_agreements_accept_all),
+                    minPressScale = 0.99f,
+                    dragLimit = 6.dp,
+                )
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.76f))
-                .clickable(role = Role.Checkbox) { onAgreementChanged(!accepted) }
+                .background(acceptSurface)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2255,8 +2485,14 @@ private fun ExpandableAgreementCard(
     )
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 340f),
         label = "activationAgreementArrow",
+    )
+    val interaction = rememberGuideInteractionState()
+    val headerSurface = guideSurfaceColor(
+        state = interaction,
+        base = Color.White.copy(alpha = 0.72f),
+        pressed = Color.White.copy(alpha = 0.93f),
     )
     Column(
         modifier = Modifier
@@ -2267,7 +2503,15 @@ private fun ExpandableAgreementCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = expandLabel, onClick = onToggle)
+                .guideInteractive(
+                    state = interaction,
+                    onClick = onToggle,
+                    role = Role.Button,
+                    onClickLabel = expandLabel,
+                    minPressScale = 0.99f,
+                    dragLimit = 6.dp,
+                )
+                .background(headerSurface)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2415,15 +2659,15 @@ private fun LsposedPage(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
                 )
             }
-            Text(
+            ActivationTextButton(
                 text = stringResource(R.string.onboarding_refresh),
+                onClick = onRefresh,
+                enabled = !refreshing,
                 color = ActivationBlue,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                onClickLabel = stringResource(R.string.onboarding_refresh),
+                minPressScale = 0.94f,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(enabled = !refreshing, onClick = onRefresh)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
         },
@@ -2457,16 +2701,7 @@ private fun RuntimePageFrame(
             .navigationBarsPadding()
             .padding(horizontal = 26.dp, vertical = 22.dp),
     ) {
-        Text(
-            text = "‹  ${stringResource(R.string.onboarding_back)}",
-            color = ActivationInk,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(onClick = onBack)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        )
+        ActivationBackButton(onBack = onBack)
         Spacer(modifier = Modifier.height(34.dp))
         PageHeading(title = title, summary = summary)
         Column(
@@ -2828,7 +3063,6 @@ private fun C17MorphArrowButton(
     modifier: Modifier = Modifier,
 ) {
     val morphProgress = remember { Animatable(0f) }
-    val pressScale = remember { Animatable(1f) }
     LaunchedEffect(visible) {
         if (!visible) {
             morphProgress.snapTo(0f)
@@ -2863,6 +3097,14 @@ private fun C17MorphArrowButton(
     }
     val bottomMargin = if (progress <= 2f / 3f) 0f else 120f * phase3
     val ready = visible && enabled && progress >= 0.999f
+    val interaction = rememberGuideInteractionState()
+    val surface = guideSurfaceColor(
+        state = interaction,
+        enabled = ready,
+        base = ActivationCapsuleSurface,
+        pressed = ActivationCapsuleSurfacePressed,
+        disabled = ActivationCapsuleSurfaceDisabled,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
@@ -2871,41 +3113,18 @@ private fun C17MorphArrowButton(
                 .offset(y = (translationY - bottomMargin).dp)
                 .width(width.dp)
                 .height(height.dp)
-                .graphicsLayer(
-                    scaleX = pressScale.value,
-                    scaleY = pressScale.value,
-                    alpha = if (visible) 1f else 0f,
+                .guideInteractive(
+                    state = interaction,
+                    onClick = onClick,
+                    enabled = ready,
+                    role = Role.Button,
+                    onClickLabel = contentDescription,
+                    minPressScale = 0.93f,
+                    dragLimit = 8.dp,
                 )
+                .graphicsLayer(alpha = if (visible) 1f else 0f)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.0784f))
-                .pointerInput(ready) {
-                    if (!ready) return@pointerInput
-                    detectTapGestures(
-                        onPress = {
-                            coroutineScope {
-                                val pressJob = launch {
-                                    pressScale.animateTo(
-                                        0.93f,
-                                        tween(
-                                            durationMillis = 200,
-                                            easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
-                                        ),
-                                    )
-                                }
-                                val released = tryAwaitRelease()
-                                pressJob.cancel()
-                                if (released) onClick()
-                                pressScale.animateTo(
-                                    1f,
-                                    tween(
-                                        durationMillis = 340,
-                                        easing = CubicBezierEasing(0f, 0f, 0.2f, 1f),
-                                    ),
-                                )
-                            }
-                        },
-                    )
-                },
+                .background(surface),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -2928,8 +3147,15 @@ private fun C17FixedArrowButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pressScale = remember { Animatable(1f) }
     val ready = visible && enabled
+    val interaction = rememberGuideInteractionState()
+    val surface = guideSurfaceColor(
+        state = interaction,
+        enabled = ready,
+        base = ActivationCapsuleSurface,
+        pressed = ActivationCapsuleSurfacePressed,
+        disabled = ActivationCapsuleSurfaceDisabled,
+    )
     Box(
         modifier = modifier
             .offset(y = (-120).dp)
@@ -2938,41 +3164,18 @@ private fun C17FixedArrowButton(
             .onGloballyPositioned { coordinates ->
                 onBoundsChanged(coordinates.boundsInRoot())
             }
-            .graphicsLayer(
-                alpha = if (visible) 1f else 0f,
-                scaleX = pressScale.value,
-                scaleY = pressScale.value,
+            .guideInteractive(
+                state = interaction,
+                onClick = onClick,
+                enabled = ready,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                minPressScale = 0.93f,
+                dragLimit = 8.dp,
             )
+            .graphicsLayer(alpha = if (visible) 1f else 0f)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.0784f))
-            .pointerInput(ready) {
-                if (!ready) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        coroutineScope {
-                            val pressJob = launch {
-                                pressScale.animateTo(
-                                    0.93f,
-                                    tween(
-                                        durationMillis = 200,
-                                        easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
-                                    ),
-                                )
-                            }
-                            val released = tryAwaitRelease()
-                            pressJob.cancel()
-                            if (released) onClick()
-                            pressScale.animateTo(
-                                1f,
-                                tween(
-                                    durationMillis = 340,
-                                    easing = CubicBezierEasing(0f, 0f, 0.2f, 1f),
-                                ),
-                            )
-                        }
-                    },
-                )
-            },
+            .background(surface),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -3003,6 +3206,15 @@ private fun ActivationCapsuleButton(
     val height = remember { Animatable(if (dramaticEntrance) 255f else 44f) }
     val verticalOffset = remember { Animatable(if (dramaticEntrance) 280f else 0f) }
     val alpha = remember { Animatable(0f) }
+    val interaction = rememberGuideInteractionState()
+    val interactionEnabled = visible && enabled
+    val surface = guideSurfaceColor(
+        state = interaction,
+        enabled = interactionEnabled,
+        base = ActivationCapsuleSurface,
+        pressed = ActivationCapsuleSurfacePressed,
+        disabled = ActivationCapsuleSurfaceDisabled,
+    )
     LaunchedEffect(visible, label, dramaticEntrance) {
         if (!visible) {
             width.snapTo(if (dramaticEntrance) 255f else 220f)
@@ -3033,6 +3245,15 @@ private fun ActivationCapsuleButton(
     }
     Box(
         modifier = modifier
+            .guideInteractive(
+                state = interaction,
+                onClick = onClick,
+                enabled = interactionEnabled,
+                role = Role.Button,
+                onClickLabel = label,
+                minPressScale = 0.965f,
+                dragLimit = 8.dp,
+            )
             .width(width.value.dp)
             .height(height.value.dp)
             .graphicsLayer(
@@ -3040,13 +3261,7 @@ private fun ActivationCapsuleButton(
                 translationY = verticalOffset.value,
             )
             .clip(CircleShape)
-            .background(
-                when {
-                    !enabled -> Color.Black.copy(alpha = 0.04f)
-                    else -> Color.Black.copy(alpha = 0.08f)
-                },
-            )
-            .clickable(enabled = visible && enabled, role = Role.Button, onClick = onClick),
+            .background(surface),
         contentAlignment = Alignment.Center,
     ) {
         Text(

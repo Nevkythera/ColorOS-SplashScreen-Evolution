@@ -862,6 +862,10 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
     var slideDownCompleted by remember { mutableStateOf(false) }
     var welcomeTextTyping by remember { mutableStateOf(false) }
     var welcomeDollFinished by remember { mutableStateOf(false) }
+    // [CSE-DIAG-OVERLAY] 时序对齐：小布首帧/可见状态；文字必须等小布探头后才开始。
+    var dollFirstFrame by remember { mutableStateOf(false) }
+    var dollVisible by remember { mutableStateOf(false) }
+    var dollPeeked by remember { mutableStateOf(false) }
     var shownTitle by remember { mutableStateOf("") }
     var secondTitleActive by remember { mutableStateOf(false) }
     val panelOffset = remember { Animatable(0f) }
@@ -894,15 +898,38 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
             }
         }
         slideDownCompleted = true
+        // 面板落定后先启动小布动画；文字必须等小布探头完成后才开始（对齐 oshin 时序）。
+        dollVisible = true
     }
-    LaunchedEffect(slideDownCompleted, firstTitle, secondTitle) {
+    // 小布首帧之后等待探头时间（约 0.6s，视频 0.2s 冒眼、0.6s 完整探出）再放行文字。
+    // 若小布播放失败则立即放行，避免文字被永久阻塞。
+    LaunchedEffect(slideDownCompleted, dollFirstFrame, welcomeDollFinished) {
         if (!slideDownCompleted) return@LaunchedEffect
-        // C17 starts the depth strip with the typewriter, after the panel's downward bounce.
+        if (dollPeeked) return@LaunchedEffect
+        if (welcomeDollFinished || dollFirstFrame) {
+            if (dollFirstFrame) delay(600)
+            dollPeeked = true
+            CseVideoDiag.log("page/little_cloth", "小布探头完成 -> 放行文字", CseVideoDiag.Level.OK)
+        }
+    }
+    // 兜底：面板落定后 1.5s 仍未等到首帧（设备解码异常），也放行文字。
+    LaunchedEffect(slideDownCompleted) {
+        if (!slideDownCompleted) return@LaunchedEffect
+        delay(1_500)
+        if (!dollPeeked) {
+            dollPeeked = true
+            CseVideoDiag.log("page/little_cloth", "watchdog 1.5s -> 放行文字（兜底）", CseVideoDiag.Level.WARN)
+        }
+    }
+    LaunchedEffect(dollPeeked, firstTitle, secondTitle) {
+        if (!dollPeeked) return@LaunchedEffect
+        // C17 starts the depth strip with the typewriter after the little cloth peeks out.
         welcomeTextTyping = true
         val secondParts = secondTitle.split('\n', limit = 2)
         val secondLead = secondParts.first() + if (secondParts.size > 1) "\n" else ""
         val characterCount = (firstTitle.length + secondTitle.length).coerceAtLeast(1)
-        val intervalMillis = ((4_500L - 950L - 50L - 200L) / characterCount)
+        // 打字窗口对齐小布视频（6.07s）：留出 0.6s 探头 + 尾部停顿，文字走完时小布恰好播完。
+        val intervalMillis = ((5_467L - 950L - 50L - 200L) / characterCount)
             .coerceAtLeast(22L)
         welcomeCharacterEnds(firstTitle).forEach { end ->
             shownTitle = firstTitle.take(end)
@@ -949,7 +976,9 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         onFinished()
     }
 
-    val welcomeDollVisible = welcomeTextTyping && !welcomeDollFinished
+    // 小布由面板落定驱动（dollVisible），与文字动画（welcomeTextTyping）解耦；
+    // 文字在小布探头后才开始，因此小布有完整 6.07s 播放窗口。
+    val welcomeDollVisible = dollVisible && !welcomeDollFinished
     // [CSE-DIAG-OVERLAY] 首屏小布：页面级 visible/watchdog + 播放器回调全部走诊断浮层。
     LaunchedEffect(welcomeDollVisible) {
         if (!welcomeDollVisible) return@LaunchedEffect
@@ -971,6 +1000,7 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         // Keep it outside the translated/clipped panel so the foreground can cross its edge.
         layerModifier = Modifier.requiredSize(width = 360.dp, height = 120.dp),
         onFirstFrame = {
+            dollFirstFrame = true
             CseVideoDiag.log("page/little_cloth", "onFirstFrame (页面回调)", CseVideoDiag.Level.OK)
         },
         onCompleted = {

@@ -2,6 +2,7 @@
 
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding
 
+import android.util.Log
 import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.getValue
@@ -946,6 +947,16 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
     }
 
     val welcomeDollVisible = welcomeTextTyping && !welcomeDollFinished
+    // [CSE-DIAG] 首屏小布播放诊断：首帧/完成/错误三条回调 + 3s watchdog。
+    LaunchedEffect(welcomeDollVisible) {
+        if (!welcomeDollVisible) return@LaunchedEffect
+        Log.d("CSE-DIAG", "little_cloth: visible=true, autoPlay 触发, 等待首帧...")
+        delay(3_000)
+        Log.d(
+            "CSE-DIAG",
+            "little_cloth: watchdog 3s —— finished=$welcomeDollFinished, typing=$welcomeTextTyping",
+        )
+    }
     BootregMatteVideoSandwich(
         videoResId = R.raw.c17_guide_little_cloth,
         scaleMode = BootregVideoScaleMode.Stretch,
@@ -955,8 +966,15 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         // The 2160x360 asset contains two 1080x360 halves: a native 360x120 dp strip.
         // Keep it outside the translated/clipped panel so the foreground can cross its edge.
         layerModifier = Modifier.requiredSize(width = 360.dp, height = 120.dp),
-        onCompleted = { welcomeDollFinished = true },
-        onError = { welcomeDollFinished = true },
+        onFirstFrame = { Log.d("CSE-DIAG", "little_cloth: 首帧已渲染 (onFirstFrame)") },
+        onCompleted = {
+            Log.d("CSE-DIAG", "little_cloth: 播放完成 (onCompleted)")
+            welcomeDollFinished = true
+        },
+        onError = { throwable ->
+            Log.w("CSE-DIAG", "little_cloth: 播放出错 (onError) —— ${throwable.message}", throwable)
+            welcomeDollFinished = true
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),

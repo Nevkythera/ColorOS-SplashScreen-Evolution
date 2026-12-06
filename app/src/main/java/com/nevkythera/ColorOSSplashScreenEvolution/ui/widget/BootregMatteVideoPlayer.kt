@@ -1248,8 +1248,13 @@ private class BootregMatteRenderer(
     }
 
     private fun compileShader(type: Int, source: String): Int {
+        // ColorOS 的 GLES 驱动严格要求 #version 指令位于源码绝对首行。
+        // Kotlin raw string 的前导换行会把 #version 推到第 2 行，触发
+        // "P0005: #version must be on the first line in a program"，导致两个 matte 视频
+        // （小布 / 撒花）都编译失败。这里统一去掉前导空白再交给驱动。
+        val shaderSource = source.trimStart()
         val shader = GLES30.glCreateShader(type)
-        GLES30.glShaderSource(shader, source)
+        GLES30.glShaderSource(shader, shaderSource)
         GLES30.glCompileShader(shader)
         val status = IntArray(1)
         GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)

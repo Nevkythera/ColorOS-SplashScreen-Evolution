@@ -543,6 +543,11 @@ class ConfigStore(context: Context) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<CseConfig> = _state.asStateFlow()
 
+    /** 配置被外部批量导入后调用，刷新 UI 持有的 StateFlow。 */
+    fun refresh() {
+        _state.value = read()
+    }
+
     fun read(): CseConfig = CseConfig(
         // v338：总开关已删除，模块始终启用；force_native 键仅保留兼容不再读取。
         masterSwitch = true,

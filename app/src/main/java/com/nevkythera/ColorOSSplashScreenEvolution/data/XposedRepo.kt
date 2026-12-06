@@ -261,15 +261,8 @@ class XposedRepo private constructor(context: Context) {
         localPrefs.edit { putBoolean(key, value) }
         if (syncRemote) {
             remotePrefs?.edit { putBoolean(key, value) }
-        }
-        // v433：M3E 类开关写入后立即通知 SystemUI 热重载（开关实时生效）。
-        if (syncRemote && key in HOT_RELOAD_KEYS) {
-            runCatching {
-                appContext.sendBroadcast(
-                    android.content.Intent(ACTION_M3E_CONFIG_CHANGED)
-                        .setPackage("com.android.systemui")
-                )
-            }
+            // v433：M3E 类开关写入后立即通知 SystemUI 热重载（开关实时生效）。
+            notifyHotReload(setOf(key))
         }
     }
 
@@ -291,6 +284,47 @@ class XposedRepo private constructor(context: Context) {
         localPrefs.edit { putString(key, value) }
         if (syncRemote) {
             remotePrefs?.edit { putString(key, value) }
+        }
+    }
+
+    /**
+     * 导出配置快照：直接读取 App 本地偏好原值，避免逐字段手写 JSON 时漏字段。
+     * null 值不会被 SharedPreferences 真正持久化，这里统一过滤掉。
+     */
+    fun snapshotPreferences(): Map<String, Any> =
+        localPrefs.all.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+
+    /**
+     * 批量写入导入的配置。只覆盖 JSON 里出现的键，不 clear —— 老版本备份缺少的新键
+     * 会保留当前值，避免把用户现有配置意外清空。
+     */
+    fun applyImportedPreferences(values: Map<String, Any>) {
+        if (values.isEmpty()) return
+        localPrefs.edit { putPreferenceValues(values) }
+        remotePrefs?.edit { putPreferenceValues(values) }
+        notifyHotReload(values.keys)
+    }
+
+    private fun SharedPreferences.Editor.putPreferenceValues(values: Map<String, Any>) {
+        values.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> putBoolean(key, value)
+                is Int -> putInt(key, value)
+                is Long -> putLong(key, value)
+                is Float -> putFloat(key, value)
+                is String -> putString(key, value)
+            }
+        }
+    }
+
+    /** M3E 类开关导入后同样要通知 SystemUI 热重载。 */
+    private fun notifyHotReload(keys: Collection<String>) {
+        if (keys.none { it in HOT_RELOAD_KEYS }) return
+        runCatching {
+            appContext.sendBroadcast(
+                android.content.Intent(ACTION_M3E_CONFIG_CHANGED)
+                    .setPackage("com.android.systemui")
+            )
         }
     }
 

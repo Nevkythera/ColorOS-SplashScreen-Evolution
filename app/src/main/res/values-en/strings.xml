@@ -446,6 +446,17 @@
     <string name="debug_reset_wizard_title">Reset Setup Wizard</string>
     <string name="debug_reset_wizard_desc">After reset, the setup wizard will show again on next launch</string>
     <string name="debug_reset_wizard_done">Reset done, wizard will show on next launch</string>
+
+    <!-- JSON config backup -->
+    <string name="group_config_backup">Configuration</string>
+    <string name="config_export_title">Export Configuration</string>
+    <string name="config_export_desc">Save all CSE settings to a JSON file</string>
+    <string name="config_import_title">Import Configuration</string>
+    <string name="config_import_desc">Restore settings from a JSON file; unknown entries are skipped</string>
+    <string name="config_export_done">Exported %1$d settings</string>
+    <string name="config_import_done">Imported %1$d settings, skipped %2$d</string>
+    <string name="config_backup_failed">Configuration failed: %1$s</string>
+
     <string name="enabled_features_collapse">Collapse</string>
     <string name="enabled_features_expand">Expand</string>
     <string name="feature_android_system_title">Android System</string>

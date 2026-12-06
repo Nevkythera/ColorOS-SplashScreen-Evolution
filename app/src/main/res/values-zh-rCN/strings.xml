@@ -445,6 +445,17 @@
     <string name="debug_reset_wizard_title">重置启动引导状态</string>
     <string name="debug_reset_wizard_desc">重置后，下次启动应用将重新显示启动引导页</string>
     <string name="debug_reset_wizard_done">已重置，下次启动将重新显示引导</string>
+
+    <!-- 配置 JSON 导入导出 -->
+    <string name="group_config_backup">配置管理</string>
+    <string name="config_export_title">导出配置</string>
+    <string name="config_export_desc">将所有 CSE 设置保存为 JSON 文件</string>
+    <string name="config_import_title">导入配置</string>
+    <string name="config_import_desc">从 JSON 文件恢复设置，无法识别的项目会自动跳过</string>
+    <string name="config_export_done">已导出 %1$d 项配置</string>
+    <string name="config_import_done">已导入 %1$d 项配置，跳过 %2$d 项</string>
+    <string name="config_backup_failed">配置操作失败：%1$s</string>
+
     <string name="enabled_features_collapse">收起</string>
     <string name="enabled_features_expand">展开</string>
     <string name="feature_android_system_title">Android 系统</string>

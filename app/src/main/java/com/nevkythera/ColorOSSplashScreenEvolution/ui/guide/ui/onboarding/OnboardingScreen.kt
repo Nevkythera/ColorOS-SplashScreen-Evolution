@@ -124,6 +124,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import android.widget.Toast
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.lsp.LspStatus
@@ -151,10 +155,13 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.AppUpdat
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.platform.findActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsDivider
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsTokens
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.component.SegmentedColumn
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetColorScheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSandwich
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
@@ -340,6 +347,8 @@ fun OnboardingScreen(
     onAppUiStyleChange: (AppUiStyle) -> Unit,
     appThemeMode: AppThemeMode,
     onAppThemeModeChange: (AppThemeMode) -> Unit,
+    couiMonet: Boolean,
+    onCouiMonetChange: (Boolean) -> Unit,
     onDestinationPreparationRequested: () -> Unit,
     onActivationCommitted: (rootGranted: Boolean) -> Unit,
     onExitFinished: () -> Unit,
@@ -635,6 +644,8 @@ fun OnboardingScreen(
                             onUiStyleSelected = onAppUiStyleChange,
                             selectedThemeMode = appThemeMode,
                             onThemeModeSelected = onAppThemeModeChange,
+                            couiMonet = couiMonet,
+                            onCouiMonetChange = onCouiMonetChange,
                             onNext = pageAction(page) { moveTo(DraftStep.Migration) },
                             onBack = pageAction(page) { moveTo(DraftStep.Language) },
                         )
@@ -1094,6 +1105,8 @@ private fun AppearancePage(
     onUiStyleSelected: (AppUiStyle) -> Unit,
     selectedThemeMode: AppThemeMode,
     onThemeModeSelected: (AppThemeMode) -> Unit,
+    couiMonet: Boolean,
+    onCouiMonetChange: (Boolean) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1184,6 +1197,29 @@ private fun AppearancePage(
                     )
                 }
             }
+            // COUI 17 专属：外观卡片组下方展开/收起莫奈取色开关。
+            // 使用 Compose 官方 AnimatedVisibility + expand/shrinkVertically，
+            // 与设置主页的可见性动画语义一致。
+            AnimatedVisibility(
+                visible = selectedUiStyle == AppUiStyle.ColorOs,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    cornerRadius = AppUiTokens.PreferenceCardCornerRadius,
+                ) {
+                    SwitchWidget(
+                        iconRes = R.drawable.blur_on,
+                        title = stringResource(R.string.coui_monet),
+                        description = stringResource(R.string.coui_monet_desc),
+                        checked = couiMonet,
+                        onCheckedChange = onCouiMonetChange,
+                    )
+                }
+            }
             Text(
                 text = stringResource(R.string.onboarding_appearance_theme_note),
                 color = ActivationMutedInk(),
@@ -1261,50 +1297,39 @@ private fun AppearanceStylePoster(
 
 @Composable
 private fun AppearanceStylePosterPreview(style: AppUiStyle) {
-    val isM3e = style == AppUiStyle.Material3
-    val background = if (isM3e) {
-        Brush.linearGradient(listOf(Color(0xFFEEF2FF), Color(0xFFFDF2F8)))
+    if (style == AppUiStyle.Material3) {
+        // M3E 海报用系统莫奈动态取色，遵守 Material 3 Expressive 设计语言。
+        MaterialTheme(
+            colorScheme = rememberSystemMonetColorScheme(isSystemInDarkTheme()),
+        ) {
+            M3eAppearancePosterPreview()
+        }
     } else {
-        Brush.linearGradient(listOf(Color(0xFFF3F5F8), Color(0xFFF7F9FC)))
+        CouiAppearancePosterPreview()
     }
-    val cardColor = if (isM3e) Color(0xFFF3EDFF) else Color.White
-    val primary = if (isM3e) Color(0xFF1D1B20) else ActivationInk()
-    val secondary = if (isM3e) Color(0xFF625B71) else ActivationMutedInk()
-    val accent = if (isM3e) Color(0xFF6750A4) else Color(0xFF2B76F6)
-    val divider = if (isM3e) Color(0x256750A4) else Color(0x14000000)
-    val cardShape = RoundedCornerShape(if (isM3e) 16.dp else 12.dp)
+}
+
+@Composable
+private fun CouiAppearancePosterPreview() {
+    val background = Brush.linearGradient(listOf(Color(0xFFF3F5F8), Color(0xFFF7F9FC)))
+    val primary = ActivationInk()
+    val secondary = ActivationMutedInk()
+    val accent = Color(0xFF2B76F6)
+    val divider = Color(0x14000000)
+    val cardShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(background),
     ) {
-        // M3E 允许在海报背景里点缀几何图形；控件本身与 COUI 海报完全一致。
-        if (isM3e) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 18.dp, y = (-18).dp)
-                    .size(78.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x1A6750A4)),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-22).dp, y = 18.dp)
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x146750A4)),
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(10.dp),
         ) {
             Text(
-                text = if (isM3e) "M3E" else "COUI 17",
+                text = "COUI 17",
                 color = primary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1314,7 +1339,7 @@ private fun AppearanceStylePosterPreview(style: AppUiStyle) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(cardColor),
+                    .background(Color.White),
             ) {
                 PosterMiniSwitchRow(
                     title = "显示与亮度",
@@ -1341,70 +1366,104 @@ private fun AppearanceStylePosterPreview(style: AppUiStyle) {
 }
 
 @Composable
-private fun PosterMiniSwitchRow(
-    title: String,
-    primary: Color,
-    accent: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun M3eAppearancePosterPreview() {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.surfaceContainerLowest),
     ) {
-        Text(
-            text = title,
-            color = primary,
-            fontSize = 10.sp,
-            modifier = Modifier.weight(1f),
+        // M3E 背景几何点缀，仅作装饰；控件本体走官方 M3E 材质。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 18.dp, y = (-18).dp)
+                .size(78.dp)
+                .clip(CircleShape)
+                .background(scheme.primary.copy(alpha = 0.10f)),
         )
         Box(
             modifier = Modifier
-                .size(width = 26.dp, height = 14.dp)
+                .align(Alignment.BottomStart)
+                .offset(x = (-22).dp, y = 18.dp)
+                .size(56.dp)
                 .clip(CircleShape)
-                .background(accent),
+                .background(scheme.tertiary.copy(alpha = 0.09f)),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 2.dp)
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
+            Text(
+                text = "M3E",
+                color = scheme.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            SegmentedColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                item(key = "poster_display") { shape ->
+                    Row(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(scheme.surfaceBright)
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "显示与亮度",
+                            color = scheme.onSurface,
+                            fontSize = 9.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = true,
+                            onCheckedChange = {},
+                            colors = SwitchDefaults.colors(
+                                checkedIconColor = scheme.onPrimary,
+                                uncheckedIconColor = scheme.onSurfaceVariant,
+                            ),
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            },
+                        )
+                    }
+                }
+                item(key = "poster_theme") { shape ->
+                    Row(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(scheme.surfaceBright)
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "主题模式",
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 9.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "跟随系统",
+                            color = scheme.primary,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun PosterMiniValueRow(
-    title: String,
-    value: String,
-    primary: Color,
-    secondary: Color,
-    accent: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            color = secondary,
-            fontSize = 10.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value,
-            color = accent,
-            fontSize = 9.sp,
-        )
     }
 }
 
@@ -1767,35 +1826,6 @@ private fun MigrationPage(
             )
         }
     }
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) { ConfigBackup.exportToUri(context, uri) }
-            }
-            result.fold(
-                onSuccess = { exported ->
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.onboarding_migration_export_done, exported.count),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
-                onFailure = { error ->
-                    Toast.makeText(
-                        context,
-                        context.getString(
-                            R.string.onboarding_migration_export_failed,
-                            error.localizedMessage.orEmpty(),
-                        ),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
-            )
-        }
-    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1867,15 +1897,6 @@ private fun MigrationPage(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        ActivationTextButton(
-            text = stringResource(R.string.onboarding_migration_export_action),
-            onClick = { exportLauncher.launch("cse-config.json") },
-            enabled = importState !is MigrationImportState.Importing,
-            color = ActivationBlue(),
-            onClickLabel = stringResource(R.string.onboarding_migration_export_action),
-            minWidth = 0.dp,
-            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        )
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = stringResource(R.string.onboarding_migration_later),
@@ -2855,7 +2876,9 @@ private fun CompletePage(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
-        // oshin 完成页的撒花动画是左右半幅的颜色/遮罩视频，必须由 matte sandwich 合成播放。
+        // ONextBox 官方完成页撒花：左右半幅颜色/遮罩视频，由 matte sandwich 合成播放。
+        // 播放器与资源均对齐官方 H.264 Main@Level 6.0；不再叠加自定义前景变换，
+        // 否则 matte alpha 的发射点会偏离官方轨迹。
         BootregMatteVideoSandwich(
             videoResId = R.raw.c17_anim_of_complete_page,
             hapticResId = R.raw.c17_vibration_res_of_complete_page,
@@ -2865,10 +2888,6 @@ private fun CompletePage(
             layersVisible = !isExiting,
             fadeInDurationMillis = 0,
             onError = { confettiFallback = true },
-            // oshin 原视频的烟花从屏幕底边升起；完成页标题位于距底部约 254dp，
-            // 这里只把 alpha 前景层的发射点抬到标题下方，背景与图标保持原构图。
-            foregroundBottomInset = 0.22f,
-            foregroundVerticalScale = 0.78f,
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(

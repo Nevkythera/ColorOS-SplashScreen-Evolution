@@ -49,6 +49,9 @@ fun CseStartupGuide(
         )
     }
     var themeMode by remember { mutableStateOf(AppThemeMode.System) }
+    var couiMonet by remember(context) {
+        mutableStateOf(configStore.read().couiMonet)
+    }
 
     OnboardingScreen(
         appLanguageTag = languageTag,
@@ -81,6 +84,12 @@ fun CseStartupGuide(
         onAppThemeModeChange = { mode ->
             themeMode = mode
             onAppearanceApplied(uiStyle, mode)
+        },
+        couiMonet = couiMonet,
+        onCouiMonetChange = { enabled ->
+            couiMonet = enabled
+            configStore.setCouiMonet(enabled)
+            onAppearanceApplied(uiStyle, themeMode)
         },
         onDestinationPreparationRequested = onDestinationPreparationRequested,
         onActivationCommitted = { onFinished() },

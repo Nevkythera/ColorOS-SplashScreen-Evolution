@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -90,9 +91,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.GlassTintAlpha
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.barBlurEffect
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberBarBackdrop
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.navBarHazeProgressive
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeBlurStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiLayerBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiMaterialBackdropProvider
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiPopupMaterialBlurProvider
@@ -105,6 +105,10 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalThemeDepthSwitc
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetColorScheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiDialogBackgroundColor
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberCouiDialogBlur
+import dev.chrisbanes.haze.blur.blurEffect
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiFloatingNavBar
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiMainTabs
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiRestartMenu
@@ -127,7 +131,6 @@ import io.github.suqi8.coui.kmp.blur.BlurDefaults
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.blur.textureBlur
 import io.github.suqi8.coui.kmp.shader.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CapsuleShapes
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.m3eMorphStatusDecoration
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.OptionWidget
@@ -345,14 +348,21 @@ fun MainScreen() {
     //   与页内那套互不相干。
     val isCouiUiNow = LocalAppUiStyle.current == AppUiStyle.COUI
     val barSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    // M3E：miuix 模糊（底栏整条玻璃）；COUI：coui-blur（供原生导航栏胶囊材质）。
-    // 两个 remember 都无条件调用（Compose 规则），按主题各用各的。
-    val backdrop = rememberBarBackdrop(barSurfaceColor)
+    // COUI：coui-blur（供原生导航栏胶囊材质）。
     val couiBackdrop = rememberCouiPageBackdrop(barSurfaceColor)
     // COUI 原生控件的材质 + 动效 provider（LocalMaterialBackdrop / LocalPopupMaterialBlur）。
     // 基于 couiBackdrop（记录端 = 下方 Pager），导航栏是它的兄弟采样端 —— 不构成自采样。
     val couiMaterialBackdrop = remember(couiBackdrop) { couiMaterialBackdropProvider(couiBackdrop) }
     val couiPopupBlur = remember(couiBackdrop) { couiPopupMaterialBlurProvider(couiBackdrop) }
+
+    // v561：M3E 底栏玻璃改走 haze（MCGA 同款逐层渐变模糊）。
+    //   Pager 内容层标 hazeSource、底栏是 hazeEffect，共享一个 HazeState（兄弟节点）。
+    //   上浅下糊、过渡范围非常小：progressive 从顶部 0f 在 [6dp] 内迅速升到 1f。
+    //   COUI 分支不走这里（继续 coui-blur 严格复刻 ColorOS 17）。
+    val navHazeState = rememberHazeState()
+    val navHazeBlurStyle = topBarHazeBlurStyle(containerColor = barSurfaceColor)
+    val navHazeTransitionPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val navHazeProgressive = navBarHazeProgressive(navHazeTransitionPx)
     // 悬浮底栏占位 = 底栏高 + 导航条 inset；内容从栏后穿过。
     val bottomBarSpace = 76.dp +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -379,11 +389,11 @@ fun MainScreen() {
             userScrollEnabled = !topBarTouchCaptured.value,
             modifier = Modifier
                 .fillMaxSize()
-                // COUI 主题用 coui-blur 记录（供原生导航栏材质），M3E 维持 miuix 底栏玻璃。
+                // COUI 主题用 coui-blur 记录（供原生导航栏材质）；
+                // M3E 标 hazeSource（底栏 hazeEffect 的采样源）。
                 .then(
                     if (isCouiUiNow) Modifier.couiLayerBackdrop(couiBackdrop)
-                    else if (backdrop != null) Modifier.layerBackdrop(backdrop)
-                    else Modifier
+                    else Modifier.hazeSource(navHazeState)
                 )
         ) { page ->
             // 页面内容常驻组合：切页不再因 settledPage 变化而整体销毁重建，
@@ -457,14 +467,13 @@ fun MainScreen() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .then(
-                    if (backdrop != null) {
-                        Modifier.barBlurEffect(
-                            backdrop = backdrop,
-                            surfaceColor = barSurfaceColor.copy(alpha = GlassTintAlpha)
-                        )
-                    } else {
-                        // 设备不支持实时模糊：退化为实色底栏。
-                        Modifier.background(barSurfaceColor)
+                    // v561：M3E 底栏走 haze 逐层渐变模糊（上浅下糊、过渡收窄到 6dp），
+                    // 替代 miuix 整条均匀磨砂。haze 2.0 minSdk 33 走 RenderEffect 真渐变。
+                    Modifier.hazeEffect(state = navHazeState) {
+                        blurEffect {
+                            style = navHazeBlurStyle
+                            progressive = navHazeProgressive
+                        }
                     }
                 )
                 // 壳消费点击，避免穿透到底下滚过的列表项。

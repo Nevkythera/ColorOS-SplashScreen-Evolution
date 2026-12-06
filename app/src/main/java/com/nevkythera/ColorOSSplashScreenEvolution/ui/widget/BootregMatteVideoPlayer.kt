@@ -143,6 +143,13 @@ internal fun BootregMatteVideoSandwich(
     layersVisible: Boolean = true,
     fadeInDurationMillis: Int = 0,
     layerModifier: Modifier = Modifier.fillMaxSize(),
+    /**
+     * 前景（matte）层在屏幕底部留出的比例。完成页用它把撒花发射点从视频底边
+     * 抬到标题下方：0.22f 表示源视频 y=0 映射到距底部 22% 处。
+     */
+    foregroundBottomInset: Float = 0f,
+    /** 前景层的垂直压缩系数，与 [foregroundBottomInset] 一起把余下动画压进可见区域。 */
+    foregroundVerticalScale: Float = 1f,
     @RawRes hapticResId: Int? = null,
     onFirstFrame: () -> Unit = {},
     onCompleted: () -> Unit = {},
@@ -151,6 +158,10 @@ internal fun BootregMatteVideoSandwich(
 ) {
     require(playCount > 0) { "playCount must be positive" }
     require(fadeInDurationMillis >= 0) { "fadeInDurationMillis must not be negative" }
+    require(foregroundBottomInset in 0f..1f) { "foregroundBottomInset must be in 0..1" }
+    require(foregroundVerticalScale > 0f && foregroundVerticalScale.isFinite()) {
+        "foregroundVerticalScale must be positive and finite"
+    }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,12 +173,22 @@ internal fun BootregMatteVideoSandwich(
     var layersReady by remember(context, videoResId, playCount, lifecycleOwner) {
         mutableStateOf(false)
     }
-    val controller = remember(context, videoResId, playCount, lifecycleOwner, hapticResId) {
+    val controller = remember(
+        context,
+        videoResId,
+        playCount,
+        lifecycleOwner,
+        hapticResId,
+        foregroundBottomInset,
+        foregroundVerticalScale,
+    ) {
         BootregMatteSceneController(
             context = context,
             videoResId = videoResId,
             playCount = playCount,
             hapticResId = hapticResId,
+            foregroundBottomInset = foregroundBottomInset,
+            foregroundVerticalScale = foregroundVerticalScale,
         )
     }
     val layerAlpha by animateFloatAsState(
@@ -337,6 +358,8 @@ private class BootregMatteSceneController(
     @RawRes private val videoResId: Int,
     private val playCount: Int,
     @RawRes hapticResId: Int?,
+    private val foregroundBottomInset: Float,
+    private val foregroundVerticalScale: Float,
 ) {
     private val appContext = context.applicationContext
     private val haptics = hapticResId?.let { OnboardingAnimationHaptics(appContext, it) }
@@ -434,6 +457,8 @@ private class BootregMatteSceneController(
                 BootregMatteTarget(foreground, BootregMatteOutput.PremultipliedForeground),
             ),
             output = BootregMatteOutput.PremultipliedForeground,
+            foregroundBottomInset = foregroundBottomInset,
+            foregroundVerticalScale = foregroundVerticalScale,
             onDecoderSurfaceReady = ::openPlayer,
             onFirstFrame = {
                 // Publish both layers together only after both eglSwapBuffers calls succeeded.
@@ -781,6 +806,8 @@ private data class BootregMatteEglTarget(
 private class BootregMatteRenderer(
     private val outputTargets: List<BootregMatteTarget>,
     output: BootregMatteOutput,
+    private val foregroundBottomInset: Float = 0f,
+    private val foregroundVerticalScale: Float = 1f,
     private val onDecoderSurfaceReady: (Surface) -> Unit,
     private val onFirstFrame: () -> Unit,
     private val onError: (Throwable) -> Unit,
@@ -804,6 +831,8 @@ private class BootregMatteRenderer(
     private var textureLocation = -1
     private var textureMatrixLocation = -1
     private var outputModeLocation = -1
+    private var foregroundBottomInsetLocation = -1
+    private var foregroundVerticalScaleLocation = -1
     private var firstFrameRendered = false
     private val textureMatrix = FloatArray(16)
     private val vertices: FloatBuffer = ByteBuffer
@@ -907,6 +936,8 @@ private class BootregMatteRenderer(
         textureLocation = GLES30.glGetUniformLocation(program, "uTexture")
         textureMatrixLocation = GLES30.glGetUniformLocation(program, "uTextureMatrix")
         outputModeLocation = GLES30.glGetUniformLocation(program, "uOutputMode")
+        foregroundBottomInsetLocation = GLES30.glGetUniformLocation(program, "uForegroundBottomInset")
+        foregroundVerticalScaleLocation = GLES30.glGetUniformLocation(program, "uForegroundVerticalScale")
 
         // GLES 3 removed client-side vertex arrays. Keep the quad in an actual VBO/VAO instead
         // of relying on the FloatBuffer overload accepted by older GLES 2 drivers.
@@ -1029,6 +1060,8 @@ private class BootregMatteRenderer(
                 outputModeLocation,
                 if (eglTargets.size == 1) output.ordinal else target.descriptor.output.ordinal,
             )
+            GLES30.glUniform1f(foregroundBottomInsetLocation, foregroundBottomInset)
+            GLES30.glUniform1f(foregroundVerticalScaleLocation, foregroundVerticalScale)
             GLES30.glUniform1i(textureLocation, 0)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, externalTextureId)
@@ -1215,6 +1248,10 @@ private class BootregMatteRenderer(
             uniform mat4 uTextureMatrix;
             // 0=premultiplied foreground, 1=opaque left colour, 2=visible alpha mask.
             uniform int uOutputMode;
+            // 前景 matte 单独变换：把源视频底边的发射点抬到标题下方，只影响 alpha 层，
+            // 左半的颜色背景与图标保持原始构图。
+            uniform float uForegroundBottomInset;
+            uniform float uForegroundVerticalScale;
             in vec2 vTextureCoordinate;
             out vec4 outColor;
 
@@ -1226,8 +1263,13 @@ private class BootregMatteRenderer(
                 vec2 leftUv = transformedCoordinate(
                     vec2(vTextureCoordinate.x * 0.5, vTextureCoordinate.y)
                 );
+                float foregroundY = (vTextureCoordinate.y - uForegroundBottomInset) /
+                    uForegroundVerticalScale;
                 vec2 rightUv = transformedCoordinate(
-                    vec2(vTextureCoordinate.x * 0.5 + 0.5, vTextureCoordinate.y)
+                    vec2(
+                        vTextureCoordinate.x * 0.5 + 0.5,
+                        clamp(foregroundY, 0.0, 1.0)
+                    )
                 );
                 vec3 color = texture(uTexture, leftUv).rgb;
                 float alpha = texture(uTexture, rightUv).r;

@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -64,6 +65,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetColorScheme
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.DropdownDefaults
+import io.github.suqi8.coui.kmp.basic.MarqueeText
 import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
@@ -75,6 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.abs
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.DynamicLauncherIcon
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
@@ -334,96 +338,20 @@ fun AppTopBar(
         )
 
         if (isCoui) {
-            // v5xx：COUI 主题整栏改用组件库原生 TopAppBar —— 栏体在 measure 阶段直接读
-            // displayedHeightOffset（弹簧跟随），标题/内容随之自然拖拽跟随，正是诉求。
-            //  · 栏体全透明（color=Transparent）：磨砂/渐变模糊仍由 LargeTitlePage 的
-            //    兄弟采样端提供；showDivider=false / glow=null 避免与那条玻璃重复。
-            //  · 大标题走 COUI 原生 morph（连续平移+缩放），不再用 SingleSlidingTitleOverride。
-            //  · defaultWindowInsetsPadding 保持 true：内部自加 statusBar，与 M3E 口径一致。
-            //
-            // v539：保住顶栏按钮的「按住拖拽形变」。COUI 原生 TopAppBarLayout 会把 scrollBehavior
-            // `as? ExitUntilCollapsedScrollBehavior`，命中就挂一条整栏 Modifier.draggable(Vertical)
-            // （用于直接拖栏折叠）。那条 draggable 在 Main pass 消费竖向拖动，令按钮的 couiTouchMotion
-            // 在 Final pass 判定 isConsumed → ACTION_CANCEL，掐断按压缩放 + 橡皮筋拖拽跟随 + 面积守恒
-            // 形变（就是 v530 在 M3E 分支修过的同类冲突，换整栏后又回来了）。
-            // 用纯接口委托包一层：state / nestedScrollConnection 全部委托给同一个对象 —— 滚动折叠、
-            // displayedHeightOffset 弹簧跟随、fling settle 一字不变；但运行时类型不再是那个具体类，
-            // `as?` 落空 → draggable 不挂载 → 按钮形变恢复。代价仅失去「直接拖栏体折叠」（手势与
-            // 按钮形变天然冲突），用户要的 y 跟随是内容滚动驱动，走 nestedScroll，完全不受影响。
-            val dragFreeScrollBehavior = remember(couiScrollBehavior) {
-                object : io.github.suqi8.coui.kmp.basic.ScrollBehavior by couiScrollBehavior {}
-            }
-            io.github.suqi8.coui.kmp.basic.TopAppBar(
+            // COUI 大标题栏改为对齐官方 TopAppBar 几何的自定义 Layout：
+            //  · 展开/折叠高度、标题起止位置、easing、缩放全部照 TopAppBar.kt 的
+            //    TopAppBarLayout 计算，不再额外叠加一层手写 translationY，消除位移。
+            //  · 标题换成官方 MarqueeText；长标题自动跑马灯，短标题静止不淡边。
+            //  · 栏体透明、无 divider/glow，磨砂仍由 LargeTitlePage 兄弟节点提供。
+            //  · 不挂载 draggable，顶栏按钮的 COUI 形变语义保持完整。
+            CouiMarqueeTopBar(
                 title = title,
-                // v548：COUI 官方 title / largeTitle 只接受 String，无法直接挂 basicMarquee。
-                // 大标题改由下方同坐标 overlay 绘制，官方小标题与滚动 morph 仍保留。
-                largeTitle = "",
-                color = Color.Transparent,
-                showDivider = false,
-                glow = null,
                 navigationIcon = navigationSlot,
                 actions = actionsSlot,
                 scrollBehavior = dragFreeScrollBehavior,
+                forceCollapsed = forceCollapsed,
+                modifier = Modifier.fillMaxWidth(),
             )
-            // 与 COUI TopAppBarKt 的默认几何保持一致：
-            //   LargeTitleTopPadding = 54dp，largeTitleFontSize = 32.dp.toSp()，SemiBold，
-            //   水平 padding 取 compact 档 16dp。overlay 只在展开/半折叠期可见，
-            //   完全折叠时交给官方小标题，避免出现两个标题。
-            //
-            // v551 修复两个真机问题：
-            //  1) 位移改用 graphicsLayer.translationY（浮点，不再 .toInt() 截断）——
-            //     之前整数像素阶梯导致物理位移动画「一格一格」跳，看着不连贯。
-            //     同时补回官方 morph 的 scale 插值（展开 1f → 折叠 0.7f，
-            //     对齐 COUI FadedLargeTitleScale），平移 + 缩放连成一体。
-            //  2) NaN 防御：检查更新页 contentFillHeight=true、不可滚动，COUI 的
-            //     heightOffsetLimit 未被 measure 写入仍是 NaN，此时读 displayedHeightOffset
-            //     内部 coerceIn(follow, NaN, 0) 会抛；即便拿到值，progress=NaN 令
-            //     graphicsLayer.alpha=NaN，直接让 RenderThread 崩溃（用户反馈的
-            //     「COUI 下打开检查更新仍崩溃」）。这里对所有 state 派生值做
-            //     finite 校验，非法一律回退到 0f，绝不让 NaN 进入图形层。
-            // v552：强制折叠页（检查更新）完全不渲染这个大标题 overlay。
-            // 原因：forceCollapsed 时 follow==limit==collapsedOffsetPx，progress 恒为 1、
-            // alpha 恒为 0 —— 该标题本就不可见，却仍带着 basicMarquee 动画 + graphicsLayer
-            // 常驻合成树、每帧读顶栏 state。v549 同页又新增了 Os3MixedBackground +
-            // textureBlur 的 backdrop 采样层，两块动态图层叠加极易触发 RenderThread
-            // SIGSEGV（COUI 打开检查更新页即崩）。折叠态标题由官方小标题负责，
-            // 这里直接跳过，既消除崩溃源又不改变可见观感。
-            if (!forceCollapsed) {
-                val couiBarState = dragFreeScrollBehavior.state
-                val morphEasing = remember { CubicBezierEasing(0.33f, 0f, 0.67f, 1f) }
-                Text(
-                    text = title,
-                    color = COUITheme.colorScheme.labelPrimary,
-                    fontSize = with(LocalDensity.current) { 32.dp.toSp() },
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 54.dp)
-                        .graphicsLayer {
-                            val follow = runCatching { couiBarState.displayedHeightOffset }
-                                .getOrNull()?.takeIf { it.isFinite() } ?: 0f
-                            val limit = runCatching { couiBarState.heightOffsetLimit }
-                                .getOrNull()?.takeIf { it.isFinite() && it != 0f } ?: 0f
-                            val raw = if (limit != 0f) (follow / limit).coerceIn(0f, 1f) else 0f
-                            val progress = morphEasing.transform(raw)
-
-                            // 浮点平移：跟随 COUI 弹簧值，无整数截断 → 动画连贯。
-                            translationY = follow
-                            // 官方 morph 缩放：展开 1f → 折叠 0.7f（FadedLargeTitleScale）。
-                            val s = 1f - 0.3f * progress
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            // 全程 finite，杜绝 alpha=NaN 触发的 RenderThread 崩溃。
-                            alpha = (1f - progress).coerceIn(0f, 1f)
-                        }
-                        .basicMarquee()
-                )
-            }
         } else if (forceCollapsed) {
             // v544：检查更新页专用——直接渲染 64dp 小标题栏。
             // 不用 LargeTopAppBar + 折叠初值：框架的 adjustHeightOffsetLimit 会在 measure
@@ -467,6 +395,165 @@ fun AppTopBar(
         }
     }
 }
+
+/**
+ * COUI 大标题栏：几何照官方 [io.github.suqi8.coui.kmp.basic.TopAppBar] 的
+ * TopAppBarLayout 复刻，标题换成官方 [MarqueeText]。
+ *
+ * 不再叠加额外 translationY/scale：官方布局已经在 measure/placement 阶段把大标题
+ * 从展开位 morph 到折叠位，手写图层会二次位移，正是用户看到的「位移显示问题」。
+ */
+@Composable
+private fun CouiMarqueeTopBar(
+    title: String,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    scrollBehavior: io.github.suqi8.coui.kmp.basic.ScrollBehavior,
+    forceCollapsed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val state = scrollBehavior.state
+    val couiDefaults = io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
+    val largeFontSize = couiDefaults.largeTitleFontSize()
+    val smallFontSize = with(density) { couiDefaults.SmallTitleTextSize.toSp() }
+    val largeStyle = TextStyle(fontSize = largeFontSize, fontWeight = FontWeight.SemiBold)
+    val smallStyle = TextStyle(fontSize = smallFontSize, fontWeight = FontWeight.Medium)
+    val titleColor = COUITheme.colorScheme.labelPrimary
+
+    Layout(
+        content = {
+            Box(Modifier.layoutId("navigationIcon")) {
+                navigationIcon()
+            }
+            Box(Modifier.layoutId("title")) {
+                MarqueeText(text = title, color = titleColor, style = smallStyle)
+            }
+            Box(Modifier.layoutId("largeTitle")) {
+                MarqueeText(text = title, color = titleColor, style = largeStyle)
+            }
+            Box(Modifier.layoutId("actionIcons")) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(couiDefaults.ActionItemSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
+        },
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+    ) { measurables, constraints ->
+        val navigationPlaceable = measurables
+            .first { it.layoutId == "navigationIcon" }
+            .measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val actionPlaceable = measurables
+            .first { it.layoutId == "actionIcons" }
+            .measure(constraints.copy(minWidth = 0, minHeight = 0))
+
+        val tierPadding = couiDefaults
+            .horizontalPadding(constraints.maxWidth.toDp(), windowHeightPx.toDp())
+            .roundToPx()
+        val navigationIconPaddingPx = tierPadding
+        val actionIconPaddingPx = tierPadding
+        val titlePaddingPx = tierPadding
+
+        val hasNavigationIcon = navigationPlaceable.width > 0
+        val hasActions = actionPlaceable.width > 0
+        val collapsedTitleX = if (hasNavigationIcon) {
+            navigationIconPaddingPx + navigationPlaceable.width +
+                couiDefaults.NavigationIconGap.roundToPx()
+        } else {
+            titlePaddingPx
+        }
+        val collapsedTitleEnd = if (hasActions) {
+            constraints.maxWidth - actionIconPaddingPx - actionPlaceable.width -
+                couiDefaults.ActionIconGap.roundToPx()
+        } else {
+            constraints.maxWidth - titlePaddingPx
+        }
+        val collapsedTitleMaxWidth = (collapsedTitleEnd - collapsedTitleX).coerceAtLeast(0)
+        val largeTitleMaxWidth = (constraints.maxWidth - 2 * titlePaddingPx).coerceAtLeast(0)
+
+        val collapsedTitlePlaceable = measurables
+            .first { it.layoutId == "title" }
+            .measure(constraints.copy(minWidth = 0, maxWidth = collapsedTitleMaxWidth, minHeight = 0))
+        val largeTitlePlaceable = measurables
+            .first { it.layoutId == "largeTitle" }
+            .measure(constraints.copy(minWidth = 0, maxWidth = largeTitleMaxWidth, minHeight = 0))
+
+        val collapsedHeightPx = with(density) { couiDefaults.CollapsedHeight.roundToPx() }
+        val expandedHeightPx = with(density) { couiDefaults.ExpandedHeight.roundToPx() }
+        val expansionPx = (expandedHeightPx - collapsedHeightPx).coerceAtLeast(0)
+        val limit = -expansionPx.toFloat()
+        if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit
+
+        val rawOffset = runCatching { state.displayedHeightOffset }
+            .getOrNull()
+            ?.takeIf { it.isFinite() }
+            ?: 0f
+        val offsetPx = if (forceCollapsed) -expansionPx else rawOffset.roundToInt()
+        val collapseFraction = if (expansionPx > 0) {
+            (abs(offsetPx.toFloat()) / expansionPx.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val easedFraction = CollapsingTitleEasing.transform(collapseFraction)
+        val verticalCenter = collapsedHeightPx / 2
+        val collapsedTitleY = verticalCenter - collapsedTitlePlaceable.height / 2
+        val largeTitleTop = with(density) { couiDefaults.LargeTitleTopPadding.roundToPx() }
+        val collapsedTitleScale = (smallFontSize.value / largeFontSize.value).coerceIn(0f, 1f)
+        val largeTitleScale = lerpFloat(1f, collapsedTitleScale, easedFraction)
+        val largeTitleX = lerpFloat(
+            titlePaddingPx.toFloat(),
+            collapsedTitleX.toFloat(),
+            easedFraction,
+        )
+        val largeTitleY = lerpFloat(
+            largeTitleTop.toFloat(),
+            (collapsedTitleY + expansionPx).toFloat(),
+            easedFraction,
+        ) + offsetPx
+        val barHeight = (expandedHeightPx + offsetPx).coerceAtLeast(collapsedHeightPx)
+        val collapsed = forceCollapsed || collapseFraction >= CollapsedTitleSwapFraction
+        val pivotX = if (layoutDirection == LayoutDirection.Rtl) 1f else 0f
+
+        layout(constraints.maxWidth, barHeight) {
+            largeTitlePlaceable.placeRelativeWithLayer(
+                x = largeTitleX.roundToInt(),
+                y = largeTitleY.roundToInt(),
+            ) {
+                transformOrigin = TransformOrigin(pivotX, 0f)
+                scaleX = largeTitleScale
+                scaleY = largeTitleScale
+                alpha = if (collapsed) 0f else 1f
+            }
+            collapsedTitlePlaceable.placeRelativeWithLayer(
+                x = collapsedTitleX,
+                y = collapsedTitleY,
+            ) {
+                transformOrigin = TransformOrigin(pivotX, 0f)
+                alpha = if (collapsed) 1f else 0f
+            }
+            navigationPlaceable.placeRelativeWithLayer(
+                x = navigationIconPaddingPx,
+                y = verticalCenter - navigationPlaceable.height / 2,
+            ) {}
+            actionPlaceable.placeRelativeWithLayer(
+                x = constraints.maxWidth - actionIconPaddingPx - actionPlaceable.width,
+                y = verticalCenter - actionPlaceable.height / 2,
+            ) {}
+        }
+    }
+}
+
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
+
+private val CollapsingTitleEasing = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
+private const val CollapsedTitleSwapFraction = 0.9999f
 
 /** 大标题展开态与折叠态的横向起点。 */
 private val TitleExpandedStart = 16.dp

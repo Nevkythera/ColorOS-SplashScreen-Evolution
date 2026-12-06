@@ -1159,14 +1159,14 @@ private fun AppearancePage(
                         selected = selectedUiStyle == AppUiStyle.ColorOs,
                         onClick = { onUiStyleSelected(AppUiStyle.ColorOs) },
                         modifier = Modifier.weight(1f),
-                        preview = { CouiAppearancePosterPreview() },
+                        preview = { AppearanceStylePosterPreview(AppUiStyle.ColorOs) },
                     )
                     AppearanceStylePoster(
                         label = stringResource(R.string.onboarding_style_m3e),
                         selected = selectedUiStyle == AppUiStyle.Material3,
                         onClick = { onUiStyleSelected(AppUiStyle.Material3) },
                         modifier = Modifier.weight(1f),
-                        preview = { M3eAppearancePosterPreview() },
+                        preview = { AppearanceStylePosterPreview(AppUiStyle.Material3) },
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1260,20 +1260,52 @@ private fun AppearanceStylePoster(
 }
 
 @Composable
-private fun CouiAppearancePosterPreview() {
+private fun AppearanceStylePosterPreview(style: AppUiStyle) {
+    val isM3e = style == AppUiStyle.Material3
+    val background = if (isM3e) {
+        Brush.linearGradient(listOf(Color(0xFFEEF2FF), Color(0xFFFDF2F8)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFFF3F5F8), Color(0xFFF7F9FC)))
+    }
+    val cardColor = if (isM3e) Color(0xFFF3EDFF) else Color.White
+    val primary = if (isM3e) Color(0xFF1D1B20) else ActivationInk()
+    val secondary = if (isM3e) Color(0xFF625B71) else ActivationMutedInk()
+    val accent = if (isM3e) Color(0xFF6750A4) else Color(0xFF2B76F6)
+    val divider = if (isM3e) Color(0x256750A4) else Color(0x14000000)
+    val cardShape = RoundedCornerShape(if (isM3e) 16.dp else 12.dp)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF3F5F8)),
+            .background(background),
     ) {
+        // M3E 允许在海报背景里点缀几何图形；控件本身与 COUI 海报完全一致。
+        if (isM3e) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 18.dp, y = (-18).dp)
+                    .size(78.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x1A6750A4)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-22).dp, y = 18.dp)
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x146750A4)),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(10.dp),
         ) {
             Text(
-                text = "COUI 17",
-                color = ActivationInk(),
+                text = if (isM3e) "M3E" else "COUI 17",
+                color = primary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1281,129 +1313,98 @@ private fun CouiAppearancePosterPreview() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White),
+                    .clip(cardShape)
+                    .background(cardColor),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "显示与亮度",
-                        color = ActivationInk(),
-                        fontSize = 10.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 26.dp, height = 14.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2B76F6)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 2.dp)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color.White),
-                        )
-                    }
-                }
+                PosterMiniSwitchRow(
+                    title = "显示与亮度",
+                    primary = primary,
+                    accent = accent,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
                         .padding(horizontal = 10.dp)
-                        .background(Color(0x14000000)),
+                        .background(divider),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "主题模式",
-                        color = ActivationMutedInk(),
-                        fontSize = 10.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "跟随系统",
-                        color = ActivationBlue(),
-                        fontSize = 9.sp,
-                    )
-                }
+                PosterMiniValueRow(
+                    title = "主题模式",
+                    value = "跟随系统",
+                    primary = primary,
+                    secondary = secondary,
+                    accent = accent,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun M3eAppearancePosterPreview() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFFEEF2FF), Color(0xFFFDF2F8)),
-                ),
-            ),
+private fun PosterMiniSwitchRow(
+    title: String,
+    primary: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Text(
+            text = title,
+            color = primary,
+            fontSize = 10.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
+                .size(width = 26.dp, height = 14.dp)
+                .clip(CircleShape)
+                .background(accent),
         ) {
-            Text(
-                text = "M3E",
-                color = Color(0xFF3F3F75),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(7.dp))
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF6750A4)),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "外观",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(7.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(25.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.9f)),
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(25.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0xFFD0BCFF)),
-                )
-            }
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 2.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            )
         }
+    }
+}
+
+@Composable
+private fun PosterMiniValueRow(
+    title: String,
+    value: String,
+    primary: Color,
+    secondary: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = secondary,
+            fontSize = 10.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            color = accent,
+            fontSize = 9.sp,
+        )
     }
 }
 
@@ -2816,6 +2817,10 @@ private fun CompletePage(
             layersVisible = !isExiting,
             fadeInDurationMillis = 0,
             onError = { confettiFallback = true },
+            // oshin 原视频的烟花从屏幕底边升起；完成页标题位于距底部约 254dp，
+            // 这里只把 alpha 前景层的发射点抬到标题下方，背景与图标保持原构图。
+            foregroundBottomInset = 0.22f,
+            foregroundVerticalScale = 0.78f,
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(

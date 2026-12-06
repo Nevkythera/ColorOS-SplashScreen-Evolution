@@ -19,11 +19,14 @@ import kotlin.random.Random
 /**
  * 完成页撒花的兜底层：视频解码失败时仍然给出可感知的庆祝效果。
  *
- * 不依赖任何图片/Lottie 资源，纯 Compose 绘制。粒子走归一化坐标，
- * 因此在不同屏幕尺寸上覆盖整页；动画按帧时间推进，暂停/重组不会跳变。
+ * 粒子统一从标题下方（距底部 [bottomInsetFraction]）以抛物线向上抛撒，
+ * 不再从四面八方进入。坐标按帧实时换算，不依赖任何图片/Lottie 资源。
  */
 @Composable
-fun CseConfettiOverlay(modifier: Modifier = Modifier) {
+fun CseConfettiOverlay(
+    modifier: Modifier = Modifier,
+    bottomInsetFraction: Float = 0.22f,
+) {
     val particles = remember {
         val palette = listOf(
             Color(0xFFFF5A6E),
@@ -33,15 +36,15 @@ fun CseConfettiOverlay(modifier: Modifier = Modifier) {
             Color(0xFFBA68C8),
             Color(0xFFFF8A65),
         )
-        List(80) {
+        List(96) {
             ConfettiParticle(
-                x = Random.nextFloat(),
-                y = -Random.nextFloat() * 1.4f,
-                speed = 0.00016f + Random.nextFloat() * 0.00026f,
-                drift = (Random.nextFloat() - 0.5f) * 0.00007f,
-                size = 9f + Random.nextFloat() * 15f,
-                spin = (Random.nextFloat() - 0.5f) * 0.008f,
-                angle = Random.nextFloat() * 360f,
+                spread = (Random.nextFloat() - 0.5f) * 2f,
+                launchSpeed = 0.42f + Random.nextFloat() * 0.5f,
+                driftSpeed = (Random.nextFloat() - 0.5f) * 0.62f,
+                size = 8f + Random.nextFloat() * 14f,
+                spin = (Random.nextFloat() - 0.5f) * 9f,
+                rotation = Random.nextFloat() * 360f,
+                delayMillis = Random.nextFloat() * 260f,
                 color = palette[Random.nextInt(palette.size)],
             )
         }
@@ -54,17 +57,25 @@ fun CseConfettiOverlay(modifier: Modifier = Modifier) {
         }
     }
     Canvas(modifier = modifier) {
-        val t = elapsedMillis
-        if (t <= 0f) return@Canvas
+        val origin = Offset(size.width * 0.5f, size.height * (1f - bottomInsetFraction))
+        val gravity = size.height * 1.15f
         particles.forEach { particle ->
-            val y = particle.y + particle.speed * t
-            if (y > 1.15f) return@forEach
-            val sway = sin(t / 620f + particle.x * 12f) * 0.012f
-            val x = particle.x + particle.drift * t + sway
-            rotate(particle.angle + particle.spin * t) {
+            val activeMillis = elapsedMillis - particle.delayMillis
+            if (activeMillis <= 0f) return@forEach
+            val t = activeMillis / 1000f
+            if (t > 4.2f) return@forEach
+
+            val vy = particle.launchSpeed * size.height
+            val x = origin.x + particle.driftSpeed * size.width * t +
+                sin(t * 7f + particle.spread * 3f) * size.width * 0.012f
+            val y = origin.y - vy * t + 0.5f * gravity * t * t
+            if (y > origin.y + size.height * 0.12f && t > 0.6f) return@forEach
+
+            val fade = ((4.2f - t) / 1.2f).coerceIn(0f, 1f)
+            rotate(particle.rotation + particle.spin * t) {
                 drawRect(
-                    color = particle.color,
-                    topLeft = Offset(x * size.width, y * size.height),
+                    color = particle.color.copy(alpha = fade),
+                    topLeft = Offset(x, y),
                     size = Size(particle.size, particle.size * 0.62f),
                 )
             }
@@ -73,12 +84,15 @@ fun CseConfettiOverlay(modifier: Modifier = Modifier) {
 }
 
 private data class ConfettiParticle(
-    val x: Float,
-    val y: Float,
-    val speed: Float,
-    val drift: Float,
+    /** 横向发射散布，-1..1。 */
+    val spread: Float,
+    /** 相对屏高的初速度，越大抛得越高。 */
+    val launchSpeed: Float,
+    /** 相对屏宽的横向速度。 */
+    val driftSpeed: Float,
     val size: Float,
     val spin: Float,
-    val angle: Float,
+    val rotation: Float,
+    val delayMillis: Float,
     val color: Color,
 )

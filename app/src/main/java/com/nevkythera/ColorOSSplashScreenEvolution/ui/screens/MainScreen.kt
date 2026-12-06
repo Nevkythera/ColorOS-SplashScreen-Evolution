@@ -357,11 +357,12 @@ fun MainScreen() {
 
     // v561：M3E 底栏玻璃改走 haze（MCGA 同款逐层渐变模糊）。
     //   Pager 内容层标 hazeSource、底栏是 hazeEffect，共享一个 HazeState（兄弟节点）。
-    //   上浅下糊、过渡范围非常小：progressive 从顶部 0f 在 [6dp] 内迅速升到 1f。
+    //   上浅下糊、过渡范围很窄：progressive 从顶部 0f 在 [18dp] 内升到 1f。
+    //   v563：渐变幅度扩大 3 倍（6dp → 18dp），过渡带更宽、上浅下糊的层次更明显。
     //   COUI 分支不走这里（继续 coui-blur 严格复刻 ColorOS 17）。
     val navHazeState = rememberHazeState()
     val navHazeBlurStyle = topBarHazeBlurStyle(containerColor = barSurfaceColor)
-    val navHazeTransitionPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val navHazeTransitionPx = with(LocalDensity.current) { 18.dp.toPx() }
     val navHazeProgressive = navBarHazeProgressive(navHazeTransitionPx)
     // 悬浮底栏占位 = 底栏高 + 导航条 inset；内容从栏后穿过。
     val bottomBarSpace = 76.dp +
@@ -475,7 +476,7 @@ fun MainScreen() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .then(
-                    // v561：M3E 底栏走 haze 逐层渐变模糊（上浅下糊、过渡收窄到 6dp），
+                    // v561：M3E 底栏走 haze 逐层渐变模糊（上浅下糊、过渡带 18dp），
                     // 替代 miuix 整条均匀磨砂。haze 2.0 minSdk 33 走 RenderEffect 真渐变。
                     Modifier.hazeEffect(state = navHazeState) {
                         blurEffect {

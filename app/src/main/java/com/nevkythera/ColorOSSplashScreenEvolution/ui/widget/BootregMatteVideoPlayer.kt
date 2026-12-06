@@ -362,10 +362,6 @@ private class BootregMatteSceneController(
     private val foregroundVerticalScale: Float,
 ) {
     private val appContext = context.applicationContext
-    // [CSE-DIAG-OVERLAY] 用资源名区分小布 / 撒花两条链路。
-    private val diagTag = "matte:" + runCatching {
-        appContext.resources.getResourceEntryName(videoResId)
-    }.getOrDefault("res#$videoResId")
     private val haptics = hapticResId?.let { OnboardingAnimationHaptics(appContext, it) }
     private var seeking = false
     private var hapticFailed = false
@@ -389,7 +385,6 @@ private class BootregMatteSceneController(
         context = context,
         opaque = true,
         onAvailable = {
-            CseVideoDiag.log(diagTag, "normal surface available ${it.hashCode()}")
             normalSurfaceTexture = it
             maybeStartPipeline()
         },
@@ -403,7 +398,6 @@ private class BootregMatteSceneController(
         context = context,
         opaque = false,
         onAvailable = {
-            CseVideoDiag.log(diagTag, "foreground surface available ${it.hashCode()}")
             foregroundSurfaceTexture = it
             maybeStartPipeline()
         },
@@ -457,7 +451,6 @@ private class BootregMatteSceneController(
         if (released || renderer != null || pipelineReleasePending) return
         val normal = normalSurfaceTexture ?: return
         val foreground = foregroundSurfaceTexture ?: return
-        CseVideoDiag.log(diagTag, "both surfaces ready -> start renderer")
         val newRenderer = BootregMatteRenderer(
             outputTargets = listOf(
                 BootregMatteTarget(normal, BootregMatteOutput.OpaqueColor),
@@ -466,11 +459,9 @@ private class BootregMatteSceneController(
             output = BootregMatteOutput.PremultipliedForeground,
             foregroundBottomInset = foregroundBottomInset,
             foregroundVerticalScale = foregroundVerticalScale,
-            diagTag = diagTag,
             onDecoderSurfaceReady = ::openPlayer,
             onFirstFrame = {
                 // Publish both layers together only after both eglSwapBuffers calls succeeded.
-                CseVideoDiag.log(diagTag, "FIRST FRAME rendered -> publish both layers", CseVideoDiag.Level.OK)
                 normalView.alpha = 1f
                 foregroundView.alpha = 1f
                 onFirstFrame()
@@ -505,18 +496,15 @@ private class BootregMatteSceneController(
             newPlayer.setVolume(0f, 0f)
             newPlayer.isLooping = playCount == Int.MAX_VALUE
             newPlayer.setOnPreparedListener {
-                CseVideoDiag.log(diagTag, "MediaPlayer PREPARED, playbackAllowed=$playbackAllowed")
                 prepared = true
                 if (playbackAllowed) it.start()
             }
             newPlayer.setOnVideoSizeChangedListener { _, width, height ->
                 val layerWidth = width / 2
-                CseVideoDiag.log(diagTag, "MediaPlayer videoSize=${width}x${height}, layerWidth=$layerWidth")
                 normalView.setVideoGeometry(layerWidth, height)
                 foregroundView.setVideoGeometry(layerWidth, height)
             }
             newPlayer.setOnCompletionListener {
-                CseVideoDiag.log(diagTag, "MediaPlayer COMPLETED ($completedPlayCount/$playCount)")
                 haptics?.reset()
                 completedPlayCount++
                 if (completedPlayCount < playCount) {
@@ -530,14 +518,11 @@ private class BootregMatteSceneController(
             }
             newPlayer.setOnSeekCompleteListener { seeking = false }
             newPlayer.setOnErrorListener { _, what, extra ->
-                CseVideoDiag.log(diagTag, "!!! MediaPlayer ERROR what=$what extra=$extra", CseVideoDiag.Level.ERROR)
                 reportError(IllegalStateException("MediaPlayer error what=$what extra=$extra"))
                 true
             }
-            CseVideoDiag.log(diagTag, "MediaPlayer setDataSource OK -> prepareAsync")
             newPlayer.prepareAsync()
         } catch (throwable: Throwable) {
-            CseVideoDiag.log(diagTag, "!!! openPlayer EXCEPTION: ${throwable.javaClass.simpleName}: ${throwable.message}", CseVideoDiag.Level.ERROR)
             releasePlayer()
             reportError(throwable)
         }
@@ -594,10 +579,6 @@ private class BootregMatteTextureView(
     private val playCount: Int,
 ) : TextureView(context), TextureView.SurfaceTextureListener, View.OnLayoutChangeListener {
     private val appContext = context.applicationContext
-    // [CSE-DIAG-OVERLAY] 用资源名区分链路（单 TextureView matte 播放器）。
-    private val diagTag = "matte-single:" + runCatching {
-        appContext.resources.getResourceEntryName(videoResId)
-    }.getOrDefault("res#$videoResId")
     private var renderer: BootregMatteRenderer? = null
     private var player: MediaPlayer? = null
     private var decoderSurface: Surface? = null
@@ -663,10 +644,8 @@ private class BootregMatteTextureView(
                 BootregMatteTarget(outputSurfaceTexture, output),
             ),
             output = output,
-            diagTag = diagTag,
             onDecoderSurfaceReady = ::openPlayer,
             onFirstFrame = {
-                CseVideoDiag.log(diagTag, "FIRST FRAME rendered -> publish layer", CseVideoDiag.Level.OK)
                 alpha = 1f
                 onFirstFrame()
             },
@@ -829,7 +808,6 @@ private class BootregMatteRenderer(
     output: BootregMatteOutput,
     private val foregroundBottomInset: Float = 0f,
     private val foregroundVerticalScale: Float = 1f,
-    private val diagTag: String = "matte",
     private val onDecoderSurfaceReady: (Surface) -> Unit,
     private val onFirstFrame: () -> Unit,
     private val onError: (Throwable) -> Unit,
@@ -883,16 +861,13 @@ private class BootregMatteRenderer(
     }
 
     private fun initialize() {
-        CseVideoDiag.log(diagTag, "renderer thread initialize() begin")
         check(!released.get()) { "Renderer released before initialization" }
         display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         check(display != EGL14.EGL_NO_DISPLAY) { "Unable to obtain EGL display" }
-        CseVideoDiag.log(diagTag, "EGL display obtained")
         val versions = IntArray(2)
         check(EGL14.eglInitialize(display, versions, 0, versions, 1)) {
             "eglInitialize failed: 0x${EGL14.eglGetError().toString(16)}"
         }
-        CseVideoDiag.log(diagTag, "eglInitialize OK, GLES ${versions[0]}.${versions[1]}")
 
         val configs = arrayOfNulls<EGLConfig>(1)
         val configCount = IntArray(1)
@@ -917,7 +892,6 @@ private class BootregMatteRenderer(
                 0,
             ) && configCount[0] > 0,
         ) { "No RGBA8888 GLES3 window config" }
-        CseVideoDiag.log(diagTag, "eglChooseConfig OK, count=${configCount[0]}")
         val config = checkNotNull(configs[0])
         context = EGL14.eglCreateContext(
             display,
@@ -929,7 +903,6 @@ private class BootregMatteRenderer(
         check(context != EGL14.EGL_NO_CONTEXT) {
             "eglCreateContext failed: 0x${EGL14.eglGetError().toString(16)}"
         }
-        CseVideoDiag.log(diagTag, "eglCreateContext OK (GLES3)")
 
         check(outputTargets.isNotEmpty()) { "At least one matte-video output is required" }
         outputTargets.forEach { target ->
@@ -958,10 +931,8 @@ private class BootregMatteRenderer(
         ) {
             "eglMakeCurrent failed: 0x${EGL14.eglGetError().toString(16)}"
         }
-        CseVideoDiag.log(diagTag, "eglMakeCurrent OK, eglTargets=${eglTargets.size}")
 
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-        CseVideoDiag.log(diagTag, "shader program linked OK, id=$program")
         textureLocation = GLES30.glGetUniformLocation(program, "uTexture")
         textureMatrixLocation = GLES30.glGetUniformLocation(program, "uTextureMatrix")
         outputModeLocation = GLES30.glGetUniformLocation(program, "uOutputMode")
@@ -1037,10 +1008,8 @@ private class BootregMatteRenderer(
         )
         val inputSurface = Surface(inputTexture)
         decoderSurface = inputSurface
-        CseVideoDiag.log(diagTag, "decoder OES surface ready -> hand to MediaPlayer")
         mainHandler.post {
             if (released.get()) {
-                CseVideoDiag.log(diagTag, "decoder surface dropped: renderer already released")
                 inputSurface.release()
             } else {
                 onDecoderSurfaceReady(inputSurface)
@@ -1110,7 +1079,6 @@ private class BootregMatteRenderer(
 
         if (!firstFrameRendered) {
             firstFrameRendered = true
-            CseVideoDiag.log(diagTag, "renderFrame: eglSwapBuffers OK on all layers, first frame", CseVideoDiag.Level.OK)
             mainHandler.post { if (!released.get()) onFirstFrame() }
         }
     }
@@ -1190,14 +1158,6 @@ private class BootregMatteRenderer(
     }
 
     private fun fail(throwable: Throwable) {
-        CseVideoDiag.log(
-            diagTag,
-            "!!! RENDERER FAIL: ${throwable.javaClass.simpleName}: ${throwable.message}",
-            CseVideoDiag.Level.ERROR,
-        )
-        throwable.stackTrace?.take(4)?.forEach { frame ->
-            CseVideoDiag.log(diagTag, "    at ${frame.className}.${frame.methodName}:${frame.lineNumber}", CseVideoDiag.Level.ERROR)
-        }
         if (!released.compareAndSet(false, true)) return
         mainHandler.post { onError(throwable) }
         if (Looper.myLooper() == renderThread.looper) {

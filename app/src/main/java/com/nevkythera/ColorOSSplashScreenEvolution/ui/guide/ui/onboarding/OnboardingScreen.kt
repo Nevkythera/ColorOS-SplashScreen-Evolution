@@ -161,8 +161,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSa
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseVideoDiag
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseVideoDiagOverlay
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
@@ -802,8 +800,6 @@ fun OnboardingScreen(
                     }
                 }
             }
-            // [CSE-DIAG-OVERLAY] 视频播放链路诊断浮层，浮于引导页最上层；定位并修复后删除此调用。
-            CseVideoDiagOverlay(modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
     }
@@ -909,7 +905,6 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         if (welcomeDollFinished || dollFirstFrame) {
             if (dollFirstFrame) delay(600)
             dollPeeked = true
-            CseVideoDiag.log("page/little_cloth", "小布探头完成 -> 放行文字", CseVideoDiag.Level.OK)
         }
     }
     // 兜底：面板落定后 1.5s 仍未等到首帧（设备解码异常），也放行文字。
@@ -918,7 +913,6 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         delay(1_500)
         if (!dollPeeked) {
             dollPeeked = true
-            CseVideoDiag.log("page/little_cloth", "watchdog 1.5s -> 放行文字（兜底）", CseVideoDiag.Level.WARN)
         }
     }
     LaunchedEffect(dollPeeked, firstTitle, secondTitle) {
@@ -979,17 +973,6 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
     // 小布由面板落定驱动（dollVisible），与文字动画（welcomeTextTyping）解耦；
     // 文字在小布探头后才开始，因此小布有完整 6.07s 播放窗口。
     val welcomeDollVisible = dollVisible && !welcomeDollFinished
-    // [CSE-DIAG-OVERLAY] 首屏小布：页面级 visible/watchdog + 播放器回调全部走诊断浮层。
-    LaunchedEffect(welcomeDollVisible) {
-        if (!welcomeDollVisible) return@LaunchedEffect
-        CseVideoDiag.log("page/little_cloth", "visible=true -> autoPlay, 等待首帧")
-        delay(3_000)
-        CseVideoDiag.log(
-            "page/little_cloth",
-            "watchdog 3s: finished=$welcomeDollFinished, typing=$welcomeTextTyping",
-            if (welcomeDollFinished) CseVideoDiag.Level.OK else CseVideoDiag.Level.WARN,
-        )
-    }
     BootregMatteVideoSandwich(
         videoResId = R.raw.c17_guide_little_cloth,
         scaleMode = BootregVideoScaleMode.Stretch,
@@ -999,18 +982,9 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         // The 2160x360 asset contains two 1080x360 halves: a native 360x120 dp strip.
         // Keep it outside the translated/clipped panel so the foreground can cross its edge.
         layerModifier = Modifier.requiredSize(width = 360.dp, height = 120.dp),
-        onFirstFrame = {
-            dollFirstFrame = true
-            CseVideoDiag.log("page/little_cloth", "onFirstFrame (页面回调)", CseVideoDiag.Level.OK)
-        },
-        onCompleted = {
-            CseVideoDiag.log("page/little_cloth", "onCompleted (页面回调)", CseVideoDiag.Level.OK)
-            welcomeDollFinished = true
-        },
-        onError = { throwable ->
-            CseVideoDiag.log("page/little_cloth", "!!! onError: ${throwable.message}", CseVideoDiag.Level.ERROR)
-            welcomeDollFinished = true
-        },
+        onFirstFrame = { dollFirstFrame = true },
+        onCompleted = { welcomeDollFinished = true },
+        onError = { welcomeDollFinished = true },
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
@@ -2974,17 +2948,6 @@ private fun CompletePage(
     var typedTitle by remember { mutableStateOf("") }
     // 视频解码失败时启用纯 Compose 撒花兜底，保证完成页不会「没动画」。
     var confettiFallback by remember { mutableStateOf(false) }
-    // [CSE-DIAG-OVERLAY] 撒花页：首帧/完成/错误 + 3s watchdog 全部上报诊断浮层。
-    var confettiFirstFrame by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        CseVideoDiag.log("page/confetti", "CompletePage entered, 等待撒花首帧")
-        delay(3_000)
-        CseVideoDiag.log(
-            "page/confetti",
-            "watchdog 3s: firstFrame=$confettiFirstFrame, fallback=$confettiFallback",
-            if (confettiFirstFrame) CseVideoDiag.Level.OK else CseVideoDiag.Level.WARN,
-        )
-    }
     val title = stringResource(R.string.onboarding_complete_title)
     val logoExitProgress = CubicBezierEasing(0.31f, 0f, 0.11f, 0.97f)
         .transform(exitProgress)
@@ -3021,17 +2984,7 @@ private fun CompletePage(
             autoPlay = !isExiting,
             layersVisible = !isExiting,
             fadeInDurationMillis = 0,
-            onFirstFrame = {
-                confettiFirstFrame = true
-                CseVideoDiag.log("page/confetti", "onFirstFrame (页面回调)", CseVideoDiag.Level.OK)
-            },
-            onCompleted = {
-                CseVideoDiag.log("page/confetti", "onCompleted (页面回调)", CseVideoDiag.Level.OK)
-            },
-            onError = { throwable ->
-                CseVideoDiag.log("page/confetti", "!!! onError: ${throwable.message}", CseVideoDiag.Level.ERROR)
-                confettiFallback = true
-            },
+            onError = { confettiFallback = true },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(

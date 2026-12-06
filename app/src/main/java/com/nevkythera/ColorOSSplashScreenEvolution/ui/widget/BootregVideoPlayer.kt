@@ -141,10 +141,6 @@ private class BootregVideoController(
     private val onError: (what: Int, extra: Int) -> Unit,
 ) : TextureView.SurfaceTextureListener, View.OnLayoutChangeListener {
     private val appContext = context.applicationContext
-    // [CSE-DIAG-OVERLAY] 普通播放器对照点：证明 MediaPlayer 解码链路本身可用。
-    private val diagTag = "plain:" + runCatching {
-        appContext.resources.getResourceEntryName(videoResId)
-    }.getOrDefault("res#$videoResId")
     private val haptics = hapticResId?.let { OnboardingAnimationHaptics(appContext, it) }
     private var seeking = false
     private var hapticFailed = false
@@ -221,22 +217,17 @@ private class BootregVideoController(
             player.setVolume(0f, 0f)
             player.isLooping = playCount == Int.MAX_VALUE
             player.setOnPreparedListener {
-                CseVideoDiag.log(diagTag, "MediaPlayer PREPARED (plain)")
                 prepared = true
                 if (playbackAllowed) it.start()
             }
             player.setOnVideoSizeChangedListener { _, width, height ->
                 videoWidth = width
                 videoHeight = height
-                CseVideoDiag.log(diagTag, "MediaPlayer videoSize=${width}x${height} (plain)")
                 surfaceTexture.setDefaultBufferSize(width, height)
                 updateTransform()
             }
             player.setOnInfoListener { _, what, _ ->
                 if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    if (!firstFrameReported) {
-                        CseVideoDiag.log(diagTag, "FIRST FRAME rendering start (plain)", CseVideoDiag.Level.OK)
-                    }
                     textureView.visibility = if (layerVisible) View.VISIBLE else View.INVISIBLE
                     textureView.alpha = if (layerVisible) 1f else 0f
                     if (!firstFrameReported) {
@@ -260,16 +251,13 @@ private class BootregVideoController(
             }
             player.setOnSeekCompleteListener { seeking = false }
             player.setOnErrorListener { _, what, extra ->
-                CseVideoDiag.log(diagTag, "!!! MediaPlayer ERROR what=$what extra=$extra (plain)", CseVideoDiag.Level.ERROR)
                 hapticFailed = true
                 haptics?.setAllowed(false)
                 onError(what, extra)
                 true
             }
-            CseVideoDiag.log(diagTag, "setDataSource OK -> prepareAsync (plain)")
             player.prepareAsync()
         } catch (throwable: Throwable) {
-            CseVideoDiag.log(diagTag, "!!! openPlayer EXCEPTION: ${throwable.javaClass.simpleName}: ${throwable.message} (plain)", CseVideoDiag.Level.ERROR)
             hapticFailed = true
             haptics?.setAllowed(false)
             release()

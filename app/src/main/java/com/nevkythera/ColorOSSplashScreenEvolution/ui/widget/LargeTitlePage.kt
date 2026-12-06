@@ -44,21 +44,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.GlassTintAlpha
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiLayerBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiMaterialBackdropProvider
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiPopupMaterialBlurProvider
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberBarBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberCouiPageBackdrop
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarBlurEffect
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeBlurStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeProgressive
+import dev.chrisbanes.haze.blur.blurEffect
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.blur.ProgressiveBlur
 import io.github.suqi8.coui.kmp.blur.drawBackdrop
 import io.github.suqi8.coui.kmp.blur.progressiveBlur
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 /**
  * 列表页骨架：**每页一条自己的大标题顶栏 + 折叠后出现的玻璃条**。
@@ -67,12 +69,12 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
  *
  * | 层 | 作用 | 关系 |
  * |---|---|---|
- * | ① 内容 Column（`.layerBackdrop`） | 记录端 | —— |
- * | ② 玻璃条（`.topBarBlurEffect`） | 采样端 | ①的**兄弟**，画在①之后才能读到刚录好的层 |
+ * | ① 内容 Column | 采样源（COUI: `couiLayerBackdrop` / M3E: `hazeSource`） | —— |
+ * | ② 玻璃条 | 模糊（COUI: `drawBackdrop` / M3E: `hazeEffect`+`blurEffect`） | ①的**兄弟**，画在①之后才能采到刚录好的内容 |
  * | ③ [AppTopBar] 大标题栏 | 纯文字 | ②的**兄弟**，画在②之后 → 标题压在磨砂之上 |
  *
- * ★ 采样端一旦落进记录端子树，miuix 会「一边写层一边读同一个层」→
- * RenderThread SIGSEGV。这是整套结构里最容易踩、也最致命的一条。
+ * COUI 走 coui-blur（严格复刻 ColorOS 17），M3E 走 haze（MCGA 同款逐层渐变模糊）。
+ * 两者都要求采样端与内容层保持兄弟关系、且内容层先绘制。
  *
  * # 为什么不用 Scaffold
  *
@@ -109,8 +111,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
  *
  * @param title 大标题文案（折叠后变成 64dp 栏里的小标题）。
  * @param bottomSpacer 底部内容留白 = 悬浮底栏高度 + 导航条 inset。
- * @param glassTintColor 玻璃条盖在模糊之上的染色（通常 `surfaceContainer`），
- *   内部统一压到 [GlassTintAlpha] 半透明。
+ * @param glassTintColor 玻璃条盖在模糊之上的染色（保留参数以兼容调用方；M3E 顶栏
+ *   v560 起走 haze 的无 scrim 规范，不再使用本染色）。
  * @param overlay 浮层（重启菜单等），画在最上层。
  * @param content 页面内容，滚动容器与上下留白由本骨架统一提供。
  */
@@ -318,13 +320,22 @@ fun LargeTitlePage(
     var barAreaHeightPx by remember { mutableStateOf(0f) }
     val barAreaHeight = with(density) { barAreaHeightPx.toDp() }
 
-    // ★ 每页**自己的** backdrop：本页内容层是记录端、本页玻璃条是采样端，两者平级。
+    // ★ COUI 主题自己的 backdrop：本页内容层是记录端、本页玻璃条是采样端，两者平级。
     //   垫底色用页面底色 —— 静止时玻璃条背后本来就空无一物，采样结果 = 底色。
-    // v522：COUI 主题改用 coui-blur（COUI 内部方案）记录内容，顶栏玻璃条也用 coui-blur
-    //       采样；M3E 仍用 miuix。两个 remember 无条件调用（Compose 规则），按主题各用各的。
-    val topBackdrop = rememberBarBackdrop(pageBackgroundColor)
+    // v522：COUI 主题用 coui-blur（COUI 内部方案）记录内容，顶栏玻璃条也用 coui-blur 采样。
+    // v560：M3E 顶栏已迁到 haze（下方 hazeState），不再需要 miuix backdrop。
     val couiTopBackdrop = rememberCouiPageBackdrop(pageBackgroundColor)
-    val glassTint = glassTintColor.copy(alpha = GlassTintAlpha)
+
+    // v560：M3E 顶栏玻璃改走 haze（MCGA 同款逐层渐变模糊，替代 miuix 纯色磨砂）。
+    //   ① 内容层标 hazeSource、② 折叠玻璃条是单个 hazeEffect { blurEffect { style + progressive } }，
+    //   共享同一 HazeState（haze 无「记录端/采样端必须兄弟」的 SIGSEGV 铁律，但仍保持兄弟结构）。
+    //   底色用页面背景色（非偏灰容器色）：haze 把它画进模糊 layer 最底层，progressive 只调模糊半径
+    //   不改底色 alpha，若底色偏灰，折叠后渐变透明处会露一层灰色遮罩。
+    //   COUI 分支不走这里（继续用 coui-blur 严格复刻 ColorOS 17）。
+    val hazeState = rememberHazeState()
+    // blurEffect 配置 lambda 非 composable，style / progressive 必须在组合作用域先算好。
+    val hazeBlurStyle = topBarHazeBlurStyle(containerColor = pageBackgroundColor)
+    val hazeProgressive = topBarHazeProgressive()
     // v522：COUI 主题下把 COUI backdrop 作为 provider 注入，使顶栏按钮 / barArea 里的
     // 原生 SegmentButton / SearchBar / 菜单等拿到 ColorOS 17 材质（采样端均为记录端兄弟）。
     val couiMaterialBackdrop = remember(couiTopBackdrop) { couiMaterialBackdropProvider(couiTopBackdrop) }
@@ -349,11 +360,11 @@ fun LargeTitlePage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // v522：COUI 主题用 coui-blur 记录端（供 COUI 顶栏/控件材质采样），M3E 维持 miuix。
+                // v522：COUI 主题用 coui-blur 记录端（供 COUI 顶栏/控件材质采样）。
+                // v560：M3E 改标 hazeSource（haze 采样源），不再用 miuix layerBackdrop。
                 .then(
                     if (isCoui) Modifier.couiLayerBackdrop(couiTopBackdrop)
-                    else if (topBackdrop != null) Modifier.layerBackdrop(topBackdrop)
-                    else Modifier
+                    else Modifier.hazeSource(hazeState)
                 )
                 // 记录端订阅 heightOffset（读取即订阅）：栏体收缩时整层（含装饰与内容）
                 // 每帧重录，玻璃条才不会重放旧快照、出现错位模糊残影。
@@ -419,8 +430,8 @@ fun LargeTitlePage(
         //
         // v352 沿用：alpha 口径 = collapsedFraction，展开态一个像素都不画。
         //
-        // v523：**渐变模糊实现分流** ——
-        //   · M3E：仍走 Modifier.topBarBlurEffect（miuix 纯色磨砂）；
+        // v523/v560：**渐变模糊实现分流** ——
+        //   · M3E：走 haze 逐层渐变模糊（hazeEffect + blurEffect(progressive)），内层空 Box；
         //   · COUI：改用组件库内置的 `TopAppBarGlow`（coui-blur「凝光」）——它本身就是
         //     一块 progressive gradient blur + 竖向渐变 sheet + 滚动淡入的完整实现，
         //     自带 `alpha = min(1, scrollOffset/30dp)`。这里作为 ② Box 的子节点绘制，
@@ -467,25 +478,11 @@ fun LargeTitlePage(
                         m3eBarState.collapsedFraction.coerceIn(0f, 1f)
                     }
                 }
-                .then(
-                    if (!topBarGlassEnabled) {
-                        // v551：检查更新页关闭顶栏玻璃 —— 模糊与染色遮罩一律不挂。
-                        Modifier
-                    } else if (isCoui) {
-                        // v523：COUI 的模糊改由下方 Box 内容里的 TopAppBarGlow 绘制，
-                        //       这里不再挂 Modifier 模糊。
-                        Modifier
-                    } else if (topBackdrop != null) {
-                        // M3E 维持原 miuix 纯色磨砂。
-                        Modifier.topBarBlurEffect(
-                            backdrop = topBackdrop,
-                            surfaceColor = glassTint
-                        )
-                    } else {
-                        // 设备不支持实时模糊：退化为实色条，保证标题仍可读。
-                        Modifier.background(glassTint)
-                    }
-                )
+                // v560：模糊本体不挂在这个「展开高度」的外层 Box 上 —— progressive 渐变会
+                //   被拉长到整条展开高度，折叠态只露顶部全糊段。改由下方 M3E 独立内层 Box
+                //   （固定折叠栏高）承载 hazeEffect，渐变压缩在折叠高度内才是真「上糊下淡」。
+                //   v551：topBarGlassEnabled=false 时内层不绘制；v523：COUI 模糊由内层
+                //   TopAppBarGlow/drawBackdrop 绘制，两者都不在这里挂 Modifier。
         ) {
             if (isCoui) {
                 if (couiTopBackdrop != null) {
@@ -602,6 +599,32 @@ fun LargeTitlePage(
                             .background(pageBackgroundColor)
                     )
                 }
+            } else if (topBarGlassEnabled) {
+                // v560：M3E 逐层渐变模糊（MCGA 同款，经 Nevelvlek 验证）。
+                //   单层 hazeEffect 就把模糊从顶部（强度 1，全糊）渐变到底部（强度 0，透出
+                //   清晰内容），真机「上糊下淡」——不再是 miuix 的整条均匀磨砂，也不是
+                //   6 段独立 effect 叠加的全模糊。
+                //   ★ 关键：这个内层 Box 的高度固定为**折叠栏高**（glassBarHeight），
+                //     而不是外层 ② 的展开高度——progressive 的 1→0 必须压缩在折叠高度内，
+                //     折叠态露出的才是完整一段渐变；若挂在外层展开高度的 Box 上，渐变被拉长，
+                //     折叠态只露顶部全糊段，观感就是「降级的不透明度渐变模糊」。
+                //   barArea 存在时高度 = 折叠栏高 + barArea 高，与 ② 的 clipRect 下沿同值。
+                val glassBarHeight = if (barArea != null) {
+                    collapsedBarHeight + barAreaHeight
+                } else {
+                    collapsedBarHeight
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(glassBarHeight)
+                        .hazeEffect(state = hazeState) {
+                            blurEffect {
+                                style = hazeBlurStyle
+                                progressive = hazeProgressive
+                            }
+                        }
+                )
             }
         }
 

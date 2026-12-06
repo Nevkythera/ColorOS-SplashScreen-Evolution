@@ -149,7 +149,17 @@ dependencies {
     // 导航 + 共享元素过渡动画（MCGA 式页面跳转）
     implementation("androidx.navigation:navigation-compose:2.9.6")
 
+    // M3E 顶栏/底栏玻璃模糊：haze（MCGA 同款逐层渐变模糊）。
+    //   haze 主库提供 hazeSource / hazeEffect / rememberHazeState；
+    //   haze-blur 提供 blurEffect DSL + HazeBlurStyle / HazeProgressive。
+    //   2.0.0-alpha03 用 Kotlin 2.3.21 编译（元数据 2.3.0），本工程 Kotlin 2.4.10 可向下读，
+    //   依赖 Compose 1.11.1，低于本工程 1.13.0-alpha03 —— 已通过 releaseRuntimeClasspath 解析验证。
+    //   实现见 TopBarHazeBlur.kt / LargeTitlePage.kt（M3E 分支）。
+    implementation("dev.chrisbanes.haze:haze:2.0.0-alpha03")
+    implementation("dev.chrisbanes.haze:haze-blur:2.0.0-alpha03")
+
     // 顶栏 / 底栏实时玻璃模糊：miuix-blur 的「记录端 LayerBackdrop + 采样端 drawBackdrop」。
+    //   ⚠️ 保留给尚未迁移的调用点（底栏 barBlurEffect 等）；M3E 顶栏已迁到 haze。
     //   ⚠️ 版本不能随便抬：0.9.2 起是用 Kotlin 2.4.0 编的，元数据版本超出了本工程
     //   Kotlin 2.2.0 能读的上限（其上限是 2.3.0），编译会报 “incompatible version of
     //   Kotlin”。0.9.1 用的是 Kotlin 2.3.21（元数据 2.3.0），可直接用。

@@ -83,7 +83,8 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  * 独立的「检查更新」页（v542 重写排版）。
  *
  * v542 起页面**只保留 apptopbar**，正文清空后按参考图重排：
- *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本 / 检测中 / 检测失败」；
+ *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本」等；检测中 / 检测失败时保持模块名，
+ *    失败详情改在正文与按钮重试入口展示；
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
  *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
  *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
@@ -191,13 +192,14 @@ internal fun UpdatePage(
     val detail: String
     when {
         state.error != null -> {
-            headline = stringResource(R.string.update_hero_error)
+            // 检测失败不再改模块标题；失败原因只在正文展示，按钮提供重试。
+            headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
             detail = state.error!!
         }
         state.checking -> {
-            // v552：检查中大标题保持模块名不变，不再切成「正在检测更新」；
-            // 进度反馈改由 COUI 按钮内的无限进度圈 / M3E 变形加载条承接。
+            // 检查中大标题保持模块名不变，不再切成「正在检测更新」；
+            // 进度反馈改由 COUI 按钮内的无限进度圈 / M3E 按钮内几何图形加载动画承接。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
             detail = stringResource(R.string.update_msg_checking)

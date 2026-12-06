@@ -14,7 +14,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,8 +65,9 @@ private val UpdateButtonHeight = 56.dp
  *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
  *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束；进度值经弹簧缓动后绘制。
  *
- * - **M3E（v545）**：高亮配色恒定不变，只保留两段圆角按压形变；
- *   不再随检测/下载状态淡出，避免「检测到更新后按钮变透明」。
+ * - **M3E**：高亮配色恒定不变，只保留两段圆角按压形变；
+ *   不再随检测/下载状态淡出，避免「检测到更新后按钮变透明」；
+ *   检测中按钮内部改用 M3E 几何图形 [LoadingIndicator]，不再显示「请稍候」文本。
  *
  * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
  * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
@@ -95,6 +99,7 @@ internal fun UpdateActionButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            checking = checking,
         )
     }
 }
@@ -243,13 +248,15 @@ private fun Modifier.downloadBlockProgress(
     }
 }
 
-/** M3E：高亮配色恒定不变，只保留两段圆角按压形变。 */
+/** M3E：高亮配色恒定不变，只保留两段圆角按压形变；检测中显示几何图形加载动画。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun M3eUpdateActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
+    checking: Boolean,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -295,11 +302,20 @@ private fun M3eUpdateActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            color = contentColor,
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-        )
+        if (checking) {
+            // M3E 几何图形加载动画：官方 Expressive LoadingIndicator 的多边形形变，
+            // 颜色沿用按钮内容色，尺寸适配 56dp 按钮高度。
+            LoadingIndicator(
+                modifier = Modifier.size(28.dp),
+                color = contentColor,
+            )
+        } else {
+            Text(
+                text = text,
+                color = contentColor,
+                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+            )
+        }
     }
 }

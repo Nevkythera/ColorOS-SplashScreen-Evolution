@@ -1411,9 +1411,9 @@ private fun AboutPage(
                 entry("material_you_acardia") {
                     OptionWidget(
                         //   图标由作者提供原图（放 drawable-nodpi），保持原样不染色、不改 XML。
-                        //   品牌图标调大一些（默认 24dp → 40dp）。
+                        //   v564：移除 iconSize=40dp 覆盖，回到列表标准 24dp —— 图标槽位
+                        //   与本组其它卡片一致，标题起始位置对齐。
                         iconRes = R.drawable.ic_material_you_acardia,
-                        iconSize = 40.dp,
                         title = MATERIAL_YOU_ACARDIA_TITLE,
                         description = stringResource(R.string.telegram_group_desc),
                         tintIcon = false,
@@ -1423,9 +1423,8 @@ private fun AboutPage(
                 entry("material_you_1dot") {
                     OptionWidget(
                         //   图标由作者提供原图（放 drawable-nodpi），保持原样不染色、不改 XML。
-                        //   品牌图标调大一些（默认 24dp → 40dp）。
+                        //   v564：同上，图标统一为标准 24dp 槽位。
                         iconRes = R.drawable.ic_material_you_1dot,
-                        iconSize = 40.dp,
                         title = MATERIAL_YOU_1DOT_TITLE,
                         description = stringResource(R.string.telegram_group_desc),
                         tintIcon = false,

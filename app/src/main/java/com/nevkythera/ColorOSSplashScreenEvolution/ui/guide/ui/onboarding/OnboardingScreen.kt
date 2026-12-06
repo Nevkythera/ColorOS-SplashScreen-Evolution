@@ -2,7 +2,6 @@
 
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding
 
-import android.util.Log
 import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.getValue
@@ -162,6 +161,8 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSa
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseVideoDiag
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseVideoDiagOverlay
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
@@ -801,6 +802,8 @@ fun OnboardingScreen(
                     }
                 }
             }
+            // [CSE-DIAG-OVERLAY] 视频播放链路诊断浮层，浮于引导页最上层；定位并修复后删除此调用。
+            CseVideoDiagOverlay(modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
     }
@@ -947,14 +950,15 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
     }
 
     val welcomeDollVisible = welcomeTextTyping && !welcomeDollFinished
-    // [CSE-DIAG] 首屏小布播放诊断：首帧/完成/错误三条回调 + 3s watchdog。
+    // [CSE-DIAG-OVERLAY] 首屏小布：页面级 visible/watchdog + 播放器回调全部走诊断浮层。
     LaunchedEffect(welcomeDollVisible) {
         if (!welcomeDollVisible) return@LaunchedEffect
-        Log.d("CSE-DIAG", "little_cloth: visible=true, autoPlay 触发, 等待首帧...")
+        CseVideoDiag.log("page/little_cloth", "visible=true -> autoPlay, 等待首帧")
         delay(3_000)
-        Log.d(
-            "CSE-DIAG",
-            "little_cloth: watchdog 3s —— finished=$welcomeDollFinished, typing=$welcomeTextTyping",
+        CseVideoDiag.log(
+            "page/little_cloth",
+            "watchdog 3s: finished=$welcomeDollFinished, typing=$welcomeTextTyping",
+            if (welcomeDollFinished) CseVideoDiag.Level.OK else CseVideoDiag.Level.WARN,
         )
     }
     BootregMatteVideoSandwich(
@@ -966,13 +970,15 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         // The 2160x360 asset contains two 1080x360 halves: a native 360x120 dp strip.
         // Keep it outside the translated/clipped panel so the foreground can cross its edge.
         layerModifier = Modifier.requiredSize(width = 360.dp, height = 120.dp),
-        onFirstFrame = { Log.d("CSE-DIAG", "little_cloth: 首帧已渲染 (onFirstFrame)") },
+        onFirstFrame = {
+            CseVideoDiag.log("page/little_cloth", "onFirstFrame (页面回调)", CseVideoDiag.Level.OK)
+        },
         onCompleted = {
-            Log.d("CSE-DIAG", "little_cloth: 播放完成 (onCompleted)")
+            CseVideoDiag.log("page/little_cloth", "onCompleted (页面回调)", CseVideoDiag.Level.OK)
             welcomeDollFinished = true
         },
         onError = { throwable ->
-            Log.w("CSE-DIAG", "little_cloth: 播放出错 (onError) —— ${throwable.message}", throwable)
+            CseVideoDiag.log("page/little_cloth", "!!! onError: ${throwable.message}", CseVideoDiag.Level.ERROR)
             welcomeDollFinished = true
         },
         modifier = Modifier
@@ -2938,6 +2944,17 @@ private fun CompletePage(
     var typedTitle by remember { mutableStateOf("") }
     // 视频解码失败时启用纯 Compose 撒花兜底，保证完成页不会「没动画」。
     var confettiFallback by remember { mutableStateOf(false) }
+    // [CSE-DIAG-OVERLAY] 撒花页：首帧/完成/错误 + 3s watchdog 全部上报诊断浮层。
+    var confettiFirstFrame by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        CseVideoDiag.log("page/confetti", "CompletePage entered, 等待撒花首帧")
+        delay(3_000)
+        CseVideoDiag.log(
+            "page/confetti",
+            "watchdog 3s: firstFrame=$confettiFirstFrame, fallback=$confettiFallback",
+            if (confettiFirstFrame) CseVideoDiag.Level.OK else CseVideoDiag.Level.WARN,
+        )
+    }
     val title = stringResource(R.string.onboarding_complete_title)
     val logoExitProgress = CubicBezierEasing(0.31f, 0f, 0.11f, 0.97f)
         .transform(exitProgress)
@@ -2974,7 +2991,17 @@ private fun CompletePage(
             autoPlay = !isExiting,
             layersVisible = !isExiting,
             fadeInDurationMillis = 0,
-            onError = { confettiFallback = true },
+            onFirstFrame = {
+                confettiFirstFrame = true
+                CseVideoDiag.log("page/confetti", "onFirstFrame (页面回调)", CseVideoDiag.Level.OK)
+            },
+            onCompleted = {
+                CseVideoDiag.log("page/confetti", "onCompleted (页面回调)", CseVideoDiag.Level.OK)
+            },
+            onError = { throwable ->
+                CseVideoDiag.log("page/confetti", "!!! onError: ${throwable.message}", CseVideoDiag.Level.ERROR)
+                confettiFallback = true
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(

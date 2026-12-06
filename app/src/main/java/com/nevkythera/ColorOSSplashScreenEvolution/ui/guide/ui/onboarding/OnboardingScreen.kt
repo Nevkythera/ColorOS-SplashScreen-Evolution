@@ -897,13 +897,13 @@ private fun WelcomeIntro(onFinished: () -> Unit) {
         // 面板落定后先启动小布动画；文字必须等小布探头完成后才开始（对齐 oshin 时序）。
         dollVisible = true
     }
-    // 小布首帧之后等待探头时间（约 0.6s，视频 0.2s 冒眼、0.6s 完整探出）再放行文字。
+    // 小布首帧之后等待探头时间（约 0.3s，视频 0.2s 冒眼、0.4s 头部出现）再放行文字。
     // 若小布播放失败则立即放行，避免文字被永久阻塞。
     LaunchedEffect(slideDownCompleted, dollFirstFrame, welcomeDollFinished) {
         if (!slideDownCompleted) return@LaunchedEffect
         if (dollPeeked) return@LaunchedEffect
         if (welcomeDollFinished || dollFirstFrame) {
-            if (dollFirstFrame) delay(600)
+            if (dollFirstFrame) delay(300)
             dollPeeked = true
         }
     }
@@ -1247,14 +1247,6 @@ private fun AppearancePage(
                         summary = stringResource(R.string.coui_monet_desc),
                         enabled = true,
                         onClick = { onCouiMonetChange(!couiMonet) },
-                        startAction = {
-                            androidx.compose.material3.Icon(
-                                painter = painterResource(R.drawable.blur_on),
-                                contentDescription = null,
-                                tint = COUITheme.colorScheme.labelSecondary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        },
                         endActions = {
                             CouiSwitch(
                                 checked = couiMonet,

@@ -1317,8 +1317,9 @@ private fun AboutPage(
                 }
                 entry("check_update") {
                     // v538：手动检测 GitHub 正式版更新。
+                    // 图标使用 Material Symbols 官方 system_update，语义比通用 refresh 更贴近“软件更新”。
                     OptionWidget(
-                        iconRes = R.drawable.refresh,
+                        iconRes = R.drawable.ic_system_update,
                         title = stringResource(R.string.update_check),
                         description = stringResource(R.string.update_check_desc),
                         onClick = onCheckUpdate

@@ -47,15 +47,16 @@ private val UpdateButtonHeight = 56.dp
 /**
  * 检查更新页底部主按钮。
  *
- * - **COUI（v558）**：直接用 COUI 官方 [CouiButton]（公开 `Button`），正常态使用
- *   官方次要按钮背景（[ButtonDefaults.buttonColors]，COUI 17 灰色次要按钮）与
- *   [ButtonMaterial.Secondary] 材质；按压反馈与 `insideMargin` 仍走 COUI 默认。
+ * - **COUI**：直接用 COUI 官方 [CouiButton]（公开 `Button`），使用
+ *   [ButtonMaterial.Transparent] 半透明材质：填充色为对应 token 的低透明度版本，
+ *   官方材质层（边缘光、内阴影、触摸聚光）照常绘制，只是不替换成 backdrop 模糊。
+ *   按压反馈与 `insideMargin` 仍走 COUI 默认。
  *   - **关键**：显式关闭 `materialBackdrop`（backdrop 模糊采样）。本按钮位于 [LargeTitlePage]
  *     的 `couiTopBackdrop` 记录端子树内，若开启采样会采样祖先记录端，形成 RenderNode
  *     自引用环 → RenderThread prepareTree 无限递归 → 栈溢出（一进检查更新页就崩）。
- *     关闭后仍保留 Secondary 材质的 shader 视觉，只是不做背景模糊采样。
- *   - 默认态：官方 `secondaryButton` 背景（[ButtonDefaults.buttonColors]）；
- *   - 检查到新更新：[accent=true] 换成强调色（[ButtonDefaults.buttonColorsPrimary]）；
+ *     关闭后仍保留 Transparent 材质的 shader 视觉，只是不做背景模糊采样。
+ *   - 默认态：secondary token 半透明填充；
+ *   - 检查到新更新：[accent=true] 换成 primary token 半透明填充；
  *   - 下载态：[downloadProgress] 非 null 时，按钮背后用 Canvas 画一层
  *     **撑满宽度**的胶囊色块进度条，配色/裁剪语义与 COUI 原生
  *     `InstallLoadProgress` 一致（track = secondary，progress = primary，
@@ -101,7 +102,7 @@ internal fun UpdateActionButton(
 /**
  * COUI：官方 [CouiButton] + 下载态自绘撑满宽度的色块进度条。
  *
- * v558：正常态材质走官方 [ButtonMaterial.Secondary] 通道，配色见顶层 KDoc；
+ * 正常态材质走官方 [ButtonMaterial.Transparent] 通道，配色见顶层 KDoc；
  * 不在本文件手动读取 `LocalMaterialBackdrop`、也不自建 backdrop 采样端，并通过
  * `materialBackdrop = false` 关闭官方按钮内部的 backdrop 采样（否则落在记录端子树内会自引用崩溃）。
  */
@@ -126,21 +127,31 @@ private fun CouiUpdateActionButton(
         label = "cse_update_download_progress",
     )
 
-    // v558：正常态改用官方次要按钮背景（secondaryButton / disabledSecondaryButton），
-    // 材质通道同步用 ButtonMaterial.Secondary；下载态仍需透明容器，
-    // 否则自绘进度条会被按钮填充盖住。
-    val transparentColors = ButtonDefaults.buttonColorsTransparent(
+    // 半透明材质：显式给按钮填充色低 alpha，材质层仍由 ButtonMaterial.Transparent 绘制。
+    // 下载态保持全透明，避免自绘进度条被按钮填充盖住。
+    val downloadColors = ButtonDefaults.buttonColorsTransparent(
         color = Color.Transparent,
         disabledColor = Color.Transparent,
         contentColor = COUITheme.colorScheme.labelPrimary,
         disabledContentColor = COUITheme.colorScheme.labelSecondary,
     )
-    val secondaryColors = ButtonDefaults.buttonColors()
-    val accentColors = ButtonDefaults.buttonColorsPrimary()
+    val scheme = COUITheme.colorScheme
+    val normalColors = ButtonDefaults.buttonColorsTransparent(
+        color = scheme.secondary.copy(alpha = 0.24f),
+        disabledColor = scheme.secondary.copy(alpha = 0.12f),
+        contentColor = scheme.labelPrimary,
+        disabledContentColor = scheme.labelSecondary,
+    )
+    val accentColors = ButtonDefaults.buttonColorsTransparent(
+        color = scheme.primary.copy(alpha = 0.24f),
+        disabledColor = scheme.primary.copy(alpha = 0.12f),
+        contentColor = scheme.labelPrimary,
+        disabledContentColor = scheme.labelSecondary,
+    )
     val colors = when {
-        downloading -> transparentColors
+        downloading -> downloadColors
         accent && enabled -> accentColors
-        else -> secondaryColors
+        else -> normalColors
     }
 
     val trackColor = COUITheme.colorScheme.secondary
@@ -155,13 +166,13 @@ private fun CouiUpdateActionButton(
         Modifier
     }
 
-    // 官方 Button + Secondary 材质 + 次要背景；进度色块走自绘覆盖，按压反馈走 COUI 原生 Button。
-    // v558：materialBackdrop=false 关闭按钮内部的 backdrop 模糊采样 —— 本按钮是 couiTopBackdrop
+    // 官方 Button + Transparent 半透明材质 + 低透明度填充；进度色块走自绘覆盖，按压反馈走 COUI 原生 Button。
+    // materialBackdrop=false 关闭按钮内部的 backdrop 模糊采样 —— 本按钮是 couiTopBackdrop
     // 记录端的子节点，采样祖先记录端会形成 RenderNode 自引用环导致 RenderThread 栈溢出（打开即崩）。
     CouiButton(
         onClick = onClick,
         colors = colors,
-        material = ButtonMaterial.Secondary,
+        material = ButtonMaterial.Transparent,
         materialBackdrop = false,
         modifier = modifier
             .fillMaxWidth()
@@ -182,9 +193,9 @@ private fun CouiUpdateActionButton(
             CouiText(
                 text = text,
                 color = if (accent && !downloading) {
-                    COUITheme.colorScheme.onPrimary
+                    scheme.primary
                 } else {
-                    COUITheme.colorScheme.labelPrimary
+                    scheme.labelPrimary
                 },
                 style = COUITheme.textStyles.bodyXL.copy(fontWeight = FontWeight.Medium),
             )

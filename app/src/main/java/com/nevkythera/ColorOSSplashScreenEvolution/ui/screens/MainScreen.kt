@@ -1431,14 +1431,7 @@ private fun AboutPage(
             }
         )
 
-        // ---- 致谢插画 ----
-        //   需求：默认展示「睁眼」(thanks1)；点击切「闭眼笑」(thanks2)；
-        //         之后「停留 2 秒」或「再次点击」都回到 thanks1。
-        //   图片放 drawable-nodpi（原图 768×480 不做任何密度换算），
-        //   保持素材原样、不描摹、不压缩。
-        ThanksIllustration()
-
-        // ---- 调试（页面最底部，v556）----
+        // ---- 调试（v565：移到「喜欢 Material You 设计？」组正下方）----
         //   便于测试启动引导：重置后下次启动应用会重新显示四页向导。
         SplicedColumnGroup(
             title = stringResource(R.string.debug_group_title),
@@ -1463,6 +1456,13 @@ private fun AboutPage(
                 }
             }
         )
+
+        // ---- 致谢插画（页面最底部）----
+        //   需求：默认展示「睁眼」(thanks1)；点击切「闭眼笑」(thanks2)；
+        //         之后「停留 2 秒」或「再次点击」都回到 thanks1。
+        //   图片放 drawable-nodpi（原图 768×480 不做任何密度换算），
+        //   保持素材原样、不描摹、不压缩。
+        ThanksIllustration()
 
         if (showDonate) {
             DonateDialog(onDismiss = { showDonate = false })

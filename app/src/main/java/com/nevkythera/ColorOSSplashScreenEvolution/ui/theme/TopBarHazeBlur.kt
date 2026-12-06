@@ -67,19 +67,6 @@ fun topBarHazeProgressive(): HazeProgressive.LinearGradient =
         endIntensity = 0f,
     )
 
-/**
- * 底栏渐变蒙版：**上浅下糊**，且渐变过渡范围非常小。
- *
- * 与顶栏（上糊下淡）方向相反：底栏顶部几乎不糊（强度 0，图标下方内容清晰），
- * 在 [transitionPx] 这一小段内迅速升到全糊（强度 1），之下保持全糊。
- * haze 的 startY/endY 是**像素坐标**，[transitionPx] 由调用方按 density 换算
- * （传一个很小的 dp 值，如 6dp → px），即可把过渡收窄到一条细带。
- */
-fun navBarHazeProgressive(transitionPx: Float): HazeProgressive.LinearGradient =
-    HazeProgressive.verticalGradient(
-        easing = EaseIn,
-        startY = 0f,
-        startIntensity = 0f,
-        endY = transitionPx,
-        endIntensity = 1f,
-    )
+// v565：底栏已改为单片均匀模糊（blurEffect 的 progressive 保持默认 null），
+// 原先的 navBarHazeProgressive 渐变蒙版已无调用方，删除。
+// 顶栏的 topBarHazeProgressive 仍在使用，HazeProgressive / EaseIn import 保留。

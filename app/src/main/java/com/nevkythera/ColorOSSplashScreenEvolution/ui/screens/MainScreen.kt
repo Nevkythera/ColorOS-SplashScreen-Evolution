@@ -91,7 +91,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.navBarHazeProgressive
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeBlurStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiLayerBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiMaterialBackdropProvider
@@ -355,15 +354,13 @@ fun MainScreen() {
     val couiMaterialBackdrop = remember(couiBackdrop) { couiMaterialBackdropProvider(couiBackdrop) }
     val couiPopupBlur = remember(couiBackdrop) { couiPopupMaterialBlurProvider(couiBackdrop) }
 
-    // v561：M3E 底栏玻璃改走 haze（MCGA 同款逐层渐变模糊）。
-    //   Pager 内容层标 hazeSource、底栏是 hazeEffect，共享一个 HazeState（兄弟节点）。
-    //   上浅下糊、过渡范围很窄：progressive 从顶部 0f 在 [18dp] 内升到 1f。
-    //   v563：渐变幅度扩大 3 倍（6dp → 18dp），过渡带更宽、上浅下糊的层次更明显。
-    //   COUI 分支不走这里（继续 coui-blur 严格复刻 ColorOS 17）。
+    // v561：M3E 底栏玻璃改走 haze。Pager 内容层标 hazeSource、底栏是 hazeEffect，
+    //   共享一个 HazeState（兄弟节点）。
+    // v565：底栏改为**单片均匀模糊**，不再用渐变模糊 —— blurEffect 的 progressive
+    //   保持默认 null 即 uniform blur（haze 源码：progressive=null → uniform blurring effect）。
+    //   整条底栏模糊强度一致，无「上浅下糊」过渡。COUI 分支不走这里（继续 coui-blur）。
     val navHazeState = rememberHazeState()
     val navHazeBlurStyle = topBarHazeBlurStyle(containerColor = barSurfaceColor)
-    val navHazeTransitionPx = with(LocalDensity.current) { 18.dp.toPx() }
-    val navHazeProgressive = navBarHazeProgressive(navHazeTransitionPx)
     // 悬浮底栏占位 = 底栏高 + 导航条 inset；内容从栏后穿过。
     val bottomBarSpace = 76.dp +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -476,12 +473,11 @@ fun MainScreen() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .then(
-                    // v561：M3E 底栏走 haze 逐层渐变模糊（上浅下糊、过渡带 18dp），
-                    // 替代 miuix 整条均匀磨砂。haze 2.0 minSdk 33 走 RenderEffect 真渐变。
+                    // v565：M3E 底栏走 haze 单片均匀模糊（progressive 默认 null）——
+                    // 整条强度一致，不再做「上浅下糊」渐变。haze 2.0 minSdk 33 走 RenderEffect。
                     Modifier.hazeEffect(state = navHazeState) {
                         blurEffect {
                             style = navHazeBlurStyle
-                            progressive = navHazeProgressive
                         }
                     }
                 )

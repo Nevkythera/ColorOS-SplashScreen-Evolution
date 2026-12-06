@@ -2237,6 +2237,11 @@ private fun ActivationBackButton(onBack: () -> Unit) {
         onClick = onBack,
         color = ActivationInk(),
         onClickLabel = stringResource(R.string.onboarding_back),
+        // COUI TextButton 默认 minWidth=132dp，且内容居中；用在左上角返回时文字会被推到
+        // 约 64dp 处，比 ONextBox 原版的 34dp 明显偏右。这里恢复原版的按钮尺寸：
+        // 页面 24dp 外边距 + 按钮内边距 10dp，文字从 34dp 起。
+        minWidth = 0.dp,
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     )
 }
 
@@ -2249,6 +2254,8 @@ private fun ActivationTextButton(
     role: Role = Role.Button,
     onClickLabel: String? = null,
     modifier: Modifier = Modifier,
+    minWidth: Dp = ButtonDefaults.MinWidth,
+    insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
 ) {
     // v559：改用 COUI 官方 TextButton（官方按压形变、高光、材质与字体），
     // color 参数继续决定文字色，enabled / onClick 与调用点保持不变。
@@ -2256,6 +2263,8 @@ private fun ActivationTextButton(
         text = text,
         onClick = onClick,
         enabled = enabled,
+        minWidth = minWidth,
+        insideMargin = insideMargin,
         colors = ButtonDefaults.textButtonColors(
             color = Color.Transparent,
             disabledColor = Color.Transparent,

@@ -387,6 +387,14 @@ fun MainScreen() {
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !topBarTouchCaptured.value,
+            // v562：三页全部常驻组合。此前只删掉了 key(settledPage == page) 这层显式重建，
+            // 但 HorizontalPager 默认 beyondViewportPageCount=0 —— 页面一旦滑出视口
+            // 仍会被 Pager 自身 dispose，切回来时整页重组：ScrollState(0) 令滚动回顶、
+            // couiBarState/m3eBarState 重置令 topbar 回展开态、haze/backdrop 采样端
+            // 重建导致顶栏模糊脱钩（即本次「旧 bug 回归」）。
+            // 把常驻页数量设为「总页数 - 1」，等于三页永不离屏销毁；这样既保住
+            // 「切页不强制重建」的诉求，又让顶栏玻璃的记录端/采样端始终同源。
+            beyondViewportPageCount = Tab.entries.size - 1,
             modifier = Modifier
                 .fillMaxSize()
                 // COUI 主题用 coui-blur 记录（供原生导航栏材质）；

@@ -456,6 +456,12 @@
     <string name="config_export_done">Exported %1$d settings</string>
     <string name="config_import_done">Imported %1$d settings, skipped %2$d</string>
     <string name="config_backup_failed">Configuration failed: %1$s</string>
+    <string name="config_backup_excludes_note">Imported images, GIFs, videos and fonts are not included in configuration backups. Re-import them on the new device.</string>
+    <string name="splash_image_not_backed_up_note">Imported images, GIFs and videos are not included in configuration backups. Select them again after restoring.</string>
+    <string name="app_name_font_not_backed_up_note">Imported fonts are not included in configuration backups. Select the font again after restoring.</string>
+    <string name="onboarding_migration_export_action">Export Current Configuration</string>
+    <string name="onboarding_migration_export_done">Exported %1$d settings</string>
+    <string name="onboarding_migration_export_failed">Export failed: %1$s</string>
 
     <string name="enabled_features_collapse">Collapse</string>
     <string name="enabled_features_expand">Expand</string>

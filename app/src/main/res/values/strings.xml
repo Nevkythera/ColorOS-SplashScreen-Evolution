@@ -453,6 +453,12 @@
     <string name="config_export_done">已导出 %1$d 项配置</string>
     <string name="config_import_done">已导入 %1$d 项配置，跳过 %2$d 项</string>
     <string name="config_backup_failed">配置操作失败：%1$s</string>
+    <string name="config_backup_excludes_note">导入的图片 / GIF / 视频与字体文件不会随配置备份，需要在新设备上重新导入</string>
+    <string name="splash_image_not_backed_up_note">导入的图片 / GIF / 视频文件不会随配置备份，恢复配置后需要重新选择</string>
+    <string name="app_name_font_not_backed_up_note">导入的字体文件不会随配置备份，恢复配置后需要重新选择</string>
+    <string name="onboarding_migration_export_action">导出当前配置</string>
+    <string name="onboarding_migration_export_done">已导出 %1$d 项配置</string>
+    <string name="onboarding_migration_export_failed">导出失败：%1$s</string>
 
     <string name="enabled_features_collapse">收起</string>
     <string name="enabled_features_expand">展开</string>

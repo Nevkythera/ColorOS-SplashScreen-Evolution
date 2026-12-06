@@ -1767,6 +1767,35 @@ private fun MigrationPage(
             )
         }
     }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { ConfigBackup.exportToUri(context, uri) }
+            }
+            result.fold(
+                onSuccess = { exported ->
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.onboarding_migration_export_done, exported.count),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onFailure = { error ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.onboarding_migration_export_failed,
+                            error.localizedMessage.orEmpty(),
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1837,6 +1866,16 @@ private fun MigrationPage(
                 lineHeight = 17.sp,
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        ActivationTextButton(
+            text = stringResource(R.string.onboarding_migration_export_action),
+            onClick = { exportLauncher.launch("cse-config.json") },
+            enabled = importState !is MigrationImportState.Importing,
+            color = ActivationBlue(),
+            onClickLabel = stringResource(R.string.onboarding_migration_export_action),
+            minWidth = 0.dp,
+            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        )
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = stringResource(R.string.onboarding_migration_later),

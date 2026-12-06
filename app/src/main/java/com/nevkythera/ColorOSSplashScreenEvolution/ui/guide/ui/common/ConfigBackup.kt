@@ -52,7 +52,12 @@ object ConfigBackup {
 
     class ConfigBackupException(message: String) : IllegalArgumentException(message)
 
-    /** 允许写回的键与类型。未知键一律跳过，兼容未来版本但不冒险写入。 */
+    /**
+     * 允许写回的键与类型。未知键一律跳过，兼容未来版本但不冒险写入。
+     *
+     * 刻意不备份：自定义启动图片 / GIF / 视频、自定义应用名字体。这些值指向本机导入的
+     * 文件内容，脱离原设备没有意义，导入后反而会留下失效引用。
+     */
     private val SUPPORTED_KEYS = mapOf(
         CseConfig.KEY_UI_THEME to ValueType.INT,
         CseConfig.KEY_COUI_MONET to ValueType.BOOLEAN,
@@ -94,13 +99,6 @@ object ConfigBackup {
         CseConfig.KEY_PB_LAYER_BLUR to ValueType.BOOLEAN,
         CseConfig.KEY_DETAILED_LOG to ValueType.BOOLEAN,
 
-        CseConfig.KEY_SPLASH_IMAGE_URI to ValueType.STRING,
-        CseConfig.KEY_SPLASH_IMAGE_ENABLED to ValueType.BOOLEAN,
-        CseConfig.KEY_SPLASH_IMAGE_ALPHA to ValueType.INT,
-        CseConfig.KEY_SPLASH_MEDIA_KIND to ValueType.STRING,
-        CseConfig.KEY_SPLASH_MEDIA_TRANSFORM to ValueType.STRING,
-        CseConfig.KEY_SPLASH_MEDIA_VERSION to ValueType.LONG,
-
         CseConfig.KEY_ENABLE_MORPH_SHAPE to ValueType.BOOLEAN,
         CseConfig.KEY_LOADING_ANIM_MODE to ValueType.INT,
         CseConfig.KEY_MORPH_SHAPE_SCALE to ValueType.INT,
@@ -123,8 +121,6 @@ object ConfigBackup {
         CseConfig.KEY_APP_NAME_POSITION to ValueType.INT,
         CseConfig.KEY_APP_NAME_FONT_WEIGHT to ValueType.INT,
         CseConfig.KEY_APP_NAME_USE_ENGLISH to ValueType.BOOLEAN,
-        CseConfig.KEY_APP_NAME_FONT_NAME to ValueType.STRING,
-        CseConfig.KEY_APP_NAME_FONT_VERSION to ValueType.LONG,
 
         CseConfig.KEY_CHANGE_BG_COLOR_TYPE to ValueType.INT,
         CseConfig.KEY_BG_COLOR_MODE to ValueType.INT,
@@ -150,7 +146,10 @@ object ConfigBackup {
         val snapshot = XposedRepo.getInstance(context).snapshotPreferences()
         val preferences = JSONObject()
         snapshot.toSortedMap().forEach { (key, value) ->
-            preferences.put(key, value)
+            // 只导出白名单内的键：媒体 / 字体文件引用和未知键都不进入备份文件。
+            if (key in SUPPORTED_KEYS) {
+                preferences.put(key, value)
+            }
         }
 
         val version = runCatching {

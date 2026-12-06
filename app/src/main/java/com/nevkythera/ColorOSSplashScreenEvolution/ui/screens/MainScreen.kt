@@ -800,7 +800,117 @@ private fun HomePage(
                 }
             }
         )
+        ConfigBackupGroup(store = store)
     }
+}
+
+@Composable
+private fun ConfigBackupGroup(store: ConfigStore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = runCatching {
+                withContext(Dispatchers.IO) { ConfigBackup.exportToUri(context, uri) }
+            }.fold(
+                onSuccess = { context.getString(R.string.config_export_done, it.count) },
+                onFailure = {
+                    context.getString(
+                        R.string.config_backup_failed,
+                        it.localizedMessage.orEmpty(),
+                    )
+                },
+            )
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val before = store.read()
+            val result = runCatching {
+                withContext(Dispatchers.IO) { ConfigBackup.importFromUri(context, uri, store) }
+            }
+            result.fold(
+                onSuccess = { imported ->
+                    val after = store.read()
+                    if (after.showLauncherIcon != before.showLauncherIcon ||
+                        after.useBackupIcon != before.useBackupIcon
+                    ) {
+                        LauncherIconController.setBackupIcon(context, after.useBackupIcon)
+                        LauncherIconController.setIconVisible(
+                            context,
+                            after.showLauncherIcon,
+                            after.useBackupIcon,
+                        )
+                    }
+                    if (after.uiTheme != before.uiTheme || after.couiMonet != before.couiMonet) {
+                        ThemeSwitcher.recreateAll(context)
+                    }
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.config_import_done,
+                            imported.imported,
+                            imported.skipped,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onFailure = { error ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.config_backup_failed,
+                            error.localizedMessage.orEmpty(),
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+        }
+    }
+
+    SplicedColumnGroup(
+        title = stringResource(R.string.group_config_backup),
+        entries = buildList {
+            entry("config_export") {
+                OptionWidget(
+                    iconRes = R.drawable.ic_config_export,
+                    title = stringResource(R.string.config_export_title),
+                    description = stringResource(R.string.config_export_desc),
+                    onClick = { exportLauncher.launch("cse-config.json") }
+                )
+            }
+            entry("config_import") {
+                OptionWidget(
+                    iconRes = R.drawable.ic_config_import,
+                    title = stringResource(R.string.config_import_title),
+                    description = stringResource(R.string.config_import_desc),
+                    onClick = {
+                        importLauncher.launch(arrayOf(ConfigBackup.MIME_TYPE, "text/*"))
+                    }
+                )
+            }
+            entry("config_backup_excludes_note") {
+                Text(
+                    text = stringResource(R.string.config_backup_excludes_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                )
+            }
+        }
+    )
 }
 
 /**
@@ -1075,76 +1185,6 @@ private fun AboutPage(
     var showAuthorDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var showDonate by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    val exportConfigLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val message = runCatching {
-                withContext(Dispatchers.IO) { ConfigBackup.exportToUri(context, uri) }
-            }.fold(
-                onSuccess = { context.getString(R.string.config_export_done, it.count) },
-                onFailure = {
-                    context.getString(
-                        R.string.config_backup_failed,
-                        it.localizedMessage.orEmpty(),
-                    )
-                },
-            )
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val importConfigLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val before = store.read()
-            val result = runCatching {
-                withContext(Dispatchers.IO) { ConfigBackup.importFromUri(context, uri, store) }
-            }
-            result.fold(
-                onSuccess = { imported ->
-                    val after = store.read()
-                    if (after.showLauncherIcon != before.showLauncherIcon ||
-                        after.useBackupIcon != before.useBackupIcon
-                    ) {
-                        LauncherIconController.setBackupIcon(context, after.useBackupIcon)
-                        LauncherIconController.setIconVisible(
-                            context,
-                            after.showLauncherIcon,
-                            after.useBackupIcon,
-                        )
-                    }
-                    if (after.uiTheme != before.uiTheme || after.couiMonet != before.couiMonet) {
-                        ThemeSwitcher.recreateAll(context)
-                    }
-                    Toast.makeText(
-                        context,
-                        context.getString(
-                            R.string.config_import_done,
-                            imported.imported,
-                            imported.skipped,
-                        ),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
-                onFailure = { error ->
-                    Toast.makeText(
-                        context,
-                        context.getString(
-                            R.string.config_backup_failed,
-                            error.localizedMessage.orEmpty(),
-                        ),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
-            )
-        }
-    }
 
     //   格式：「0.3 · ID 33」—— versionName · versionCode。
     //   加版本 ID 的原因：用户/维护者自查问题时，光看 0.3 无法区分是第几次
@@ -1291,33 +1331,6 @@ private fun AboutPage(
                         title = stringResource(R.string.open_source_address),
                         description = url,
                         onClick = { openUrl(context, url) }
-                    )
-                }
-            }
-        )
-
-        // ---- 配置管理（JSON 导入 / 导出）----
-        SplicedColumnGroup(
-            title = stringResource(R.string.group_config_backup),
-            entries = buildList {
-                entry("config_export") {
-                    OptionWidget(
-                        iconRes = R.drawable.ic_config_export,
-                        title = stringResource(R.string.config_export_title),
-                        description = stringResource(R.string.config_export_desc),
-                        onClick = { exportConfigLauncher.launch("cse-config.json") }
-                    )
-                }
-                entry("config_import") {
-                    OptionWidget(
-                        iconRes = R.drawable.ic_config_import,
-                        title = stringResource(R.string.config_import_title),
-                        description = stringResource(R.string.config_import_desc),
-                        onClick = {
-                            importConfigLauncher.launch(
-                                arrayOf(ConfigBackup.MIME_TYPE, "text/*")
-                            )
-                        }
                     )
                 }
             }

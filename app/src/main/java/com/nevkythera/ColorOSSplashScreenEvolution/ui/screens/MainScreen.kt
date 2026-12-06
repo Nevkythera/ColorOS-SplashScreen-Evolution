@@ -1340,6 +1340,7 @@ private fun AboutPage(
         // ---- 鸣谢（鸣谢借鉴的项目） ----
         val urlSplashEvolution = stringResource(R.string.project_splash_evolution_url)
         val urlMcga = stringResource(R.string.project_mcga_url)
+        val urlOnextbox = stringResource(R.string.project_onextbox_url)
         SplicedColumnGroup(
             title = stringResource(R.string.group_credits),
             entries = buildList {
@@ -1365,6 +1366,14 @@ private fun AboutPage(
                         title = stringResource(R.string.project_mcga),
                         description = urlMcga,
                         onClick = { openUrl(context, urlMcga) }
+                    )
+                }
+                entry("project_onextbox") {
+                    OptionWidget(
+                        iconRes = R.drawable.github,
+                        title = stringResource(R.string.project_onextbox),
+                        description = urlOnextbox,
+                        onClick = { openUrl(context, urlOnextbox) }
                     )
                 }
             }

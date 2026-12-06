@@ -269,6 +269,8 @@
     <string name="project_splash_evolution_url">https://github.com/GSWXXN/RestoreSplashScreen/tree/Compose</string>
     <string name="project_mcga">MCGA</string>
     <string name="project_mcga_url">https://github.com/JiaGuZhuangZhi/MCGA</string>
+    <string name="project_onextbox">ONextBox</string>
+    <string name="project_onextbox_url">https://github.com/MiToverG422/ONextBox/</string>
 
     <!-- Restart menu -->
     <string name="restart_systemui">Restart System UI</string>

@@ -1328,6 +1328,75 @@ private fun AppearanceStylePosterPreview(style: AppUiStyle) {
 }
 
 @Composable
+private fun PosterMiniSwitchRow(
+    title: String,
+    primary: Color,
+    accent: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .background(Color.White)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = primary,
+            fontSize = 9.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .width(26.dp)
+                .height(15.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(accent),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp)
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterMiniValueRow(
+    title: String,
+    value: String,
+    primary: Color,
+    secondary: Color,
+    accent: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .background(Color.White)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = secondary,
+            fontSize = 9.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            color = accent,
+            fontSize = 9.sp,
+        )
+    }
+}
+
+@Composable
 private fun CouiAppearancePosterPreview() {
     val background = Brush.linearGradient(listOf(Color(0xFFF3F5F8), Color(0xFFF7F9FC)))
     val primary = ActivationInk()

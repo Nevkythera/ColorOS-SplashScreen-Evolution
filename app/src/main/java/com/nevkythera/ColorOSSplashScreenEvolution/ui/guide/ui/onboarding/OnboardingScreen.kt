@@ -126,8 +126,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import android.widget.Toast
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.lsp.LspStatus
@@ -160,8 +158,8 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetC
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSandwich
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiCenteredBasicRow
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
@@ -169,6 +167,8 @@ import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.RadioButton
+import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
+import io.github.suqi8.coui.kmp.basic.SwitchDefaults as CouiSwitchDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -1239,12 +1239,34 @@ private fun AppearancePage(
                         .padding(top = 12.dp),
                     cornerRadius = AppUiTokens.PreferenceCardCornerRadius,
                 ) {
-                    SwitchWidget(
-                        iconRes = R.drawable.blur_on,
+                    // 引导页为固定浅色 COUI，该开关使用 COUI 官方组件与固定色板，
+                    // 不走 SwitchWidget 的主题分流（其默认读取 theme.LocalAppUiStyle=M3E），
+                    // 也不使用莫奈动态取色（引导页无系统莫奈色源）。
+                    CouiCenteredBasicRow(
                         title = stringResource(R.string.coui_monet),
-                        description = stringResource(R.string.coui_monet_desc),
-                        checked = couiMonet,
-                        onCheckedChange = onCouiMonetChange,
+                        summary = stringResource(R.string.coui_monet_desc),
+                        enabled = true,
+                        onClick = { onCouiMonetChange(!couiMonet) },
+                        startAction = {
+                            androidx.compose.material3.Icon(
+                                painter = painterResource(R.drawable.blur_on),
+                                contentDescription = null,
+                                tint = COUITheme.colorScheme.labelSecondary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        endActions = {
+                            CouiSwitch(
+                                checked = couiMonet,
+                                onCheckedChange = null,
+                                enabled = true,
+                                colors = CouiSwitchDefaults.switchColors(
+                                    checkedThumbColor = COUITheme.colorScheme.onPrimary,
+                                    uncheckedThumbColor = COUITheme.colorScheme.labelOnColor,
+                                    checkedTrackColor = COUITheme.colorScheme.primary,
+                                ),
+                            )
+                        },
                     )
                 }
             }
@@ -1406,6 +1428,62 @@ private fun PosterMiniValueRow(
     }
 }
 
+/**
+ * M3E 海报内的迷你开关：不使用传统 Switch 控件，改用素材手绘，
+ * 尺寸严格对齐隔壁 COUI 海报里的 [PosterMiniSwitchRow]（26×15dp / 11dp 滑块），
+ * 但走 M3E 开关语义——选中轨道用 primary、滑块用 onPrimary 并叠加 check 素材。
+ */
+@Composable
+private fun PosterMiniM3eSwitch(scheme: androidx.compose.material3.ColorScheme) {
+    Box(
+        modifier = Modifier
+            .width(26.dp)
+            .height(15.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(scheme.primary),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .size(11.dp)
+                .clip(CircleShape)
+                .background(scheme.onPrimary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.check),
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(7.dp),
+            )
+        }
+    }
+}
+
+/** M3E 海报背景的五边形色块装饰（正五边形 Path，仅作装饰）。 */
+@Composable
+private fun PosterPentagonDecoration(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = minOf(size.width, size.height) / 2f
+        val path = Path().apply {
+            for (i in 0 until 5) {
+                val angle = -Math.PI / 2 + i * (2.0 * Math.PI / 5.0)
+                val x = cx + radius * kotlin.math.cos(angle).toFloat()
+                val y = cy + radius * kotlin.math.sin(angle).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        drawPath(path = path, color = color)
+    }
+}
+
 @Composable
 private fun CouiAppearancePosterPreview() {
     val background = Brush.linearGradient(listOf(Color(0xFFF3F5F8), Color(0xFFF7F9FC)))
@@ -1470,22 +1548,22 @@ private fun M3eAppearancePosterPreview() {
             .fillMaxSize()
             .background(scheme.surfaceContainerLowest),
     ) {
-        // M3E 背景几何点缀，仅作装饰；控件本体走官方 M3E 材质。
-        Box(
+        // M3E 背景几何点缀：五边形 + 四叶草，仅作装饰；控件本体走官方 M3E 材质。
+        PosterPentagonDecoration(
+            color = scheme.primary.copy(alpha = 0.10f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 18.dp, y = (-18).dp)
-                .size(78.dp)
-                .clip(CircleShape)
-                .background(scheme.primary.copy(alpha = 0.10f)),
+                .size(78.dp),
         )
-        Box(
+        Icon(
+            painter = painterResource(R.drawable.ic_bu_clover),
+            contentDescription = null,
+            tint = scheme.tertiary.copy(alpha = 0.14f),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = (-22).dp, y = 18.dp)
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(scheme.tertiary.copy(alpha = 0.09f)),
+                .size(56.dp),
         )
         Column(
             modifier = Modifier
@@ -1519,21 +1597,7 @@ private fun M3eAppearancePosterPreview() {
                             fontSize = 9.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        Switch(
-                            checked = true,
-                            onCheckedChange = {},
-                            colors = SwitchDefaults.colors(
-                                checkedIconColor = scheme.onPrimary,
-                                uncheckedIconColor = scheme.onSurfaceVariant,
-                            ),
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(R.drawable.check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                )
-                            },
-                        )
+                        PosterMiniM3eSwitch(scheme = scheme)
                     }
                 }
                 item(key = "poster_theme") { shape ->

@@ -245,11 +245,14 @@ internal fun UpdatePage(
         }
     }
 
-    // v558：仅「默认态 + 说明加载中」请求扫光；检测/下载/发现新版等状态
-    // 各有独立文案与加载条，不播放扫光。
-    val notesShimmerRequested = state.notesStatus == NotesStatus.LOADING &&
-        state.error == null && !state.checking && !state.downloading &&
-        state.file == null && state.release == null
+    // v565：手动点击「检测更新」时（state.checking）也请求扫光，卡片内容显示
+    // 异步加载扫光并隐藏里面的文字；说明加载中（LOADING）同样请求扫光。
+    // 下载 / 发现新版 / 错误态各有独立文案与进度条，不播放扫光。
+    // 本页 controller 独立于 MainScreen 的启动自动检查，checking 恒指手动检测。
+    val notesShimmerRequested = state.checking ||
+        (state.notesStatus == NotesStatus.LOADING &&
+            state.error == null && !state.downloading &&
+            state.file == null && state.release == null)
 
     // v558：结果提前返回时不能把正在播放的扫光直接卸载。这里用 shimmerToken
     // 记录当前扫光轮次：首次进入 LOADING 立即起一轮；服务器返回结果后，只要

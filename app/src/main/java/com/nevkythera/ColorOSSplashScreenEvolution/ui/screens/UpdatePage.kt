@@ -231,9 +231,15 @@ internal fun UpdatePage(
             versionBadge = currentVersion
             // v548：说明区三态 —— 加载中留空（由扫光卡片占位），读取成功显示内容，
             // 无说明 / 网络失败统一显示失败文案。
+            // v559：失败时把具体错误请求信息放到提示语（update_notes_failed）的第二行，
+            // 没有异常详情（如空说明）时仍只显示单行提示语。
             detail = when (state.notesStatus) {
                 NotesStatus.READY -> state.currentNotes
-                NotesStatus.FAILED -> stringResource(R.string.update_notes_failed)
+                NotesStatus.FAILED -> {
+                    val hint = stringResource(R.string.update_notes_failed)
+                    val reason = state.notesError
+                    if (reason.isNullOrBlank()) hint else "$hint\n$reason"
+                }
                 NotesStatus.LOADING -> ""
             }
         }
@@ -246,9 +252,10 @@ internal fun UpdatePage(
         state.file == null && state.release == null
 
     // v558：结果提前返回时不能把正在播放的扫光直接卸载。这里用 shimmerToken
-    // 记录当前扫光轮次：首次进入 LOADING 立即起一轮；结果返回后只要这一轮
-    // 还没跑完就继续显示，跑完后才隐藏扫光并淡入正文。若说明加载本身就慢于
-    // 一轮周期，则扫光持续到结果返回，符合「加载中占位」语义。
+    // 记录当前扫光轮次：首次进入 LOADING 立即起一轮；服务器返回结果后，只要
+    // 亮带还没扫完（SWEEP_MS）就继续显示，扫完即隐藏扫光并淡入正文 —— 不再
+    // 等待静止间隔 GAP_MS。若说明加载本身就慢于扫光，则扫光持续到结果返回，
+    // 符合「加载中占位」语义。
     var shimmerToken by remember { mutableStateOf(if (notesShimmerRequested) 1 else 0) }
     var shimmerCycleDone by remember { mutableStateOf(false) }
     var lastShimmerRequested by remember { mutableStateOf(notesShimmerRequested) }
@@ -263,7 +270,9 @@ internal fun UpdatePage(
 
     LaunchedEffect(shimmerToken) {
         if (shimmerToken == 0) return@LaunchedEffect
-        delay(CseShimmerClock.PERIOD_MS)
+        // 结果返回后只需等扫光亮带本身跑完（SWEEP_MS），不再等静止间隔 GAP_MS。
+        // 旧口径 PERIOD_MS = 扫光 + 等待，导致正文被多压 2000ms 才淡入。
+        delay(CseShimmerClock.SWEEP_MS)
         shimmerCycleDone = true
     }
 

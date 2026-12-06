@@ -39,6 +39,11 @@ internal data class UpdateState(
     val currentNotes: String = "",
     /** v548：说明加载状态。LOADING 时「更新内容」卡片播放扫光，FAILED 时展示失败文案。 */
     val notesStatus: NotesStatus = NotesStatus.LOADING,
+    /**
+     * v559：说明请求失败的具体原因（网络超时 / HTTP 404 / 解析异常等），
+     * 在「更新内容」失败文案的**第二行**展示。仅 [notesStatus] = FAILED 时有值。
+     */
+    val notesError: String? = null,
     /** 错误文案（非空时展示错误态）。 */
     val error: String? = null,
     /** v543：当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
@@ -75,7 +80,8 @@ internal class UpdateController(
      */
     fun loadCurrentNotes() {
         if (notesJob?.isActive == true) return
-        _state.value = _state.value.copy(notesStatus = NotesStatus.LOADING)
+        // v559：每次重新加载先清空上一次的错误详情，避免空说明场景残留旧原因。
+        _state.value = _state.value.copy(notesStatus = NotesStatus.LOADING, notesError = null)
         notesJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { AppUpdate.currentReleaseNotes(currentVersion) }
@@ -88,9 +94,12 @@ internal class UpdateController(
                         notesStatus = if (notes.isBlank()) NotesStatus.FAILED else NotesStatus.READY,
                     )
                 },
-                onFailure = {
-                    // 网络超时 / 404 / 解析异常统一失败态。
-                    _state.value = _state.value.copy(notesStatus = NotesStatus.FAILED)
+                onFailure = { e ->
+                    // 网络超时 / 404 / 解析异常统一失败态；保留异常信息供正文第二行展示。
+                    _state.value = _state.value.copy(
+                        notesStatus = NotesStatus.FAILED,
+                        notesError = e.message?.takeIf { it.isNotBlank() },
+                    )
                 },
             )
         }
@@ -112,6 +121,7 @@ internal class UpdateController(
                 checking = true,
                 currentNotes = _state.value.currentNotes,
                 notesStatus = _state.value.notesStatus,
+                notesError = _state.value.notesError,
             )
             try {
                 val release = withContext(Dispatchers.IO) { AppUpdate.latest(currentVersion) }
@@ -121,6 +131,7 @@ internal class UpdateController(
                     release = release,
                     currentNotes = _state.value.currentNotes,
                     notesStatus = _state.value.notesStatus,
+                    notesError = _state.value.notesError,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -130,6 +141,7 @@ internal class UpdateController(
                     error = e.message?.takeIf { it.isNotBlank() } ?: "检测更新失败，请稍后重试",
                     currentNotes = _state.value.currentNotes,
                     notesStatus = _state.value.notesStatus,
+                    notesError = _state.value.notesError,
                 )
             }
         }
@@ -218,6 +230,7 @@ internal class UpdateController(
                 debug = true,
                 currentNotes = _state.value.currentNotes,
                 notesStatus = _state.value.notesStatus,
+                notesError = _state.value.notesError,
             )
             delay(DEBUG_CHECK_DELAY_MS)
 
@@ -229,6 +242,7 @@ internal class UpdateController(
                     debug = true,
                     currentNotes = _state.value.currentNotes,
                     notesStatus = _state.value.notesStatus,
+                    notesError = _state.value.notesError,
                 )
                 return@launch
             }
@@ -248,6 +262,7 @@ internal class UpdateController(
                 debug = true,
                 currentNotes = _state.value.currentNotes,
                 notesStatus = _state.value.notesStatus,
+                notesError = _state.value.notesError,
             )
         }
     }
@@ -309,6 +324,7 @@ internal class UpdateController(
         _state.value = UpdateState(
             currentNotes = _state.value.currentNotes,
             notesStatus = _state.value.notesStatus,
+            notesError = _state.value.notesError,
         )
     }
 

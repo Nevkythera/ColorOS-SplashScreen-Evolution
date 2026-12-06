@@ -17,11 +17,11 @@ import java.security.MessageDigest
  * ## 发布契约（与 GitHub Releases 一一对应）
  * - 仓库固定 [UPDATE_REPOSITORY]；
  * - 正式版 tag 用**版本号**：`v2.2.15`（或 `2.2.15`），与 versionName 对应；
- * - asset 文件名同时兼容两种命名：
+ * - asset 文件名**精确兼容两种命名**（均忽略大小写）：
  *   - 旧格式 `CSE-<版本号>-release.apk`（如 `CSE-2.2.15-release.apk`）；
  *   - 新格式 `CSE-<版本号>-Release-<MMddHHmm>-<abi>.apk`
  *     （如 `CSE-2.3.0-Release-12061503-arm64_v8a.apk`）；
- *   匹配以 `CSE-<版本号>-` 开头、`.apk` 结尾，忽略大小写；
+ *   匹配时优先旧格式、再匹配新格式正则，不以宽松前缀兜底，避免误命中同前缀的其它 apk；
  * - 版本比较取 `X.Y.Z` 三段数值逐段比较，兼容 `v2.2` 这类两段写法（补 0）；
  * - asset 的 `browser_download_url` 必须属于本仓库 releases/download 路径；
  * - asset 需带 GitHub 自带 `digest`（`sha256:` 前缀），作为下载完整性校验基准。
@@ -130,9 +130,29 @@ internal object AppUpdate {
         }
     }
 
+    /** 新命名格式：`CSE-<版本>-Release-<MMddHHmm>-<abi>.apk`（小写 abi 可含下划线）。 */
+    private fun datedAssetPattern(version: String): Regex =
+        Regex(
+            "CSE-${Regex.escape(version)}-Release-\\d{8}-[A-Za-z0-9_]+\\.apk",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * 判断 asset 名是否为当前版本的正式安装包（忽略大小写）：
+     * - 旧格式精确相等 `CSE-<版本号>-release.apk`；
+     * - 新格式正则 `CSE-<版本号>-Release-<MMddHHmm>-<abi>.apk`。
+     *
+     * 不用「前缀 + .apk 后缀」宽松兜底，避免把同前缀的调试包 / 其它 ABI 误判为正式包。
+     */
+    internal fun isReleaseAsset(name: String, version: String): Boolean {
+        val legacy = "CSE-$version-release.apk"
+        return name.equals(legacy, ignoreCase = true) ||
+            datedAssetPattern(version).matches(name)
+    }
+
     /**
      * 解析 GitHub Release JSON。tag 取版本号，与本地 versionName 比较；
-     * asset 名兼容旧格式 `CSE-<版本号>-release.apk` 与新格式
+     * asset 名精确兼容旧格式 `CSE-<版本号>-release.apk` 与新格式
      * `CSE-<版本号>-Release-<MMddHHmm>-<abi>.apk`。返回 null 表示「无新版本」。
      */
     internal fun parse(raw: String, currentVersion: String): AppRelease? {
@@ -143,16 +163,11 @@ internal object AppUpdate {
         if (!isNewer(tag, currentVersion)) return null
 
         val version = normalizeVersion(tag)
-        // v565：asset 匹配从「精确等于旧名」放宽为「前缀 + 后缀 + 忽略大小写」，
-        // 同时兼容旧固定名与新「版本-Release-时间戳-abi」命名，二者都可被应用内检测识别。
-        val prefix = "CSE-$version-"
         val assets = root.optJSONArray("assets") ?: return null
         val asset = (0 until assets.length())
             .map { assets.optJSONObject(it) }
             .firstOrNull { candidate ->
-                val name = candidate?.optString("name").orEmpty()
-                name.startsWith(prefix, ignoreCase = true) &&
-                    name.endsWith(".apk", ignoreCase = true)
+                isReleaseAsset(candidate?.optString("name").orEmpty(), version)
             }
             ?: throw IllegalStateException("新版本尚未上传正式版安装包")
 

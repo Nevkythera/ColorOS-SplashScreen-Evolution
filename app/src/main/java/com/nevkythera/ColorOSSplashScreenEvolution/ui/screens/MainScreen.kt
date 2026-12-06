@@ -87,7 +87,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -387,45 +386,44 @@ fun MainScreen() {
                     else Modifier
                 )
         ) { page ->
-            // 不在显示的页面、滑动停稳后整体销毁重建：否则页内 backdrop 停更、
-            // 滚动状态陈旧，切回来时顶栏模糊失效或与折叠状态脱钩。
-            key(pagerState.settledPage == page) {
-                when (Tab.entries[page]) {
-                    Tab.HOME -> HomePage(
-                        config = config,
-                        rootInfo = rootInfo,
-                        rootLoading = rootLoading,
-                        isActive = isActive,
-                        framework = framework,
-                        missingScope = missingScope,
-                        onRequestScope = { requestMissingScope() },
-                        languageIndex = languageIndex,
-                        languageOptions = languageOptions,
-                        onLanguageChange = { languageIndex = it },
-                        onConfigChange = { config = it },
-                        store = store,
-                        bottomSpacer = bottomBarSpace,
-                        barSurfaceColor = barSurfaceColor
-                    )
+            // 页面内容常驻组合：切页不再因 settledPage 变化而整体销毁重建，
+            // 保留各页滚动位置与组件状态。Pager 顶层 backdrop 记录在整个 Pager 上，
+            // 不依赖页面重建，顶栏模糊仍随滚动正常采样。
+            when (Tab.entries[page]) {
+                Tab.HOME -> HomePage(
+                    config = config,
+                    rootInfo = rootInfo,
+                    rootLoading = rootLoading,
+                    isActive = isActive,
+                    framework = framework,
+                    missingScope = missingScope,
+                    onRequestScope = { requestMissingScope() },
+                    languageIndex = languageIndex,
+                    languageOptions = languageOptions,
+                    onLanguageChange = { languageIndex = it },
+                    onConfigChange = { config = it },
+                    store = store,
+                    bottomSpacer = bottomBarSpace,
+                    barSurfaceColor = barSurfaceColor
+                )
 
-                    Tab.SETTING -> SettingPage(
-                        config = config,
-                        onConfigChange = { config = it },
-                        store = store,
-                        bottomSpacer = bottomBarSpace,
-                        barSurfaceColor = barSurfaceColor,
-                        restartEnabled = rootInfo.hasSu,
-                        onRestartClick = { showRestartMenu = true }
-                    )
+                Tab.SETTING -> SettingPage(
+                    config = config,
+                    onConfigChange = { config = it },
+                    store = store,
+                    bottomSpacer = bottomBarSpace,
+                    barSurfaceColor = barSurfaceColor,
+                    restartEnabled = rootInfo.hasSu,
+                    onRestartClick = { showRestartMenu = true }
+                )
 
-                    Tab.ABOUT -> AboutPage(
-                        store = store,
-                        bottomSpacer = bottomBarSpace,
-                        barSurfaceColor = barSurfaceColor,
-                        // v538：改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
-                        onCheckUpdate = { UpdateActivity.start(context) }
-                    )
-                }
+                Tab.ABOUT -> AboutPage(
+                    store = store,
+                    bottomSpacer = bottomBarSpace,
+                    barSurfaceColor = barSurfaceColor,
+                    // v538：改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
+                    onCheckUpdate = { UpdateActivity.start(context) }
+                )
             }
         }
         } // v530：CompositionLocalProvider(LocalTopBarTouchCaptured)

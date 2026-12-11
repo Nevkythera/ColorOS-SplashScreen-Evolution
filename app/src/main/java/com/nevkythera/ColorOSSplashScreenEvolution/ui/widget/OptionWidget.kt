@@ -20,7 +20,7 @@ import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 纯展示 / 可点击的设置项 —— 按当前 UI 风格分流（v519）：
+ * 纯展示 / 可点击的设置项 —— 按当前 UI 风格分流：
  *
  * - **M3E**：`BaseWidget` + surfaceBright + ListItem 排版，由外层 SegmentedColumn 下发连接圆角。
  * - **COUI 17**：`BasicComponent` + COUI Icon/Text 色，由外层 CardListGroup 提供
@@ -50,7 +50,7 @@ fun OptionWidget(
     val effectiveIconRes = if (LocalHideItemIcon.current) null else iconRes
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         // COUI 行由外层 CardListGroup 负责圆角/分割线，忽略传入的 M3E clip(shape)。
-        // v537：改用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不再顶在标题行）。
+        // 用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不顶在标题行）。
         CouiCenteredBasicRow(
             title = title,
             summary = description,

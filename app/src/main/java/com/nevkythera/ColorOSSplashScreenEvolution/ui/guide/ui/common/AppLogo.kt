@@ -15,11 +15,11 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * v556：严格复刻引导页中的品牌标识。
+ * 严格复刻引导页中的品牌标识。
  *
  * 用户明确要求「不需要第三方字体，视频内的字体是系统自带的」，
  * 因此这里只使用系统默认字形，通过 COUI 的 headline 样式和较大的字重还原观感。
- * [strokeWidth] 保留在 API 里以兼容调用点，但不再做描边叠字，避免额外字体/绘制依赖。
+ * [strokeWidth] 保留在 API 里以兼容调用点，但不做描边叠字，避免额外字体/绘制依赖。
  */
 val ONextBoxLogoFontFamily: FontFamily = FontFamily.Default
 

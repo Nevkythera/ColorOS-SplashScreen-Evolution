@@ -18,7 +18,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
 /**
- * v390：新建「系统界面」二级页。
+ * 新建「系统界面」二级页。
  *
  * 全新的独立界面，只承载功能入口列表（含「还原AOSP过渡动画」入口，
  * 指向 [ExtraFeaturesActivity]，其内部功能不变）。

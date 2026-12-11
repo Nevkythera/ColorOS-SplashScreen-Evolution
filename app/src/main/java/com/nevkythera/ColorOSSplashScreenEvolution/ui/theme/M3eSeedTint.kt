@@ -11,7 +11,7 @@ import com.materialkolor.hct.Hct
 import com.materialkolor.palettes.TonalPalette
 
 /**
- * v512+：首页「已激活」高亮卡片 & 关于页双图形的 **M3E 几何图形取色**。
+ * 首页「已激活」高亮卡片 & 关于页双图形的 **M3E 几何图形取色**。
  *
  * ## 直接读取 navigation bar 图标所在的背景色块
  * `MainScreen` 底部导航栏选中图标背后的色块是：
@@ -20,9 +20,7 @@ import com.materialkolor.palettes.TonalPalette
  *     indicatorColor = MaterialTheme.colorScheme.secondaryContainer, ...)
  * ```
  * 这个色块就是「导航栏图标所在的背景色块」。本模块**直接读取这个角色色**
- * `MaterialTheme.colorScheme.secondaryContainer` 作为图形色，**不再用种子色重新派生**
- * （旧版 v505 用 `system_accent1_500` 的色相 + 固定 C16 + tone 90/30 重新算一套，被判定
- * 「取色不太好」，现已废弃）。
+ * `MaterialTheme.colorScheme.secondaryContainer` 作为图形色，不从种子色重新派生。
  *
  * 深 / 浅色模式天然满足：`secondaryContainer` 是 Material 角色色，会随系统深浅主题
  * 自动切换（浅色档 ≈ tone 90、深色档 ≈ tone 30），所以浅色模式图形偏浅、深色模式图形偏深，
@@ -49,10 +47,10 @@ private const val SECONDARY_CHROMA = 16.0
 fun navBarIconBlockColor(): Color = MaterialTheme.colorScheme.secondaryContainer
 
 /**
- * v520：关于页双几何图形的取色。
+ * 关于页双几何图形的取色。
  *
  * - M3E / COUI+莫奈：沿用 [navBarIconBlockColor]（导航栏图标背景色块 secondaryContainer，
- *   随主题自动切换）—— 保持 v513 起的既有观感。
+ *   随主题自动切换）—— 保持 的既有观感。
  * - **COUI 主题且未开莫奈**：改用 COUI 默认蓝的**淡色**档。原因：COUI 固定色板下
  *   secondaryContainer 与页面底色/卡片同阶，图形会「隐形」；用品牌蓝的浅色档既保证
  *   可见度，又贴合 ColorOS 17 的默认蓝色调。深浅色各取一档，均为低饱和淡蓝。

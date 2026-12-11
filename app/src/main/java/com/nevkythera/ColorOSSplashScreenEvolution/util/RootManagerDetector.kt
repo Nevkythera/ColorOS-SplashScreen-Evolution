@@ -8,14 +8,14 @@ import kotlinx.coroutines.withContext
 /**
  * Root 管理器检测。
  *
- * ## 旧实现的缺陷（已修）
- * 旧版用 `ProcessBuilder("sh", "-c", "ksud -V")` 直接在**普通应用进程**里 fork shell。
- * 但 `ksud` / `magisk` / `apd` 这些可执行文件位于 `/data/adb/` 下，属主为 root、
- * 权限 0700，普通应用**没有任何权限执行或读取**。结果是 shell 探针永远返回空，
- * 代码只能回落到 `PackageInfo.versionName` 兜底 —— 而 KernelSU 的 versionName
- * 常常是 "1.0.0" 这类占位值，于是界面显示"未检测到"或一个完全错误的版本号。
+ * ## 为什么必须走 `su -c`
  *
- * ## 现在的做法
+ * 版本查询不能直接在**普通应用进程**里 fork shell（`ProcessBuilder("sh", "-c", "ksud -V")`）。
+ * `ksud` / `magisk` / `apd` 这些可执行文件位于 `/data/adb/` 下，属主为 root、
+ * 权限 0700，普通应用**没有任何权限执行或读取**，shell 探针永远返回空，
+ * 只能回落到 `PackageInfo.versionName` 兜底 —— 而 KernelSU 的 versionName
+ * 常常是 "1.0.0" 这类占位值，界面便显示"未检测到"或一个完全错误的版本号。
+ *
  * 全部版本查询都通过 `su -c "<cmd>"` 执行，拿到 root 上下文后再读：
  *   - KernelSU / KernelSU Next : `/data/adb/ksud -V`
  *   - Magisk                   : `magisk -v`

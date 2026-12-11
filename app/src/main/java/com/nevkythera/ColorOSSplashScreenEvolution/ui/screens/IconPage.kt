@@ -20,9 +20,9 @@ import kotlin.math.roundToInt
  * 图标页 —— 对应 RestoreSplashScreen 的 `IconPage`。
  *
  * 搬运「绘制图标圆角 / 缩小图标 / 忽略应用SplashScreen动画 / 替换图标获取方式」
- * 的配置入口（v516 起两个图标开关在 hook 层解耦、各归各的接线，见 CoSSplashModule）。
+ * 的配置入口（两个图标开关在 hook 层解耦、各归各的接线，见 CoSSplashModule）。
  *
- * v516：「替换图标获取方式」是「忽略应用SplashScreen动画」的**子开关** —— 只有上层
+ * 「替换图标获取方式」是「忽略应用SplashScreen动画」的**子开关** —— 只有上层
  * 打开时才展开显示（[SplicedColumnGroup] 的 visible → AnimatedVisibility 展开动画），
  * 上层关闭时该项隐藏且功能一并不生效（hook 层用 REPLACE_ICON && DISABLE_PREVIEW 门控）。
  *
@@ -69,7 +69,7 @@ private fun IconPageContent(
 
     Column {
         // ==================== 「一般」列表组 ====================
-        // v516 顺序：绘制图标圆角 / 缩小图标 / 忽略应用SplashScreen动画（父）/
+        // 顺序：绘制图标圆角 / 缩小图标 / 忽略应用SplashScreen动画（父）/
         //   替换图标获取方式（子，仅在父开启时展开显示）。
         //   「替换图标获取方式」的 hook 生效建立在「忽略动画」的前提上，故二者调换为
         //   上下级：父开关在前，子开关在后，随父开关开合做展开/收起动画（竖向推挤过渡，
@@ -107,7 +107,7 @@ private fun IconPageContent(
                         }
                     )
                 }
-                // v516 父开关：忽略应用 SplashScreen 动画。放在前面，作为下级
+                // 父开关：忽略应用 SplashScreen 动画。放在前面，作为下级
                 // 「替换图标获取方式」的门控（其 hook 生效建立在本开关前提上）。
                 entry("disable_snapshot") {
                     SwitchWidget(
@@ -122,7 +122,7 @@ private fun IconPageContent(
                         }
                     )
                 }
-                // v516 子开关：仅当父开关（忽略动画）打开时才展开显示。
+                // 子开关：仅当父开关（忽略动画）打开时才展开显示。
                 // visible 走 SegmentedColumn 的 AnimatedVisibility（fade + expand/shrink
                 // 竖向推挤过渡）；父关闭时隐藏，且 hook 侧用 REPLACE_ICON &&
                 // DISABLE_PREVIEW 门控保证一并失效（即便 stored 值仍为 true）。

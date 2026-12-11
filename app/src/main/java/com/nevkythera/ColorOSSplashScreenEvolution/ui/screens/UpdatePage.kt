@@ -80,15 +80,15 @@ import io.github.suqi8.coui.kmp.shader.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 独立的「检查更新」页（v542 重写排版）。
+ * 独立的「检查更新」页。
  *
- * v542 起页面**只保留 apptopbar**，正文清空后按参考图重排：
+ * 页面**只保留 apptopbar**，正文清空后按参考图重排：
  *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本」等；检测中 / 检测失败时保持模块名，
  *    失败详情改在正文与按钮重试入口展示；
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
  *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
  *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
- *  - 右上角：v552「自动检查更新」开关（默认开，控制启动 App 时是否静默检查）。
+ *  - 右上角：「自动检查更新」开关（默认开，控制启动 App 时是否静默检查）。
  *
  * 逻辑仍与 [UpdateDialog] 共用同一个 [UpdateController]：本页只观察状态，
  * 所有检测/下载走控制器，安装校验复用 [tryInstallUpdate]（口径完全一致）。
@@ -103,7 +103,7 @@ internal fun UpdatePage(
     val context = LocalContext.current
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
 
-    // v552：右上角「自动检查更新」开关（纯本地偏好，默认开）。
+    // 右上角「自动检查更新」开关（纯本地偏好，默认开）。
     // 独立 ConfigStore 实例只读本地 SharedPreferences，写回即生效，不同步 Hook。
     val configStore = remember { ConfigStore(context) }
     var autoCheckUpdate by remember { mutableStateOf(configStore.read().autoCheckUpdate) }
@@ -113,7 +113,7 @@ internal fun UpdatePage(
         configStore.setAutoCheckUpdate(next)
     }
 
-    // v550：COUI 下复用关于页的 OS3 混色流光背景 + 大标题 Logo Blend 混色。
+    // COUI 下复用关于页的 OS3 混色流光背景 + 大标题 Logo Blend 混色。
     // backdrop 单独录制 OS3 背景（不掺列表内容），标题是它的兄弟采样端 ——
     // 若把采样端塞进被录制子树会「一边录一边读同一层」触发 RenderThread SIGSEGV。
     // onDraw 先垫一层不透明页面底色，保证模糊采样恒定有色。
@@ -124,13 +124,13 @@ internal fun UpdatePage(
     }
     val useCouiLogoBlend = isCoui && isRuntimeShaderSupported()
 
-    // v547：进入页面即拉取当前版本的 GitHub Release 说明，作为「更新内容」默认内容；
+    // 进入页面即拉取当前版本的 GitHub Release 说明，作为「更新内容」默认内容；
     // 检测到新版本后 detail 会自动切到新版本 Release body。
     LaunchedEffect(Unit) {
         controller.loadCurrentNotes()
     }
 
-    // v543：权限返回后需要知道重试的是「正式安装包」还是「调试副本」，
+    // 权限返回后需要知道重试的是「正式安装包」还是「调试副本」，
     // 因为只有调试副本才跳过版本号比较（包名 / 签名校验仍照常执行）。
     var pendingInstallFile by remember { mutableStateOf<java.io.File?>(null) }
     var pendingInstallDebug by remember { mutableStateOf(false) }
@@ -192,14 +192,14 @@ internal fun UpdatePage(
     val detail: String
     when {
         state.error != null -> {
-            // 检测失败不再改模块标题；失败原因只在正文展示，按钮提供重试。
+            // 检测失败不改模块标题；失败原因只在正文展示，按钮提供重试。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
             detail = state.error!!
         }
         state.checking -> {
-            // 检查中大标题保持模块名不变，不再切成「正在检测更新」；
-            // 进度反馈改由 COUI 按钮内的无限进度圈 / M3E 按钮内几何图形加载动画承接。
+            // 检查中大标题保持模块名不变；进度反馈由 COUI 按钮内的无限进度圈 /
+            // M3E 按钮内几何图形加载动画承接。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
             detail = stringResource(R.string.update_msg_checking)
@@ -225,13 +225,13 @@ internal fun UpdatePage(
             }
         }
         else -> {
-            // v547：刚进入页面、尚未检测时不要展示「已是最新版本」这类结论性文案，
+            // 刚进入页面、尚未检测时不要展示「已是最新版本」这类结论性文案，
             // 大标题直接显示模块名；更新内容区显示当前版本 GitHub Release 说明。
             headline = stringResource(R.string.module_name)
             versionBadge = currentVersion
-            // v548：说明区三态 —— 加载中留空（由扫光卡片占位），读取成功显示内容，
+            // 说明区三态 —— 加载中留空（由扫光卡片占位），读取成功显示内容，
             // 无说明 / 网络失败统一显示失败文案。
-            // v559：失败时把具体错误请求信息放到提示语（update_notes_failed）的第二行，
+            // 失败时把具体错误请求信息放到提示语（update_notes_failed）的第二行，
             // 没有异常详情（如空说明）时仍只显示单行提示语。
             detail = when (state.notesStatus) {
                 NotesStatus.READY -> state.currentNotes
@@ -245,7 +245,7 @@ internal fun UpdatePage(
         }
     }
 
-    // v565：手动点击「检测更新」时（state.checking）也请求扫光，卡片内容显示
+    // 手动点击「检测更新」时（state.checking）也请求扫光，卡片内容显示
     // 异步加载扫光并隐藏里面的文字；说明加载中（LOADING）同样请求扫光。
     // 下载 / 发现新版 / 错误态各有独立文案与进度条，不播放扫光。
     // 本页 controller 独立于 MainScreen 的启动自动检查，checking 恒指手动检测。
@@ -254,10 +254,10 @@ internal fun UpdatePage(
             state.error == null && !state.downloading &&
             state.file == null && state.release == null)
 
-    // v558：结果提前返回时不能把正在播放的扫光直接卸载。这里用 shimmerToken
+    // 结果提前返回时不能把正在播放的扫光直接卸载。这里用 shimmerToken
     // 记录当前扫光轮次：首次进入 LOADING 立即起一轮；服务器返回结果后，只要
-    // 亮带还没扫完（SWEEP_MS）就继续显示，扫完即隐藏扫光并淡入正文 —— 不再
-    // 等待静止间隔 GAP_MS。若说明加载本身就慢于扫光，则扫光持续到结果返回，
+    // 亮带还没扫完（SWEEP_MS）就继续显示，扫完即隐藏扫光并淡入正文，不等待
+    // 静止间隔 GAP_MS。若说明加载本身就慢于扫光，则扫光持续到结果返回，
     // 符合「加载中占位」语义。
     var shimmerToken by remember { mutableStateOf(if (notesShimmerRequested) 1 else 0) }
     var shimmerCycleDone by remember { mutableStateOf(false) }
@@ -273,8 +273,7 @@ internal fun UpdatePage(
 
     LaunchedEffect(shimmerToken) {
         if (shimmerToken == 0) return@LaunchedEffect
-        // 结果返回后只需等扫光亮带本身跑完（SWEEP_MS），不再等静止间隔 GAP_MS。
-        // 旧口径 PERIOD_MS = 扫光 + 等待，导致正文被多压 2000ms 才淡入。
+        // 结果返回后只需等扫光亮带本身跑完（SWEEP_MS），不等静止间隔 GAP_MS。
         delay(CseShimmerClock.SWEEP_MS)
         shimmerCycleDone = true
     }
@@ -302,7 +301,7 @@ internal fun UpdatePage(
     val buttonText: String
     val buttonEnabled: Boolean
     val buttonAction: () -> Unit
-    // v543：检查到新版本（可下载/可安装）时按钮切强调色；仅下载态显示色块进度条。
+    // 检查到新版本（可下载/可安装）时按钮切强调色；仅下载态显示色块进度条。
     val buttonAccent: Boolean
     val buttonProgress: Float?
     when {
@@ -322,8 +321,8 @@ internal fun UpdatePage(
             buttonProgress = null
         }
         state.release != null -> {
-            // v544：发现新版本后只给一个「更新应用」按钮，点击后下载完成立即拉起安装，
-            // 不再先下载再让用户点第二次「安装」（弹窗入口仍保持两步口径）。
+            // 发现新版本后只给一个「更新应用」按钮，点击后下载完成立即拉起安装；
+            // 弹窗入口仍保持「下载 → 安装」两步。
             buttonText = stringResource(R.string.update_btn_update_app)
             buttonEnabled = true
             buttonAction = {
@@ -352,13 +351,13 @@ internal fun UpdatePage(
         title = stringResource(R.string.update_check),
         onBackClick = onBackClick,
         onRestartClick = onRestartClick,
-        // v541/542：顶栏固定折叠态；重启 action 保持隐藏，v552 用「更多」承载自动检查开关。
+        // 顶栏固定折叠态；重启 action 保持隐藏，用「更多」承载自动检查开关。
         forceCollapsed = true,
         isRestartAvailable = false,
         contentFillHeight = true,
-        // v551：检查更新页关闭顶栏玻璃条（模糊 + scrim），顶栏只留透明栏体。
+        // 检查更新页关闭顶栏玻璃条（模糊 + scrim），顶栏只留透明栏体。
         topBarGlassEnabled = false,
-        // v550：背景装饰层复用关于页 —— COUI 走 OS3 官方混色流光（录制到 heroLogoBackdrop
+        // 背景装饰层复用关于页 —— COUI 走 OS3 官方混色流光（录制到 heroLogoBackdrop
         // 供标题采样），M3E 走 Pixel 向导双几何图形。两者都落在 LargeTitlePage 记录端、
         // 卡片之下，并被顶栏玻璃条采样模糊。
         backgroundContent = { scrollState ->
@@ -377,7 +376,7 @@ internal fun UpdatePage(
                 M3eWizardFigures(Modifier.fillMaxSize(), scrollState = null)
             }
         },
-        // v552：右上角「更多」改为「自动检查更新」开关（双主题带 checkbox）。
+        // 右上角「更多」为「自动检查更新」开关（双主题带 checkbox）。
         isMoreAvailable = true,
         moreMenuContent = {
             DropdownMenuItem(
@@ -406,7 +405,7 @@ internal fun UpdatePage(
             Spacer(modifier = Modifier.weight(0.85f))
 
             // ---- ① 状态大标题 ----
-            // v550：COUI 下与关于页完全同款的 Logo Blend —— 文字作为模糊层的 alpha
+            // COUI 下与关于页完全同款的 Logo Blend —— 文字作为模糊层的 alpha
             // 遮罩（color 不透明即可，实际颜色由 couiLogoBlendColors 决定），采样
             // 录制了 OS3 流光背景的 heroLogoBackdrop，标题因此「可见且高饱和」。
             // 采样端与录制端是兄弟节点（背景在 backgroundContent、标题在 content），
@@ -471,7 +470,7 @@ internal fun UpdatePage(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // v544：M3E 专用变形加载条 —— 检测中不确定态、下载中确定态；
+            // M3E 专用变形加载条 —— 检测中不确定态、下载中确定态；
             // 放在「更新内容」上方，检测/下载时由它承接当前进度反馈。
             if (!isCoui && (state.checking || state.downloading)) {
                 M3eMorphLoadingBar(
@@ -482,7 +481,7 @@ internal fun UpdatePage(
             }
 
             // ---- ③ 更新内容 ----
-            // v558：滚动容器上下边缘用 alpha 蒙版淡出文字，不再绘制页面底色色块。
+            // 滚动容器上下边缘用 alpha 蒙版淡出文字，不绘制页面底色色块。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -491,7 +490,7 @@ internal fun UpdatePage(
                     .fadeVerticalEdges(NotesEdgeFade)
                     .padding(horizontal = 28.dp),
             ) {
-                // v551：文字列表上下各留一段 padding，避免首/末行被边缘渐变盖住。
+                // 文字列表上下各留一段 padding，避免首/末行被边缘渐变盖住。
                 Spacer(modifier = Modifier.height(NotesEdgeFade))
                 ThemedUpdateText(
                     text = stringResource(R.string.update_changelog),
@@ -500,7 +499,7 @@ internal fun UpdatePage(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                // v543：GitHub Release 的 name 作为说明区副标题；正式检测与调试模拟
+                // GitHub Release 的 name 作为说明区副标题；正式检测与调试模拟
                 // 共用同一条数据通路，正文 detail 仍取自 Release body。
                 if (state.release != null) {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -514,8 +513,8 @@ internal fun UpdatePage(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                // v551：去掉外层 clip —— 文字列表不再被卡片圆角裁切；扫光的圆角裁切
-                // 已下沉到 cseShimmer 内部，只裁亮带不裁文字。
+                // 不加外层 clip —— 文字列表不被卡片圆角裁切；扫光的圆角裁切
+                // 在 cseShimmer 内部完成，只裁亮带不裁文字。
                 // 说明加载中时整卡播放扫光占位，高度撑到 96dp。
                 Box(
                     modifier = Modifier
@@ -545,12 +544,12 @@ internal fun UpdatePage(
             UpdateActionButton(
                 text = buttonText,
                 onClick = buttonAction,
-                // v544：恢复 e533a23 那一版的左右边距（7826864 误删导致贴边）。
+                // 左右边距 28.dp，避免按钮贴边。
                 modifier = Modifier.padding(horizontal = 28.dp),
                 enabled = buttonEnabled,
                 accent = buttonAccent,
                 downloadProgress = buttonProgress,
-                // v552：COUI 检查中用无限进度圈替换「请稍候」文字。
+                // COUI 检查中用无限进度圈替换「请稍候」文字。
                 checking = state.checking,
             )
 
@@ -595,14 +594,14 @@ private fun ThemedUpdateText(
     }
 }
 
-/** v551：更新内容滚动容器上下边缘渐变遮罩的高度。 */
+/** 更新内容滚动容器上下边缘渐变遮罩的高度。 */
 private val NotesEdgeFade: Dp = 20.dp
 
 /**
- * v558：给滚动容器上下边缘做真正的 alpha 蒙版，专门淡出滚到边缘的文字。
+ * 给滚动容器上下边缘做真正的 alpha 蒙版，专门淡出滚到边缘的文字。
  *
  * 先让内容进入离屏层，再在内容之后用 `DstIn` 画一条「源 alpha 渐变」：
- * 顶部源 alpha 0→1、底部 1→0，只改变本容器内容自身的透明度，不再绘制
+ * 顶部源 alpha 0→1、底部 1→0，只改变本容器内容自身的透明度，不绘制
  * 页面底色色块。这样在 OS3 流光 / M3E 几何图形这类复杂背景下也不会出现
  * 明显色块，文字到边缘自然淡出。
  *

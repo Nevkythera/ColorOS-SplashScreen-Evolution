@@ -36,7 +36,7 @@ import java.util.WeakHashMap
  *
  * 混淆名随机型漂移，实测在本机上「起手势方法」与「回调类」两项对不上，因此这两项
  * 各有一个**收窄的回退**：回调类退化为「带 `BackEvent` 参数的方法」扫描
- * （候选含控制器自身及其父类 / 内部类 / 引用到的类型 / o0..o9），起手势缺了则改为
+ * （候选含控制器自身及其父类 / 内部类 / 引用到的类型 / o0..o9），起手势缺了则退化为
  * 逐帧按开关判定。其余一律按上表精确取，不做泛化猜测。
  *
  * 解析失败时（且仅此时）会打一份结构快照：控制器 / 回调类上所有与
@@ -65,7 +65,7 @@ internal object HomeBackPrediction {
      * 一次手势的当前帧：`update` 回调里记下，供同一调用链内的 `transform` 读取。
      *
      * [owner] 为 null 表示没能定位回调持有的控制器 —— 此时退化为"同帧（120ms 内）"
-     * 匹配，仍能工作，只是不再校验归属。
+     * 匹配，仍能工作，只是不校验归属。
      */
     private data class Active(val owner: Any?, val event: Any, val stamp: Long = System.nanoTime())
 
@@ -125,8 +125,8 @@ internal object HomeBackPrediction {
         register: (Method, String, (XposedInterface.Chain) -> Any?) -> Unit,
         deopt: (Method) -> Unit = {},
     ): Boolean = runCatching {
-        // v550：该控制器是 ColorOS 桌面内部类，不同版本类名/有无不稳定。
-        // 找不到就静默放弃（原生返回动画原样保留），不再打 miss 日志——
+        // 该控制器是 ColorOS 桌面内部类，不同版本类名/有无不稳定。
+        // 找不到就静默放弃（原生返回动画原样保留），不打 miss 日志——
         // 这是版本不匹配的正常降级，不是错误，刷在日志里只会干扰排查。
         val type = runCatching {
             cl.loadClass("com.android.quickstep.LauncherBackAnimationController")

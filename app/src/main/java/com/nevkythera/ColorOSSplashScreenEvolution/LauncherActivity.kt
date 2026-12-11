@@ -18,7 +18,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
 /**
- * 「锁屏进入桌面动画」二级页宿主（v283）。
+ * 「锁屏进入桌面动画」二级页宿主。
  *
  * 与 [ExtraFeaturesActivity] 的唯一差异：右上角重启浮层走
  * [SystemUiRestarter.restartLauncher]（杀桌面进程）而非重启系统界面 ——

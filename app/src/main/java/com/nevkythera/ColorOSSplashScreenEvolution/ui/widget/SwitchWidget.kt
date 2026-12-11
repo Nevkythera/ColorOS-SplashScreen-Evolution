@@ -18,7 +18,7 @@ import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 带开关的设置项 —— 按当前 UI 风格分流（v519）：
+ * 带开关的设置项 —— 按当前 UI 风格分流：
  *
  * - **M3E**：委托 `M3eSwitchWidget`（surfaceBright + ListItem + 连接圆角 + 勾叉滑块）。
  * - **COUI 17**：`BasicComponent` + COUI `Switch`，由外层 CardListGroup 提供
@@ -39,10 +39,10 @@ fun SwitchWidget(
     description: String? = null,
     enabled: Boolean = true
 ) {
-    // v522：二级子页面（BasePanelPage）下发的标记 —— 隐藏条目图标。
+    // 二级子页面（BasePanelPage）下发的标记 —— 隐藏条目图标。
     val effectiveIconRes = if (LocalHideItemIcon.current) null else iconRes
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
-        // v537：改用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不再顶在标题行）。
+        // 使用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不顶在标题行）。
         CouiCenteredBasicRow(
             title = title,
             summary = description,
@@ -59,7 +59,7 @@ fun SwitchWidget(
                         )
                     }
                 }
-                // v525：COUI 二级页（BasePanelPage → LocalHideItemIcon=true）已统一隐藏图标，
+                // COUI 二级页（BasePanelPage → LocalHideItemIcon=true）已统一隐藏图标，
                 // 这里不能再留 24dp Spacer 占位，否则本行文案比同组的 OptionWidget /
                 // ChoiceWidget / SliderWidget 右移 24dp+gap，整组左边缘参差不齐。
                 // 隐藏图标时让文案顶格，与其它裸 BasicComponent 行严格左对齐。
@@ -70,7 +70,7 @@ fun SwitchWidget(
             },
             endActions = {
                 // 整行点击已负责切换；此处传 null 避免与 BasicComponent 的 clickable 双重触发。
-                // v529：深色模式下显式锚定系统莫奈，修复轨道/滑块取色偏色。
+                // 深色模式下显式锚定系统莫奈，修复轨道/滑块取色偏色。
                 CouiSwitch(
                     checked = checked,
                     onCheckedChange = null,

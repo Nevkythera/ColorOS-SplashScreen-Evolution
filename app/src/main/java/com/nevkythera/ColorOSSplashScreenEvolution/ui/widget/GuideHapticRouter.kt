@@ -31,10 +31,10 @@ internal class GuideHapticRouter private constructor(private val context: Contex
     })
     private val output = AnimationHapticOutput(context)
     private val waves = mutableMapOf<Int, AnimationHapticPattern>()
-    // 不再把「本机不支持 RichTap」写进 SharedPreferences。之前一次 prepare 失败会让
-    // 同一 fingerprint 的后续所有启动都永久走 fallback，而 fallback 在 ColorOS 上会把
-    // 强度压成 0 / max，表现为「震动只有两档」。现在只在本进程内记忆失败状态，
-    // 下次启动仍会重新尝试 HE，保留完整包络。
+    // 失败状态只在本进程内记忆，不写入 SharedPreferences：若持久化，一次 prepare 失败
+    // 会让同一 fingerprint 的后续所有启动都永久走 fallback，而 fallback 在 ColorOS 上会
+    // 把强度压成 0 / max，表现为「震动只有两档」。进程内记忆可让下次启动重新尝试 HE，
+    // 保留完整包络。
     private var disabled = false
     private var active: Track? = null
     private var sequence = 0

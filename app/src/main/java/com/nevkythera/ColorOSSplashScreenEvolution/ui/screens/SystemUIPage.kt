@@ -21,13 +21,13 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 
 /**
- * v390：新建「系统界面」二级页。
+ * 新建「系统界面」二级页。
  *
  * 页面本身是全新的界面，承载功能入口列表；原「还原AOSP过渡动画」功能保留在
  * [ExtraFeaturesActivity]（ExtraFeaturesPage）内不动，从这里作为入口进入。
  *
- * vN：「锁屏界面」由原来的独立 activity 入口改为**内嵌列表组**，直接承载
- * 「M3E密码输入盘」开关（见 [SwitchWidget]），不再跳转子页面。
+ * 「锁屏界面」为**内嵌列表组**，直接承载「M3E密码输入盘」开关（见 [SwitchWidget]），
+ * 不跳转子页面。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +72,7 @@ fun SystemUIPage(
                         SwitchWidget(
                             title = stringResource(R.string.pin_m3e_title),
                             description = stringResource(R.string.pin_m3e_desc),
-                            // v427：左侧不放图标，也不再保留图标占位空间。
+                            // 左侧不放图标，也不保留图标占位空间。
                             reserveIconSpace = false,
                             checked = config.pinM3eEnabled,
                             onCheckedChange = { on ->

@@ -24,12 +24,11 @@ object GraphicUtils {
     /**
      * 把 Drawable 画成 `size×size` 位图（**不修改传入的 Drawable**）。
      *
-     * v240：与 [toSampleBitmap] 同款修复 —— 旧实现在原 Drawable 上
-     * `setBounds(0,0,size,size)` 再绘制。当该 Drawable 正是**屏幕上正在显示的
-     * 应用图标**（`createIconBitmap` 钩子的入参就是它）时，写 bounds 会污染其
-     * 共享 ConstantState，导致返回后图标渲染残缺 / 加载不出来。
+     * 与 [toSampleBitmap] 同款做法 —— 在**克隆副本**上设置 bounds 并绘制，原对象零改动。
      *
-     * 现在改为在**克隆副本**上设置 bounds 并绘制；原对象零改动。
+     * 当该 Drawable 正是**屏幕上正在显示的
+     * 应用图标**（`createIconBitmap` 钩子的入参就是它）时，在原对象上写 bounds 会污染其
+     * 共享 ConstantState，导致返回后图标渲染残缺 / 加载不出来。
      * 克隆失败时退回 `BitmapDrawable` 的原位图（只读，无副作用），再不行返回
      * 一张空位图（保证调用方拿到非 null，不影响后续流程）。
      */
@@ -40,14 +39,14 @@ object GraphicUtils {
 
         // ---- BitmapDrawable 分支：必须**归一化到 size×size** ----
         //
-        //   旧实现在这里直接 `return drawable.bitmap` —— 把原图**原样**交还，
-        //   尺寸完全不受 size 控制。这对标准自适应图标侥幸没事（系统给的图
-        //   通常就等于 mIconBitmapSize），但对**主题商店的异形/不规则图标**
-        //   就是灾难：
+        //   这里不能直接 `return drawable.bitmap` 把原图**原样**交还 ——
+        //   那样尺寸完全不受 size 控制。标准自适应图标侥幸没事（系统给的图
+        //   通常就等于 mIconBitmapSize），但**主题商店的异形/不规则图标**
+        //   会出问题：
         //     · 原图若小于 size → 系统按 iconSize 显示时**强制放大**（糊、变形）；
         //     · 原图若大于 size → 只显示左上角一块（被裁切）；
         //     · 原图若自带不透明底 → 直接露出**黑色 / 异色背景块**。
-        //   现在改为等比缩放居中绘制到 size×size，尺寸、比例、透明区全部受控。
+        //   故等比缩放居中绘制到 size×size，尺寸、比例、透明区全部受控。
         if (drawable is BitmapDrawable) {
             val src = runCatching { drawable.bitmap }.getOrNull()
             if (src != null && src.width > 0 && src.height > 0) {
@@ -87,8 +86,8 @@ object GraphicUtils {
      * `box×box`（居中）。
      *
      * 用于复刻系统 `createIconBitmap(Drawable, float scale, int size)` 的语义 ——
-     * 系统本意就是把图标画在 `size` 画布的 `size*scale` 内容盒里。我们之前
-     * 忽略这个 scale，等于凭空放大 `1/scale` 倍。
+     * 系统本意就是把图标画在 `size` 画布的 `size*scale` 内容盒里，必须按此
+     * scale 绘制，否则等于凭空放大 `1/scale` 倍。
      */
     fun drawable2Bitmap(drawable: Drawable, size: Int, contentScale: Float): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -174,10 +173,10 @@ object GraphicUtils {
     /**
      * 在**独立副本**上采样图标，绝不改动传入的 Drawable。
      *
-     * ## v240 修复：「取色器导致 SplashScreen 图标加载不出来」
+     * ## 修复：「取色器导致 SplashScreen 图标加载不出来」
      *
-     * 旧实现直接对传入的 Drawable 做 `setBounds / alpha / colorFilter`，再在
-     * `finally` 里还原。看似无副作用，实测仍会破坏图标显示，原因有三：
+     * 不能对传入的 Drawable 直接做 `setBounds / alpha / colorFilter` 再在
+     * `finally` 里还原 —— 看似无副作用，实测仍会破坏图标显示，原因有三：
      *
      *  1. **共享 ConstantState**：`AdaptiveIconDrawable` / 应用图标 Drawable 的
      *     `constantState` 常被**多个 Drawable 实例共享**（PackageManager 缓存、

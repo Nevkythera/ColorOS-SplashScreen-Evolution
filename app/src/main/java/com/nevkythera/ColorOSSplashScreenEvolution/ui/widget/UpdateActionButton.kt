@@ -66,12 +66,12 @@ private val UpdateButtonHeight = 56.dp
  *     从左向右裁剪推进），但不受它固定 220×44dp 尺寸的约束；进度值经弹簧缓动后绘制。
  *
  * - **M3E**：高亮配色恒定不变，只保留两段圆角按压形变；
- *   不再随检测/下载状态淡出，避免「检测到更新后按钮变透明」；
- *   检测中按钮内部改用 M3E 几何图形 [LoadingIndicator]，不再显示「请稍候」文本。
+ *   不随检测/下载状态淡出，避免「检测到更新后按钮变透明」；
+ *   检测中按钮内部显示 M3E 几何图形 [LoadingIndicator]，不显示「请稍候」文本。
  *
  * @param accent 是否检查到新版本（决定 COUI 是否切到强调色）
  * @param downloadProgress 下载进度 0..1；非 null 表示处于下载态
- * @param checking v552：是否正在检查更新；COUI 下用无限进度圈替换按钮文字
+ * @param checking 是否正在检查更新；COUI 下用无限进度圈替换按钮文字
  */
 @Composable
 internal fun UpdateActionButton(
@@ -125,7 +125,7 @@ private fun CouiUpdateActionButton(
     // 下载中按钮不可重复点击（enabled=false），但进度色块必须照常显示。
     val downloading = downloadProgress != null
 
-    // v544：下载进度走弹簧缓动，避免分块拷贝回写时色块一格一格生硬跳变。
+    // 下载进度走弹簧缓动，避免分块拷贝回写时色块一格一格生硬跳变。
     val animatedProgress by animateFloatAsState(
         targetValue = (downloadProgress ?: 0f).coerceIn(0f, 1f),
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
@@ -185,7 +185,7 @@ private fun CouiUpdateActionButton(
             .then(progressModifier),
         enabled = enabled,
     ) {
-        // v552：检查中用无限进度圈替换「正在检查」文字。
+        // 检查中用无限进度圈替换「正在检查」文字。
         // 取色沿用 cardIconTint 口径：COUI + 莫奈开 → 系统莫奈 primary；
         // COUI 非莫奈 → labelPrimary 中性色；两者均随深浅模式自动适配。
         if (checking) {
@@ -261,7 +261,7 @@ private fun M3eUpdateActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // v545：不再按检测/下载状态淡出，也不因 disabled 降 alpha。
+    // 不按检测/下载状态淡出，也不因 disabled 降 alpha。
     // 颜色与透明度在所有状态下保持一致，只有按压圆角形变仍然生效。
 
     val radius = remember { Animatable(28f) }

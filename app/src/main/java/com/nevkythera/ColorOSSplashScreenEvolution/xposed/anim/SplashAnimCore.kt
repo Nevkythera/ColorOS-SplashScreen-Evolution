@@ -1,7 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.xposed.anim
 
 /**
- * v491：SplashScreen 自定义动画层 —— 阶段 / 帧 / 配置数据模型。
+ * SplashScreen 自定义动画层 —— 阶段 / 帧 / 配置数据模型。
  *
  * 目的：把「进入 / 持续 / 结束」三段动画统一到一条时间轴上。后续新增效果
  * 只需实现 [SplashAnimEffect]，不必各自去 SplashScreenView 上 addView、

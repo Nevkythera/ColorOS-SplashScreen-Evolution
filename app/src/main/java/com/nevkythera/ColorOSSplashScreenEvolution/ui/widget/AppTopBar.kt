@@ -90,10 +90,10 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.DynamicLauncherIcon
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
 
 /**
- * v530：顶栏按钮「独占触摸」开关 —— 由按钮在按下/抬起时写入，由外层
+ * 顶栏按钮「独占触摸」开关 —— 由按钮在按下/抬起时写入，由外层
  * HorizontalPager 读取并临时关闭 `userScrollEnabled`。
  *
- * 为什么不再用 v529 的「消费整串事件」：COUI 的 `CouiIconButton.materialPanel`
+ * 为什么不消费整串事件：COUI 的 `CouiIconButton.materialPanel`
  * 内部 `couiTouchMotion` 在 `PointerEventPass.Final` 判定
  * `positionChangedIgnoreConsumed() && isConsumed` → ACTION_CANCEL，直接掐断
  * COUIMaterialEffect 的按压缩放 / 橡皮筋拖拽跟随 / 面积守恒形变。所以事件
@@ -108,7 +108,7 @@ val LocalTopBarTouchCaptured = compositionLocalOf<MutableState<Boolean>> {
 }
 
 /**
- * v530：监听本按钮的按下串，按下时置位 [LocalTopBarTouchCaptured]、抬起/取消时复位。
+ * 监听本按钮的按下串，按下时置位 [LocalTopBarTouchCaptured]、抬起/取消时复位。
  * 全程**不消费任何事件**，只读写开关状态 —— 保住 COUI 按钮的完整拖拽形变。
  */
 private fun Modifier.captureTopBarTouch(captured: MutableState<Boolean>): Modifier =
@@ -130,7 +130,7 @@ private fun Modifier.captureTopBarTouch(captured: MutableState<Boolean>): Modifi
     }
 
 /**
- * v520：顶栏图标按钮按主题分流。
+ * 顶栏图标按钮按主题分流。
  *
  * - M3E：官方 [IconButton]（无底色，保持原样）；
  * - COUI：COUI `IconButton`（自带 ColorOS 17 圆形材质底 + 按压反馈）。
@@ -142,7 +142,7 @@ private fun ThemedIconButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // v530：不再消费触摸事件（会掐断 COUI 的拖拽形变）。改为按下期间通知外层
+    // 不消费触摸事件（会掐断 COUI 的拖拽形变）；按下期间通知外层
     // pager 临时关闭用户滚动，事件本身完整送达按钮 —— 形变、点击、precise click 全保留。
     val captured = LocalTopBarTouchCaptured.current
     val guarded = modifier.captureTopBarTouch(captured)
@@ -194,21 +194,21 @@ fun AppTopBar(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
-    /** v338：右上角「更多」图标（替代部分页面的重启按钮位）。 */
+    /** 右上角「更多」图标（替代部分页面的重启按钮位）。 */
     isMoreAvailable: Boolean = false,
     /**
-     * v544：M3E 分支强制按折叠态的小标题栏渲染。
+     * M3E 分支强制按折叠态的小标题栏渲染。
      *
-     * 检查更新页不需要大标题欢迎区。此前只给 LargeTopAppBar 注入折叠初值，
-     * 但框架在 measure 阶段会反推 heightOffsetLimit，标题 override 又读
-     * collapsedFraction，结果标题停在半折叠位置。强制折叠时直接渲染普通
-     * TopAppBar，几何与 [LargeTitlePage] 的 collapsedBarHeight 完全一致，
-     * 不再经过 LargeTopAppBar 的高度反推链；COUI 分支忽略此参数。
+     * 检查更新页不需要大标题欢迎区，强制折叠时直接渲染普通 TopAppBar：
+     * 几何与 [LargeTitlePage] 的 collapsedBarHeight 完全一致，也不经过
+     * LargeTopAppBar 的高度反推链（该链在 measure 阶段反推 heightOffsetLimit、
+     * 标题 override 又读 collapsedFraction，会使标题停在半折叠位置）；
+     * COUI 分支忽略此参数。
      */
     forceCollapsed: Boolean = false,
     /** 「更多」下拉菜单内容（M3E 分支：[androidx.compose.material3.DropdownMenuItem] 等）。 */
     moreMenuContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
-    /** v522：COUI 分支的「更多」菜单项（数据驱动，COUI 原生行渲染 + 材质 popup）。 */
+    /** COUI 分支的「更多」菜单项（数据驱动，COUI 原生行渲染 + 材质 popup）。 */
     moreMenuItems: List<io.github.suqi8.coui.kmp.basic.DropdownItem> = emptyList(),
 ) {
     // ★ 约束 2：modifier 退到外层包裹。
@@ -219,15 +219,15 @@ fun AppTopBar(
         // COUI 的 TopAppBar.navigationIcon 是 @Composable()->Unit，actions 是 RowScope.()->Unit，
         // 与 M3E LargeTopAppBar 的槽位签名一致，可直接复用。
         val navigationSlot: @Composable () -> Unit = {
-            // v528：COUI 主题下隐藏首页顶栏最左侧应用图标（用户要求）。
-            // 修复取色仍然保留：M3E 下改为直取系统莫奈，不再被 COUI 单色映射钉成纯色。
+            // COUI 主题下隐藏首页顶栏最左侧应用图标（用户要求）。
+            // 修复取色仍然保留：M3E 下直取系统莫奈，不被 COUI 单色映射钉成纯色。
             if (isHomePage && !isCoui) {
                 val context = LocalContext.current
                 val iconBackup = LauncherIconController.isBackupIcon(context)
                 val monetIcon = rememberSystemMonetColorScheme(isSystemInDarkTheme())
                 val bgArgb = monetIcon.primaryContainer.toArgb()
                 val glyphArgb = monetIcon.primary.toArgb()
-                // v310：不再自加圆角裁剪 —— AdaptiveIconDrawable 自己按
+                // 不自加圆角裁剪 —— AdaptiveIconDrawable 自己按
                 // 设备 config_icon_mask 画掩码（与桌面启动器同源），
                 // 外层再套裁剪会双重掩码、几何与桌面不一致。
                 Box(
@@ -273,7 +273,7 @@ fun AppTopBar(
         val actionsSlot: @Composable RowScope.() -> Unit = {
             if (isMoreAvailable) {
                 var moreExpanded by remember { mutableStateOf(false) }
-                // v523：popup 必须与触发按钮共享同一个 Box（COUI 官方规则），
+                // popup 必须与触发按钮共享同一个 Box（COUI 官方规则），
                 // 否则菜单会锚定到整个 actions row、并把按钮挤位。
                 val preciseClickState = rememberPreciseClickState()
                 Box {
@@ -290,7 +290,7 @@ fun AppTopBar(
                         )
                     }
                     if (isCoui) {
-                        // v524：完全照搬 COUI 官方 OverlayDropdownPopup —— 宿主是 AppTheme
+                        // 完全照搬 COUI 官方 OverlayDropdownPopup —— 宿主是 AppTheme
                         // 的 COUI Scaffold popup host，背板模糊 / 边缘光 / 触摸聚光 /
                         // 弹簧拖拽动效全部官方实现。popup 与触发按钮共享同一个 Box 作锚点。
                         // 这也是应用列表页「特殊顶栏」在 COUI 下沿用逐渐模糊材质的通路。
@@ -344,9 +344,9 @@ fun AppTopBar(
         )
 
         if (isCoui) {
-            // COUI 大标题栏改为对齐官方 TopAppBar 几何的自定义 Layout：
+            // COUI 大标题栏是对齐官方 TopAppBar 几何的自定义 Layout：
             //  · 展开/折叠高度、标题起止位置、easing、缩放全部照 TopAppBar.kt 的
-            //    TopAppBarLayout 计算，不再额外叠加一层手写 translationY，消除位移。
+            //    TopAppBarLayout 计算，不额外叠加一层手写 translationY，消除位移。
             //  · 标题换成官方 MarqueeText；长标题自动跑马灯，短标题静止不淡边。
             //  · 栏体透明、无 divider/glow，磨砂仍由 LargeTitlePage 兄弟节点提供。
             //  · 不挂载 draggable，顶栏按钮的 COUI 形变语义保持完整。
@@ -359,7 +359,7 @@ fun AppTopBar(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else if (forceCollapsed) {
-            // v544：检查更新页专用——直接渲染 64dp 小标题栏。
+            // 检查更新页专用——直接渲染 64dp 小标题栏。
             // 不用 LargeTopAppBar + 折叠初值：框架的 adjustHeightOffsetLimit 会在 measure
             // 阶段用实测高度重写 limit，标题 override 再读 collapsedFraction，最终停
             // 在半折叠位置。普通 TopAppBar 没有这条高度反推链，首帧即到位。
@@ -379,8 +379,8 @@ fun AppTopBar(
                 colors = m3eColors,
             )
         } else {
-            // v550：material3 1.6.0-alpha02 移除了 TwoRowsTopAppBarOverride 内部 API，
-            // 改为直接调用参数化的自绘顶栏（原来的 SingleSlidingTitleOverride 逻辑原样保留）。
+            // material3 1.6.0-alpha02 移除了 TwoRowsTopAppBarOverride 内部 API，
+            // 这里使用参数化的自绘顶栏，标题动画沿用 SingleSlidingTitleOverride 逻辑。
             // 展开态标题的 single-sliding 动画、透明栏体、跑马灯全部不变。
             SlidingTitleBar(
                 title = {
@@ -406,7 +406,7 @@ fun AppTopBar(
  * COUI 大标题栏：几何照官方 [io.github.suqi8.coui.kmp.basic.TopAppBar] 的
  * TopAppBarLayout 复刻，标题换成官方 [MarqueeText]。
  *
- * 不再叠加额外 translationY/scale：官方布局已经在 measure/placement 阶段把大标题
+ * 不叠加额外 translationY/scale：官方布局已经在 measure/placement 阶段把大标题
  * 从展开位 morph 到折叠位，手写图层会二次位移，正是用户看到的「位移显示问题」。
  */
 @Composable
@@ -667,9 +667,9 @@ private fun SlidingTitleBar(
                 .semantics { isTraversalGroup = true }
         ) {
             // ── 折叠行：导航位 + 唯一那个标题 + 动作按钮 ──
-            // v521：原版把 actions 塞进一个 Box（`Box { with(rowScope) { actions() } }`），
+            // 原版把 actions 塞进一个 Box（`Box { with(rowScope) { actions() } }`），
             // 多个动作按钮会全部堆叠在同一点 —— 「更多」「重启」重叠，间距全乱。
-            // v521 改用 Row + spacedBy(ONextBox 的 ActionSpacing=10dp) 横向排布。
+            // 改用 Row + spacedBy(ONextBox 的 ActionSpacing=10dp) 横向排布。
             val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
             Row(
                 modifier = Modifier
@@ -716,7 +716,7 @@ private fun SlidingTitleBar(
                     }
                 }
 
-                // v521：动作区从 Box（全部堆叠重叠）改成 Row + spacedBy。
+                // 动作区从 Box（全部堆叠重叠）改成 Row + spacedBy。
                 // actions 形参是 `@Composable RowScope.() -> Unit`，这里已在 RowScope 内，
                 // 直接调用即可；外层再包一层 Row 是为 actions 内部提供独立间距作用域。
                 Row(

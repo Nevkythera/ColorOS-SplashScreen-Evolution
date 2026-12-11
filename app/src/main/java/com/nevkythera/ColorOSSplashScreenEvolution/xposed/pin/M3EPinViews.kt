@@ -38,7 +38,7 @@ import kotlin.math.abs
  *  - 数字文本 32dp（style/Widget.TextView.NumPadKey.Digit）；
  *  - 退格图标照类原生 drawable/pin_bouncer_delete_outline 移植（36 viewport：
  *    填充回退箭头 + EVEN_ODD 圆角矩形细边框），按 26dp 包围盒居中绘制；
- *    v422 起为透明背景模式（NumPadButton image-button 语言，无 ripple）；
+ *    为透明背景模式（NumPadButton image-button 语言，无 ripple）；
  *  - 密码指示器双形态（PasswordTextView 依 mUsePinShapes / setIsPinHinting 分流）：
  *    ① 明文→圆点形态（PasswordTextView + CharState，非 6 位自动确认场景）：
  *      默认 mShowPassword = true——按下一位先放大显示数字文本
@@ -76,9 +76,9 @@ private fun View.dp(v: Float): Float = v * resources.displayMetrics.density
 /** 键间水平间距：num_pad_key_margin_end = 12dp（行间不留纵向间距）。 */
 private const val KEY_GAP_DP = 12
 
-// ===================== 密码指示器①：可变长 PIN 形状形态（v421） =====================
+// ===================== 密码指示器①：可变长 PIN 形状形态 =====================
 /**
- * v421：可变长 PIN（无满格自动确认、带确认键那页）的指示器从「明文数字→
+ * 可变长 PIN（无满格自动确认、带确认键那页）的指示器从「明文数字→
  * 圆点」改写为 **M3E 形状**——与 6 位定长的 PinShapeHintingView 同源
  * （同一套 bouncer_shape AVD 数据与插值器），但**不画空槽圆环**：条目数
  * 不定，只显示已输入字符的形状，整行居中；插入/删除时整行动画重定位
@@ -88,8 +88,8 @@ private const val KEY_GAP_DP = 12
 private const val SHAPE_CELL_W_DP = 30
 /**
  * 槽间距。定长形态（PinShapeHintingView）是 30dp 槽无间距水平居中；
- * 可变长条目通常只有 4~6 个，取 10dp 间距避免形状糊成一团，也与旧版
- * 明文形态的格间距观感衔接。
+ * 可变长条目通常只有 4~6 个，取 10dp 间距避免形状糊成一团，与明文形态的
+ * 格间距观感一致。
  */
 private const val SHAPE_CELL_GAP_DP = 10
 /** 整行重定位（插入/删除后重新居中）的滑动时长。 */
@@ -101,13 +101,13 @@ private const val PASSWORD_HEIGHT_DP = 80
 
 // ===================== 错误波浪（KeyguardPinBasedInputViewController） =====================
 /**
- * v421/v422：输错密码的按键波浪动画，1:1 抄 LineageOS 24
+ * /输错密码的按键波浪动画，1:1 抄 LineageOS 24
  * [com.android.keyguard.KeyguardPinBasedInputViewController.startErrorAnimation]：
  * 按阅读顺序（1-9、退格、0、确认）逐键错峰 [ERROR_STAGGER_MS]，每键先
  * scaleX/scaleY 1→[ERROR_SCALE_MIN]（"按钮突然变小"），再 →1
  * （"非线性快速回到正常大小"）。
  *
- * v422 微调：down 时长取 33ms 而非 50ms——同为 keyguard 按压语言的
+ * 微调：down 时长取 33ms 而非 50ms——同为 keyguard 按压语言的
  * NumPadAnimator.expansionDuration（33ms LINEAR）。类原生的 50ms 配
  * Interpolators.STANDARD 前段过缓，观感是"缩得不干脆"；33ms 与按压
  * 扩张同语言，"突然变小"更突然。up（回弹）与错峰保持类原生值。
@@ -126,7 +126,7 @@ private const val WRONG_FEEDBACK_DEDUP_MS = 1500L
 /** password_shape_size = 30dp（单个形状槽边长，mDotDiameter）。 */
 private const val SHAPE_SIZE_DP = 30
 /**
- * v422：形状库大小（array/updated_bouncer_pin_shapes = bouncer_shape_1..6）。
+ * 形状库大小（array/updated_bouncer_pin_shapes = bouncer_shape_1..6）。
  * 定长形态的槽数由 pinLength 给（4 或 6）；可变长形态的形状取序以此为模。
  * （类原生 PinShapeHintingView 只用于 6 位；本实现自然推广到 4 位。）
  */
@@ -192,7 +192,7 @@ private const val APPEAR_ROW_COUNT = 4
 /** 入场/退场触发去重窗口（多触发源并发时只播第一次）。 */
 private const val TRANSITION_THROTTLE_MS = 300L
 
-/** v455：兜底去抖宽限期——卡死残留态须持续存活超过该时长才被拉回（防转场误触发）。 */
+/** 兜底去抖宽限期——卡死残留态须持续存活超过该时长才被拉回（防转场误触发）。 */
 private const val STUCK_GRACE_MS = 400L
 /**
  * 入场动画的**启动延迟**。
@@ -211,7 +211,7 @@ private const val APPEAR_Y_OFFSET_DP = 10
 private const val DISAPPEAR_Y_TRANS_DP = 110
 /** KeyguardPinViewController.startDisappearAnimation：createAnimation(…, 0, 200, …)。 */
 private const val DISAPPEAR_MS = 200L
-/** v413：解锁成功淡出时长（只淡出，位移交给 COS 的 dismiss 动画）。 */
+/** 解锁成功淡出时长（只淡出，位移交给 COS 的 dismiss 动画）。 */
 private const val UNLOCK_FADE_MS = 260L
 /** Interpolators.STANDARD_DECELERATE（PathInterpolator(0, 0, 0, 1)）。 */
 private fun standardDecelerate() = PathInterpolator(0f, 0f, 0f, 1f)
@@ -234,7 +234,7 @@ class M3EPinColors(
     val seed: Int,
     val dark: Boolean,
     /**
-     * v411：系统动态取色的 primary（与模块 UI 首页「已激活」栏同源）。
+     * 系统动态取色的 primary（与模块 UI 首页「已激活」栏同源）。
      * 拿不到时才退回种子色派生——见 [MonetColors.primaryFromSeed]。
      */
     val sysPrimary: Int? = null
@@ -244,7 +244,7 @@ class M3EPinColors(
     /** 按压态键面（surface-container-high）：tone 92 / 36。 */
     val pressed: Int = MonetColors.pressedContainerFromSeed(seed, dark)
     /**
-     * v426：高饱和按压态键面——通用按钮按下时底色变更更鲜艳。
+     * 高饱和按压态键面——通用按钮按下时底色变更更鲜艳。
      * 比 [pressed] 的彩度（C* 14）显著抬高到 C* 42，且亮度与键面拉开更大一档，
      * 让"按下"的色相变化更明显（用户要求按压色饱和度更高一点）。
      */
@@ -252,7 +252,7 @@ class M3EPinColors(
     /** 数字/文字/图标（on-surface）：tone 10 / 95。 */
     val onSurface: Int = MonetColors.onSurfaceFromSeed(seed, dark)
     /**
-     * v412：点缀色（primary 重定调）——锁图标 / 提示文本 / 按钮数字 /
+     * 点缀色（primary 重定调）——锁图标 / 提示文本 / 按钮数字 /
      * 密码指示器。取自系统 primary 时保留其色相，仅按我们的 tone 加深加浓。
      */
     val accent: Int = if (sysPrimary != null) {
@@ -263,12 +263,12 @@ class M3EPinColors(
     /** 背景遮罩（最浓的 tonal 背景）：随浓度 L* 97→90 / 16→24。 */
     val scrim: Int = MonetColors.backgroundFromSeed(seed, dark, SCRIM_TINT)
 
-    // ===================== v424：图案解锁角色色 =====================
+    // ===================== 图案解锁角色色 =====================
 
     /**
      * 图案空点环（outline 派生）：tone 50 / 60，C* 8。
-     * C17 原生是纯黑/白 30% 透明，M3E 化改为 outline 角色 + 调用方乘
-     * 透明度（M3E 规范 outline 上不再二次透明，这里直接给足 alpha 的实色）。
+     * C17 原生是纯黑/白 30% 透明；这里用 outline 角色 + 调用方乘透明度
+     * （M3E 规范 outline 上不做二次透明，这里直接给足 alpha 的实色）。
      */
     val dotRing: Int = MonetColors.outlineFromSeed(seed, dark)
 
@@ -281,12 +281,12 @@ class M3EPinColors(
     /** 图案成功态（tertiary 思路：种子色相 +120°）。 */
     val success: Int = MonetColors.successFromSeed(seed, dark)
 
-    // ===================== v426：自由 PIN 退格/确认键（实色块）角色 =====================
+    // ===================== 自由 PIN 退格/确认键（实色块）角色 =====================
     /**
      * 色块常态底色 = **密码盘内数字的显示色（accent）**。
      * 浅色模式下 accent 是深色调（tone 30）→ 色块即「数字显示的深色莫奈块」；
      * 深色模式下 accent 是浅色调（tone 75）→ 色块即「浅色莫奈块」。
-     * 用户要求：色块改为数字显示的深色莫奈色，且深浅自适应。
+     * 用户要求：色块取数字显示的深色莫奈色，且深浅自适应。
      */
     val delBlock: Int = accent
     /** 色块常态图标色（与色块对比）：浅色模式块深→图标浅，深色模式块浅→图标深。 */
@@ -307,10 +307,10 @@ class M3EPinColors(
     /** 色块按下态图标色（与按下块对比）：浅块→深图标，深块→浅图标。 */
     val delIconPressed: Int = MonetColors.tonalFromSeed(seed, dark, 10.0, 99.0, 6.0)
 
-    // ===================== v427：密码盘字符色 =====================
+    // ===================== 密码盘字符色 =====================
     /**
      * **浅色模式**的 accent（= 浅色模式下背景色块所取的颜色，tone ~40 深色莫奈）。
-     * v427：深色模式下密码盘上的字符（数字/图标）观感饱和度太高（tone 80 的
+     * 深色模式下密码盘上的字符（数字/图标）观感饱和度太高（tone 80 的
      * 浅色莫奈在深色键面上显得过于鲜艳），按用户要求取浅色模式色块的颜色——
      * 同源色相 + 同源彩度（即同样的克制饱和观感），但亮度适配深色键面
      * （tone 75），否则 tone 40 直接放 tone 30 键面上会失去对比度。
@@ -321,7 +321,7 @@ class M3EPinColors(
     } else {
         MonetColors.primaryFromSeed(seed, false)
     }
-    /** 密码盘字符色（非色块键的文字/图标）：v427 起深色模式用浅色 accent 的克制彩度。 */
+    /** 密码盘字符色（非色块键的文字/图标）：深色模式用浅色 accent 的克制彩度。 */
     val keyText: Int = if (dark) {
         val h = MonetColors.hueOf(accentLight)
         val c = MonetColors.chromaOf(accentLight)
@@ -425,13 +425,13 @@ private fun parseSvgPath(data: String): Path {
 }
 
 /**
- * v423：类原生「确认 / 进入」图标——照 LineageOS 24 类原生 sysui 的
+ * 类原生「确认 / 进入」图标——照 LineageOS 24 类原生 sysui 的
  * drawable/ic_keyboard_tab_36dp 原样移植（36×36 viewport）。
  * 实证依据：keyguard_pin_view.xml 的 key_enter（NumPadButton）样式
  * style/NumPadKey.Enter → android:src = ic_keyboard_tab_36dp。
  * 单 path 双 FILL 子路径 = 「右向箭头（箭杆 y17~19，x7~25）+ 右侧竖条
  * （x26~28）」——即 Tab 键象形「→|」。
- * v417 曾误用 pin_bouncer_confirm（「|→」，竖条在左），用户真机对比反馈
+ * 曾误用 pin_bouncer_confirm（「|→」，竖条在左），用户真机对比反馈
  * 方向相反，已修正。原矢量含 H/v/h/l/V/z 命令，运行时用
  * android.util.PathParser 解析。
  */
@@ -448,8 +448,8 @@ private const val AOSP_CONFIRM_PATH =
  * drawable/pin_bouncer_delete_outline 原样移植（36×36 viewport，仅含
  * M/L/C/Z 命令，可用本地 parseSvgPath 解析）。
  *   - NATIVE_DELETE_ARROW：填充的「回退箭头 / X」核心字形（FILL）；
- *   - NATIVE_DELETE_RECT ：圆角矩形外框（原矢量用 clip-path 裁出"仅边框"，
- *     这里改为 STROKE 描边等效还原，无需 clip-path）。
+ *   - NATIVE_DELETE_RECT ：圆角矩形外框（用 STROKE 描边等效还原原矢量用
+ *     clip-path 裁出的"仅边框"，无需 clip-path）。
  */
 private const val NATIVE_DELETE_ARROW =
     "M22.46,21.27L25.36,24.17C25.6,24.43 25.89,24.56 26.25,24.56C26.61,24.56 26.9,24.43 " +
@@ -593,7 +593,7 @@ private val PIN_SHAPE_BLOOM_FLOATS: List<FloatArray> =
     PIN_SHAPE_BLOOM_PATHS.map { parsePathFloats(it) }
 
 /**
- * v422：各形状静态 pathData 的**包围盒中心**（viewport 单位）。
+ * 各形状静态 pathData 的**包围盒中心**（viewport 单位）。
  *
  * PIN_SHAPE_PATHS 注释虽称"中心 (0,0)"，但逐个核对包围盒发现 shape_5
  * （竖椭圆，y ∈ [-10, 8.28]）与 shape_6（squircle 变体，y ∈ [-10.07, 8.35]）
@@ -669,7 +669,7 @@ private val DELETE_MID_FLOATS =
  *  - 按下：cornerRadius h/2→h/4（33ms LINEAR）+ 颜色 33ms 渐入 pressed +
  *    数字 textScaleX 1→1.35（横向挤压，Android 16 M3E 按压语言）；
  *  - 松手：300ms STANDARD 全部回弹（圆角矩形 → 正圆）；
- *  - v422 退格键（[setAsDelete]）为透明模式：类原生 NumPadButton 的
+ *  - 退格键（[setAsDelete]）为透明模式：类原生 NumPadButton 的
  *    image-button 分支常态背景取 surface_effect 极淡色（等效透明），
  *    无 ripple——按下仅背景渐入 pressed + 图标变色 + 图标挤压。
  */
@@ -678,10 +678,10 @@ class M3EPinButton(context: Context) : View(context) {
     var label: String = ""
     var onTap: (() -> Unit)? = null
     private var isDelete = false
-    /** v416：确认键（可变长 PIN：输入非空才显示，移到键盘右下角）。 */
+    /** 确认键（可变长 PIN：输入非空才显示，移到键盘右下角）。 */
     private var isConfirm = false
     /**
-     * v426：实色块键（自由 PIN 的退格/确认键）。常态画实色莫奈块 +
+     * 实色块键（自由 PIN 的退格/确认键）。常态画实色莫奈块 +
      * 对色图标，按下反相亮度 + 高饱和。定长 PIN 的退格键仍是透明背景
      * （[bgTransparent]=true），故不是块键。
      */
@@ -723,7 +723,7 @@ class M3EPinButton(context: Context) : View(context) {
         b
     }
     /**
-     * v423：确认键图标 = 类原生 ic_keyboard_tab_36dp（key_enter 的
+     * 确认键图标 = 类原生 ic_keyboard_tab_36dp（key_enter 的
      * android:src，Tab 象形「→|」：右向箭头 + 右侧竖条，单 path 双子路径）。
      * 运行时用 framework 的 android.util.PathParser 解析（支持 H/v/h/l/V/z）；
      * 不可用时回退到 AOSP_CONFIRM_PATH（同款简化绝对坐标版）。
@@ -746,7 +746,7 @@ class M3EPinButton(context: Context) : View(context) {
     private val animators = ArrayList<android.animation.ValueAnimator>(4)
 
     /**
-     * v422：透明背景模式（退格键）——跟随类原生 NumPadButton 的
+     * 透明背景模式（退格键）——跟随类原生 NumPadButton 的
      * image-button 语言（NumPadAnimator.reloadColors 实证）：
      * 常态背景色取 `pin_bouncer_action_button_bg`（→ surface_effect 系
      * 极淡色，等效透明），故不画背景圆；**类原生不绘制 ripple**——
@@ -763,7 +763,7 @@ class M3EPinButton(context: Context) : View(context) {
     }
 
     /**
-     * @param transparentBg v423：定长 PIN（4/6 位）退格键无背景色块
+     * @param transparentBg 定长 PIN（4/6 位）退格键无背景色块
      *   （类原生 image-button 语言：常态 surface_effect 极淡色≈透明）；
      *   可变长 PIN 页退格键保留实色背景圆（用户要求）。
      */
@@ -772,18 +772,18 @@ class M3EPinButton(context: Context) : View(context) {
         label = ""
         contentDescription = "delete"
         bgTransparent = transparentBg
-        // v426：仅「实色块」退格键（可变长 PIN，transparentBg=false）才是块键。
+        // 仅「实色块」退格键（可变长 PIN，transparentBg=false）才是块键。
         isAccentBlock = !transparentBg
         if (!down) bgColor = if (bgTransparent) 0 else surfaceColor
         invalidate()
     }
 
-    /** v416：确认键（右箭头），类原生 key_enter 的图标语言。 */
+    /** 确认键（右箭头），类原生 key_enter 的图标语言。 */
     fun setAsConfirm() {
         isConfirm = true
         label = ""
         contentDescription = "enter"
-        // v426：确认键恒为实色块键。
+        // 确认键恒为实色块键。
         isAccentBlock = true
     }
 
@@ -793,18 +793,18 @@ class M3EPinButton(context: Context) : View(context) {
      */
     fun applyColors(colors: M3EPinColors) {
         if (isAccentBlock) {
-            // v426：自由 PIN 退格/确认键——实色莫奈块 + 反相图标。
+            // 自由 PIN 退格/确认键——实色莫奈块 + 反相图标。
             surfaceColor = colors.delBlock
             pressColor = colors.delBlockPressed
             textColor = colors.delIcon
             textPressedColor = colors.delIconPressed
         } else {
             surfaceColor = colors.surface
-            // v426：按压态底色用更高饱和的版本，按下时色相变化更明显。
+            // 按压态底色用更高饱和的版本，按下时色相变化更明显。
             pressColor = colors.pressedVivid
-            // v412：数字与删除键图标改用 accent。on-surface 只有 C* 4，在键面上
+            // 数字与删除键图标改用 accent。on-surface 只有 C* 4，在键面上
             // 就是一坨灰，用户反馈"按钮控件里的文本取色太淡"——它根本没上色。
-            // v427：深色模式字符改用浅色 accent（浅色模式色块同源色），压低饱和观感。
+            // 深色模式字符改用浅色 accent（浅色模式色块同源色），压低饱和观感。
             textColor = colors.keyText
             textPressedColor = colors.keyText
         }
@@ -828,7 +828,7 @@ class M3EPinButton(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return
 
-        // v422：透明模式（退格键）常态不画背景圆；按压时 bgColor 已渐入
+        // 透明模式（退格键）常态不画背景圆；按压时 bgColor 已渐入
         // pressed（NumPadAnimator image-button 语言），此刻才画出浮现实色圆。
         if (!bgTransparent) {
             bg.setColor(bgColor)
@@ -850,7 +850,7 @@ class M3EPinButton(context: Context) : View(context) {
             val bh = (deleteBounds.bottom - deleteBounds.top).coerceAtLeast(1f)
             val scale = target / maxOf(bw, bh)
             canvas.save()
-            // v423：退格/确认键图标按压无形变（用户要求）——textScaleX
+            // 退格/确认键图标按压无形变（用户要求）——textScaleX
             // 挤压仅作用于数字文本，图标键直接平移缩放居中。
             canvas.translate(w / 2f, h / 2f)
             canvas.scale(scale, scale)
@@ -863,7 +863,7 @@ class M3EPinButton(context: Context) : View(context) {
             canvas.drawPath(deleteArrowPath, iconPaint)  // 内部回退箭头（实心）
             canvas.restore()
         } else if (isConfirm) {
-            // v423：类原生 ic_keyboard_tab_36dp 原矢量图标（36 viewport，
+            // 类原生 ic_keyboard_tab_36dp 原矢量图标（36 viewport，
             // 单 path 双子路径：右向箭头 + 右侧竖条 = Tab 象形「→|」）。
             // 照 los17 原生 sysui 的包围盒缩放居中绘制。
             val target = dp(26f)
@@ -878,7 +878,7 @@ class M3EPinButton(context: Context) : View(context) {
             val bh = (maxY - minY).coerceAtLeast(1f)
             val scale = target / maxOf(bw, bh)
             canvas.save()
-            // v423：确认键图标按压同样无形变（用户要求）。
+            // 确认键图标按压同样无形变（用户要求）。
             canvas.translate(w / 2f, h / 2f)
             canvas.scale(scale, scale)
             canvas.translate(-(minX + maxX) / 2f, -(minY + maxY) / 2f)
@@ -900,9 +900,9 @@ class M3EPinButton(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // v407：禁用态（键盘已淡出 / OPPO 密码错误锁定）一律不响应触摸。
-        // 之前只是把 alpha 动画到 0，view 仍 VISIBLE，手指点上去照样触发
-        // onTap——真机实测"划到指纹页后按钮看不见却能点响"。
+        // 禁用态（键盘已淡出 / OPPO 密码错误锁定）一律不响应触摸。
+        // 不能只把 alpha 动画到 0 —— view 仍 VISIBLE，手指点上去照样触发
+        // onTap（真机实测"划到指纹页后按钮看不见却能点响"）。
         if (!isEnabled || !isShown) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -942,7 +942,7 @@ class M3EPinButton(context: Context) : View(context) {
         animateColor(fgColor, textPressedColor, PRESS_DURATION, LinearInterpolator()) {
             fgColor = it; invalidate()
         }
-        // 4) textScaleX 1 → 1.35（33ms LINEAR）。v423：退格/确认键图标
+        // 4) textScaleX 1 → 1.35（33ms LINEAR）。退格/确认键图标
         //    按压无形变（用户要求），仅数字文本挤压。
         if (!isDelete && !isConfirm) {
             animate(textScaleX, TEXT_SCALE_PRESS, PRESS_DURATION, LinearInterpolator()) {
@@ -969,7 +969,7 @@ class M3EPinButton(context: Context) : View(context) {
         animateColor(fgColor, textColor, RELEASE_DURATION, standardInterpolator()) {
             fgColor = it; invalidate()
         }
-        // v423：图标键（退格/确认）无 textScaleX 回弹（按压时也未挤压）。
+        // 图标键（退格/确认）无 textScaleX 回弹（按压时也未挤压）。
         if (!isDelete && !isConfirm) {
             animate(textScaleX, 1f, RELEASE_DURATION, standardInterpolator()) {
                 textScaleX = it; invalidate()
@@ -1102,10 +1102,10 @@ private class ShapeSlot(val shapeIdx: Int) {
  *    圆环；append 播放"图形→绽放→落定"（33+33+283ms，scale 0→1 67ms）；
  *    delete 播放填充收缩淡出 + 圆环淡入（150+200ms）；reset 对所有已填
  *    槽同步 delete。整行宽度恒定，不做重定位动画。
- *    v422：4 位与 6 位完全同一形态（此前 4 位被误分流到可变长分支）。
+ *    4 位与 6 位完全同一形态。
  *
  *  - [shapeMode] = false（可变长 PIN，无满格自动确认、带确认键那页）：
- *    v421 起同为 M3E 形状——每个字符一个 30dp 槽（间距 10dp），
+ *    同为 M3E 形状——每个字符一个 30dp 槽（间距 10dp），
  *    **不画空槽圆环**，整行居中；append 播同款形状 AVD；整行随条目
  *    增减动画重定位（[ROW_SHIFT_MS]）；退格单条目收缩淡出
  *    （[ENTRY_REMOVE_MS]）后移除；reset（输错密码）逐项错峰淡出——
@@ -1127,7 +1127,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
 
         /**
          * 当前帧绘制用扁平坐标。初值取 staticFloats（而非 RING_FLOATS）：
-         * v422——RING 是空槽圆环，若动画首帧前发生绘制会以 FILL 画出一个
+         * ——RING 是空槽圆环，若动画首帧前发生绘制会以 FILL 画出一个
          * 实心圆点（用户反馈"键入后图形→圆点"的疑似来源之一）。
          */
         var pathFloats: FloatArray = staticFloats
@@ -1149,7 +1149,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     }
 
     /**
-     * v422：定长形态（pinLength > 0，4/6 位满格自动验证）→ PinShapeHintingView
+     * 定长形态（pinLength > 0，4/6 位满格自动验证）→ PinShapeHintingView
      * 形态；pinLength = 0（可变长 PIN）→ 无空槽的可变长形态。
      */
     private val shapeMode = pinLength > 0
@@ -1158,7 +1158,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     private val states = ArrayList<Entry>()
 
     /**
-     * v421：整行左缘 x（动画值）。条目增减 → 整行重新居中 → 该值滑动到
+     * 整行左缘 x（动画值）。条目增减 → 整行重新居中 → 该值滑动到
      * 新目标（见 [updateRowTarget]）——即"插入新字符时整行左右位移，
      * 而不是硬切"。
      */
@@ -1173,7 +1173,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     private var shapePosition = 0
     private val shapeEntry = StringBuilder()
 
-    /** v421：可变长形态的形状取序光标（shuffle 序列循环取用）。 */
+    /** 可变长形态的形状取序光标（shuffle 序列循环取用）。 */
     private var shapeCursor = 0
 
     // 形状 AVD 内联插值器（$bouncer_shape_1__0__0/1/2 与 __1__0/1 实证）。
@@ -1190,7 +1190,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
             Configuration.UI_MODE_NIGHT_YES
     private var dotColor = if (night) 0xFFE6E0E9.toInt() else 0xFF1A1C1E.toInt()
 
-    /** v410：注入种子色派生的指示器用色（primary，有彩；on-surface 太黑看不出）。 */
+    /** 注入种子色派生的指示器用色（primary，有彩；on-surface 太黑看不出）。 */
     fun applyColors(colors: M3EPinColors) {
         dotColor = colors.accent
         paint.color = dotColor
@@ -1201,7 +1201,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
         paint.color = dotColor
         setWillNotDraw(false)
         if (shapeMode) {
-            // v422：定长槽数 = pinLength（4 或 6，与用户设置的 PIN 位数一致）。
+            // 定长槽数 = pinLength（4 或 6，与用户设置的 PIN 位数一致）。
             for (i in 0 until pinLength) slots.add(ShapeSlot(shapeOrder[i]))
         }
     }
@@ -1222,7 +1222,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
             invalidate()
             return
         }
-        // v421：可变长 PIN 亦走 M3E 形状（同款 AVD）：追加到行末、播放入场
+        // 可变长 PIN 亦走 M3E 形状（同款 AVD）：追加到行末、播放入场
         // 动画，并整行动画重定位到新中心（插入新字符的"左右位移动画"）。
         val e = Entry(c, shapeOrder[shapeCursor % SHAPE_LIBRARY_SIZE])
         shapeCursor++
@@ -1267,12 +1267,12 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     /**
      * 全清（密码错误/重试）：
      *  - 定长形态：HintingView.reset——对所有已填槽同步播放 delete（无错峰）；
-     *  - 可变长形态（v421）：逐项错峰**逐渐淡出**（延迟 min(i×40, 200)ms，
+     *  - 可变长形态：逐项错峰**逐渐淡出**（延迟 min(i×40, 200)ms，
      *    抄 PasswordTextView.reset 的 RESET_DELAY_PER_ELEMENT / RESET_MAX_DELAY），
      *    每项结束移除并整行重定位——输错密码后指示器逐渐淡出，而非硬切。
      *
      * 注意必须遍历快照：移除发生在动画结束回调里，边遍历边删会抛
-     * ConcurrentModificationException（v401 六位快速输完触发自动验证清空时
+     * ConcurrentModificationException（六位快速输完触发自动验证清空时
      * 的崩溃根因）。
      */
     fun reset() {
@@ -1304,7 +1304,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     }
 
     /**
-     * v421：是否还有可见 / 待移除的内容（错误反馈守卫）。
+     * 是否还有可见 / 待移除的内容（错误反馈守卫）。
      * 全空时不播错误波浪——避开 bouncer 生命周期里的无谓 reset。
      * 注意 reset 的淡出过程中条目仍在（alpha > 0），守卫照样放行。
      */
@@ -1333,7 +1333,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
     }
 
     /**
-     * v421：可变长条目的 append 动画——与定长槽 [startAppendAnimation]
+     * 可变长条目的 append 动画——与定长槽 [startAppendAnimation]
      * 同一支 AVD（bouncer_shape_N），只是作用在 [Entry] 上。
      */
     private fun startEntryAppendAnimation(e: Entry) {
@@ -1445,7 +1445,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
             }
     }
 
-    // ===================== 可变长形态：整行重定位（v421） =====================
+    // ===================== 可变长形态：整行重定位 =====================
 
     /**
      * 按当前条目数算整行宽度并使整行水平居中。
@@ -1523,7 +1523,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
             if (e.alpha > 0.01f) {
                 val cx = x + cellW / 2f
                 paint.alpha = (e.alpha * 255f).toInt().coerceIn(0, 255)
-                // v422：形状包围盒中心 → 槽中心（同 drawShapeIndicators）。
+                // 形状包围盒中心 → 槽中心（同 drawShapeIndicators）。
                 val c = PIN_SHAPE_CENTERS[e.shapeIdx]
                 canvas.save()
                 canvas.translate(cx - c[0] * unit, cy - c[1] * unit)
@@ -1544,7 +1544,7 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
      *  - append 槽：填充形状（scale 0→1 生长 + pathData morph）；
      *  - delete 槽：填充收缩淡出 + 描边圆环淡入。
      *
-     * v422：append 槽按 [PIN_SHAPE_CENTERS] 做包围盒中心归一化——shape_5/6
+     * append 槽按 [PIN_SHAPE_CENTERS] 做包围盒中心归一化——shape_5/6
      * 的 pathData 几何中心天生偏低约 0.86 viewport 单位，不修正则同屏多形状
      * 视觉中心不齐（用户反馈"位置有偏差，没有对齐一致"）。
      */
@@ -1617,10 +1617,10 @@ class M3EPinDots(context: Context, private val pinLength: Int = 4) : View(contex
  *
  * @param pinLength PIN 位数。= 6 时指示器走定长形态（PinShapeHintingView：
  *         6 个固定槽、含空槽圆环）；其他位数（含可变长 PIN 的 0）走可变长
- *         形态（v421：同为 M3E 形状、无空槽圆环、整行动画重定位）。
+ *         形态（同为 M3E 形状、无空槽圆环、整行动画重定位）。
  * @param onDigit 数字键回调（0-9）。
  * @param onDelete 删除键回调。
- * @param withConfirm v416：true 时底行为类原生 [退格, 0, 确认]（可变长 PIN）；
+ * @param withConfirm true 时底行为类原生 [退格, 0, 确认]（可变长 PIN）；
  *        false 维持 [空位, 0, 退格]（定长满格自动验证，无确认键）。
  * @param onConfirm 确认键回调。
  */
@@ -1641,7 +1641,7 @@ class M3EPinKeyboard(
     private val buttons = ArrayList<M3EPinButton>(12)
     private val buttonRows = ArrayList<Int>(12)
     private var deleteButton: M3EPinButton? = null
-    /** v416：确认键（withConfirm=true 时非空）。 */
+    /** 确认键（withConfirm=true 时非空）。 */
     private var confirmButton: M3EPinButton? = null
 
     /** adoptMetrics 给定的占位尺寸（<=0 表示未给定，走按宽自适应）。 */
@@ -1655,7 +1655,7 @@ class M3EPinKeyboard(
     private var deleteWanted = false
     private var deleteVisible = false
 
-    /** v416：确认键显隐状态（同退格：有输入才显示）。 */
+    /** 确认键显隐状态（同退格：有输入才显示）。 */
     private var confirmWanted = false
     private var confirmAnimator: android.animation.ValueAnimator? = null
 
@@ -1663,7 +1663,7 @@ class M3EPinKeyboard(
     private var interactionEnabled = true
 
     /**
-     * v421：正在退场（上滑淡出 / 解锁淡出）。确认键的兜底轮询据此区分
+     * 正在退场（上滑淡出 / 解锁淡出）。确认键的兜底轮询据此区分
      * "输错密码"与"已解锁"——成功解锁时 COS 也会清掉 editable，若误判
      * 成输错就会在解锁瞬间播一次错误波浪。
      */
@@ -1672,18 +1672,18 @@ class M3EPinKeyboard(
     private var appearAnimator: android.animation.ValueAnimator? = null
     private var disappearAnimator: android.animation.ValueAnimator? = null
     private var deleteAnimator: android.animation.ValueAnimator? = null
-    /** v421：错误波浪动画（输错密码时播放，见 [playWrongFeedback]）。 */
+    /** 错误波浪动画（输错密码时播放，见 [playWrongFeedback]）。 */
     private var errorAnimator: android.animation.AnimatorSet? = null
-    /** v421：上次错误反馈时间（去重；hook 与轮询兜底双通道共用）。 */
+    /** 上次错误反馈时间（去重；hook 与轮询兜底双通道共用）。 */
     private var lastWrongFeedbackAtMs = 0L
     private var lastAppearAtMs = 0L
     private var lastDisappearAtMs = 0L
 
     /**
-     * v549：入场/退场动画是否真正处于进行中。
+     * 入场/退场动画是否真正处于进行中。
      *
      * 不能用 ValueAnimator.isStarted() 判断——该方法只要 start() 过就一直为
-     * true（即使 end() 已经完成，只有 cancel() 才复位），会让 v455 的卡死
+     * true（即使 end() 已经完成，只有 cancel() 才复位），会让 的卡死
      * 兜底在动画播完后永久失效。冷重启后的故障态正是：按钮停在入场起始
      * alpha=0，但交互又被镜像 hook 恢复 →「看不见却能触摸」。
      */
@@ -1700,7 +1700,7 @@ class M3EPinKeyboard(
     private var appearRunnable: Runnable? = null
 
     /**
-     * v455：兜底去抖 —— 卡死态（整体 alpha 残留 / 按钮停留起始态）首次被
+     * 兜底去抖 —— 卡死态（整体 alpha 残留 / 按钮停留起始态）首次被
      * 观测到的时刻。转场（入场 / 退场 / 解锁淡出刚结束）期间，残留态只存在
      * 一两帧就自然被后续流程接管；只有**持续存活**到宽限期之后的残留才是
      * 真正的卡死（如重启后无任何驱动信号）。没有这个宽限，兜底会在转场
@@ -1713,14 +1713,14 @@ class M3EPinKeyboard(
     /** 键盘露出（isShown 由 false→true）时的外部回调（驱动遮罩淡入）。 */
     var onShown: (() -> Unit)? = null
     /**
-     * v421：错误密码的外部重置信号。[playWrongFeedback] 播放前先回调它——
+     * 错误密码的外部重置信号。[playWrongFeedback] 播放前先回调它——
      * 可变长 PIN 用它清空自管 entryBuf，保证数据源与指示器同步归零。
      */
     var onExternalReset: (() -> Unit)? = null
     /**
      * 需要永久压制的 COUI 遗留 view（原生点阵 PinSimpleLockInputWidget）。
      *
-     * v405 只在 onShown 时按一次 GONE——但 OPPO 滑回 PIN 页时是**先把它
+     * 只在 onShown 时按一次 GONE——但 OPPO 滑回 PIN 页时是**先把它
      * setVisibility(VISIBLE) 再露出页面**，我们按完它又亮，圆点行复活。
      * 改成在 OnPreDraw 里**逐帧压制**：它敢变 VISIBLE，下一帧就被按回 GONE，
      * 同帧内绘制前生效，用户永远看不到它。
@@ -1732,10 +1732,10 @@ class M3EPinKeyboard(
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener { tickVisibility() }
 
     /**
-     * v538：独立可见性看门狗——不依赖 ViewTreeObserver。
+     * 独立可见性看门狗——不依赖 ViewTreeObserver。
      *
      * 冷启动实测故障：密码盘只剩遮罩、所有按键不可见但触摸有效。根因是
-     * v434/v455 把「入场触发」与「卡死兜底」全部挂在同一个 [preDrawListener]
+     * /把「入场触发」与「卡死兜底」全部挂在同一个 [preDrawListener]
      * 上，而它只在 [onAttachedToWindow] 注册一次且当时用 runCatching 静默吞
      * 异常。SystemUI 冷启动时 PIN 页会被反复重建，一旦这次注册落在已经
      * 失效的 observer 上（addOnPreDrawListener 抛 IllegalStateException），
@@ -1790,9 +1790,9 @@ class M3EPinKeyboard(
         // 类原生 Flow 顺序：key1..key9, delete_button, key0, key_enter
         // （KeyguardPinBasedInputView.onFinishInflate + keyguard_pin_view.xml）。
         // 定长（满格自动验证）无确认键：底部行取类原生 [退格, 0, 空位]
-        // （v422：退格移到左下角——0 的左边，对齐类原生 keyguard_pin_view.xml
-        //  的 delete_button → key0 → (ok/space) 布局；此前是 [空位, 0, 退格]）；
-        // 可变长 PIN（v416）：底部行取 [退格, 0, 确认]。
+        // （退格移到左下角——0 的左边，对齐类原生 keyguard_pin_view.xml
+        //  的 delete_button → key0 → (ok/space) 布局）；
+        // 可变长 PIN：底部行取 [退格, 0, 确认]。
         val cells = listOf(
             listOf(1, 2, 3),
             listOf(4, 5, 6),
@@ -1809,7 +1809,7 @@ class M3EPinKeyboard(
                     val btn = M3EPinButton(context)
                     when (cell) {
                         -2 -> {
-                            // v423：可变长 PIN 页退格键保留背景色块；
+                            // 可变长 PIN 页退格键保留背景色块；
                             // 定长（4/6 位）PIN 页退格键透明背景。
                             btn.setAsDelete(transparentBg = !withConfirm)
                             deleteButton = btn
@@ -1818,7 +1818,7 @@ class M3EPinKeyboard(
                                 btn.visibility = VISIBLE
                                 btn.alpha = 1f
                             } else {
-                                // v407：构造时就把**物理状态**与 deleteWanted=false 对齐。
+                                // 构造时就把**物理状态**与 deleteWanted=false 对齐。
                                 // 否则首次 setDeleteVisible(false) 会被函数开头的
                                 // "状态未变则 return" 短路掉，退格键会一直亮在右下角，
                                 // 直到第一次真正的状态翻转才消失（真机实测现象）。
@@ -1849,7 +1849,7 @@ class M3EPinKeyboard(
             }
             rows.add(rl)
             // 行间距 = num_pad_key_margin_end 同款 12dp：类原生密码查看行、
-            // 每一行数字键之间都有纵向间距（v404 前漏掉了，按钮上下贴死）。
+            // 每一行数字键之间都有纵向间距。
             addView(
                 rl,
                 LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -1864,8 +1864,8 @@ class M3EPinKeyboard(
     /**
      * 记录被替换的 OPPO 拨盘实测占位尺寸（**只记录，不改写自身 LayoutParams**）。
      *
-     * v403 曾把自身宽高钉死成拨盘尺寸 → 高度被压 → 键边长随之被算小，
-     * 用户反馈「尺寸也变了」。v404 起键边长**恒由宽度决定**（与 v402 完全
+     * 曾把自身宽高钉死成拨盘尺寸 → 高度被压 → 键边长随之被算小，
+     * 用户反馈「尺寸也变了」。键边长**恒由宽度决定**（与 完全
      * 一致），这里记录的尺寸仅用于压缩指示器行的高度上限（见 [onMeasure]），
      * 绝不反过来压缩按钮。
      */
@@ -1880,12 +1880,12 @@ class M3EPinKeyboard(
         val gap = dp(KEY_GAP_DP)
         val innerW = w - paddingLeft - paddingRight
 
-        // 键边长：**恒定按宽度算**（三列平分 + 两侧 12dp 间距），与 v402 一致。
+        // 键边长：**恒定按宽度算**（三列平分 + 两侧 12dp 间距），与 一致。
         // 行间不留纵向间距（4 行直接堆叠），竖屏总高 = 4×键边长 + 指示器 80dp，
-        // 与 v402 完全相同。
+        // 与 完全相同。
         //
-        // 刻意不按高度反算键边长（v403 的做法）——那会把按钮压小，用户反馈
-        // 「尺寸也变了」。同理，指示器行也保持 v402 的固定 80dp：在 onMeasure
+        // 刻意不按高度反算键边长——那会把按钮压小，用户反馈
+        // 「尺寸也变了」。同理，指示器行也保持 的固定 80dp：在 onMeasure
         // 里改子 view 的 LayoutParams 会触发连锁 requestLayout，容易在
         // 「高度→压缩→再测量」之间来回震荡。
         val size = ((innerW - gap * 2) / 3f).toInt().coerceAtLeast(0)
@@ -1906,8 +1906,8 @@ class M3EPinKeyboard(
     /**
      * 请求入场逐层动画。
      *
-     * **v434：改为只登记 [pendingAppear]**，真正的开播交由 [tickVisibility]
-     * 每帧在 `isShown` 成立时驱动——不再走 `postDelayed(doStartAppear, 120)`。
+     * 只登记 [pendingAppear]，真正的开播交由 [tickVisibility]
+     * 每帧在 `isShown` 成立时驱动，不走 `postDelayed(doStartAppear, 120)`。
      * 原因：冷启动 SystemUI 早期 OPPO 会反复重建 PIN 页，postDelayed 的入场
      * 任务偶发跑在已下树的旧键盘实例上，新键盘的按钮/指示器永远收不到 appear
      * → 永久停在 alpha=0（现象：重启后只剩壁纸与遮罩，密码盘与指示器不可见）。
@@ -1918,8 +1918,8 @@ class M3EPinKeyboard(
     }
 
     /**
-     * 落定入场时机（v434 起开播由 [tickVisibility] 每帧驱动，这里仅登记
-     * [pendingAppear] 以复用节流语义，不再自行 postDelayed）。
+     * 落定入场时机（开播由 [tickVisibility] 每帧驱动，这里仅登记
+     * [pendingAppear] 以复用节流语义，不自行 postDelayed）。
      */
     private fun scheduleAppear() {
         val now = android.os.SystemClock.uptimeMillis()
@@ -1929,7 +1929,7 @@ class M3EPinKeyboard(
     }
 
     /**
-     * v423：把可见按钮预置到入场起始态（alpha=0 + 起始位移）。
+     * 把可见按钮预置到入场起始态（alpha=0 + 起始位移）。
      *
      * 淡出终态只把**键盘整体** alpha 归零、按钮 alpha 仍为 1；若不在动画
      * 首帧前先把按钮打到起始态，"alpha=1 复位 → 首帧写入 0"之间至少会
@@ -1957,7 +1957,7 @@ class M3EPinKeyboard(
      *
      * 行号越小越先动 → 从上到下逐层浮上来。
      *
-     * v404 去掉了 v403 自加的 scale 0.6→1：类原生这套入场**只有 alpha +
+     * 去掉了 自加的 scale 0.6→1：类原生这套入场**只有 alpha +
      * 位移**（形变走 setProgress，无缩放），加缩放会让按钮看起来"变小了"。
      *
      * 开头必须先把**键盘自身**的 alpha/位移复位：上一次淡出是刻意不复位
@@ -1969,15 +1969,15 @@ class M3EPinKeyboard(
         deleteAnimator?.cancel()
         appearAnimating = false
         dismissAnimating = false
-        // v421：入场即脱离退场态（兜底轮询的"已解锁"判据复位）。
+        // 入场即脱离退场态（兜底轮询的"已解锁"判据复位）。
         dismissing = false
-        // v407：淡出时会关掉交互（防"看不见却能点"），入场必须开回来。
+        // 淡出时会关掉交互（防"看不见却能点"），入场必须开回来。
         setInteractionEnabled(true)
         alpha = 1f
         translationY = 0f
         val yTrans = dp(APPEAR_Y_TRANS_DP).toFloat()
         val yOffset = dp(APPEAR_Y_OFFSET_DP).toFloat()
-        // v423：预置入场起始态（doStartAppear 可能被 OnPreDraw 兜底直接
+        // 预置入场起始态（doStartAppear 可能被 OnPreDraw 兜底直接
         // 调用，不经 scheduleAppear，故此处同样兜一次）。
         resetButtonsToAppearStart()
         // 插值器与逐格时长分母：单 animator 驱动全树，绝不能在每帧循环里新建。
@@ -2030,8 +2030,8 @@ class M3EPinKeyboard(
      * （AppearAnimationUtils.createAnimation(view, 0, 200, mDisappearYTranslation, …)）：
      * 200ms 内整体 translationY 0 → -110dp、alpha 1 → 0。
      *
-     * **动画结束后刻意不复位**（v403 的 bug）：OPPO 的切页动画通常比这
-     * 200ms 长，v403 在 onAnimationEnd 里立刻把 alpha 复位回 1，于是键盘在
+     * **动画结束后刻意不复位**：OPPO 的切页动画通常比这
+     * 200ms 长，在 onAnimationEnd 里立刻把 alpha 复位回 1，于是键盘在
      * 切页动画还没走完时"唰"地又整个亮回来——用户看到的就是「向上滑动进入
      * 指纹解锁，按钮控件没有正常消失」。现在保持淡出终态，由入场（[doStartAppear]
      * 或 OnPreDraw 兜底）负责复位。
@@ -2045,7 +2045,7 @@ class M3EPinKeyboard(
         if (now - lastDisappearAtMs < TRANSITION_THROTTLE_MS) return
         lastDisappearAtMs = now
         dismissing = true
-        // v453：离场后置位，下次进入重新播放入场动画。
+        // 离场后置位，下次进入重新播放入场动画。
         appearPlayed = false
         pendingAppear = false
         appearRunnable?.let { removeCallbacks(it) }
@@ -2068,7 +2068,7 @@ class M3EPinKeyboard(
                     // 保持终态（alpha=0 / 位移 -110dp），不复位。
                     translationY = -y
                     alpha = 0f
-                    // v407：同时关掉交互。真机实测：划到指纹页后键盘虽然看不见
+                    // 同时关掉交互。真机实测：划到指纹页后键盘虽然看不见
                     // （alpha=0）但仍 VISIBLE，手指点到原位置依然会触发按键。
                     setInteractionEnabled(false)
                     onEnd?.invoke()
@@ -2086,7 +2086,7 @@ class M3EPinKeyboard(
     }
 
     /**
-     * v413：解锁成功的淡出。**只动 alpha，不做位移**。
+     * 解锁成功的淡出。**只动 alpha，不做位移**。
      *
      * 位移由 COS 对 PIN 页整体做的 dismiss 动画负责——我们的键盘在页面里，
      * 会被一起带着上移。这里要是再叠一份 -110dp 的位移，就会变成"双倍位移"，
@@ -2098,9 +2098,9 @@ class M3EPinKeyboard(
      */
     fun requestUnlockFade() {
         if (alpha <= 0.01f) return
-        // v453：离场后置位，下次进入重新播放入场动画。
+        // 离场后置位，下次进入重新播放入场动画。
         appearPlayed = false
-        // v421：解锁淡出同样置退场态（兜底轮询据此收手，不在解锁瞬间误播波浪）。
+        // 解锁淡出同样置退场态（兜底轮询据此收手，不在解锁瞬间误播波浪）。
         dismissing = true
         appearAnimator?.cancel()
         appearRunnable?.let { removeCallbacks(it) }
@@ -2132,7 +2132,7 @@ class M3EPinKeyboard(
     }
 
     /**
-     * 交互开关：关掉后所有按键不再响应触摸。
+     * 交互开关：关掉后所有按键不响应触摸。
      *
      * 两处使用：
      *   · 淡出结束（防"划到指纹页后看不见却能点"）；
@@ -2144,7 +2144,7 @@ class M3EPinKeyboard(
         buttons.forEach { it.isEnabled = enabled }
     }
 
-    /** v421：是否正在退场（上滑淡出 / 解锁淡出）——确认键兜底轮询判"已解锁"用。 */
+    /** 是否正在退场（上滑淡出 / 解锁淡出）——确认键兜底轮询判"已解锁"用。 */
     fun isDismissing(): Boolean = dismissing
 
     /**
@@ -2154,7 +2154,7 @@ class M3EPinKeyboard(
      * 时用它把键盘从"淡出终态"（alpha=0 / 交互关闭）一次性拉回。
      */
     fun settleVisible() {
-        // v549：静态恢复必须同时清掉“动画仍在进行”的旧状态，否则卡死兜底
+        // 静态恢复必须同时清掉“动画仍在进行”的旧状态，否则卡死兜底
         // 会因为 isStarted 残留（或我们自己的标志未复位）而永不再次接管。
         appearAnimator?.cancel()
         disappearAnimator?.cancel()
@@ -2185,7 +2185,7 @@ class M3EPinKeyboard(
         pendingAppear = false
         stuckSinceMs = 0L
         dismissing = false
-        // v453：重置入场标记，onResume 后重新播放入场动画。
+        // 重置入场标记，onResume 后重新播放入场动画。
         appearPlayed = false
         appearRunnable?.let { removeCallbacks(it) }
         appearRunnable = null
@@ -2216,10 +2216,10 @@ class M3EPinKeyboard(
      *   false → true：补播入场 + 通知遮罩淡入（任何驱动源漏掉都能兜住）
      *   true  → false：收尾（清掉待播任务）+ 通知遮罩淡出
      *
-     * v538：由 [preDrawListener] 与 [visibilityWatchdogFrame] 两个独立驱动源
+     * 由 [preDrawListener] 与 [visibilityWatchdogFrame] 两个独立驱动源
      * 共同调用。所有状态字段（pendingAppear / lastShownState / stuckSinceMs /
      * appearPlayed）都在这里独占修改，重入时天然幂等，不会重复播动画。
-     * 不再假设 OnPreDraw 是"唯一"驱动——冷启动竞态下它会失效。
+     * 不假设 OnPreDraw 是"唯一"驱动——冷启动竞态下它会失效。
      */
     private fun tickVisibility(): Boolean {
         // 逐帧压制 COUI 原生点阵 / 密码栏（见 suppressView 注释）。
@@ -2227,9 +2227,9 @@ class M3EPinKeyboard(
         suppressViewExtra?.let { if (it.visibility != GONE) it.visibility = GONE }
         val shown = isShown
 
-        // v434：每帧驱动入场——[pendingAppear] 一旦成立且键盘已可见，立即开播。
-        // 不再依赖 postDelayed，规避冷启动重建竞态吞掉入场动画（详见 requestAppear）。
-        // v453：抑制冗余二次触发——switcher / flipper / onPinResumed 三路都会调用
+        // 每帧驱动入场——[pendingAppear] 一旦成立且键盘已可见，立即开播。
+        // 不依赖 postDelayed，规避冷启动重建竞态吞掉入场动画（详见 requestAppear）。
+        // 抑制冗余二次触发——switcher / flipper / onPinResumed 三路都会调用
         // requestAppear，动画进行中或已完整落定时再触发只会把按钮 alpha 重置回 0、
         // 造成「抽搐一下」。故仅在「未在播」且「尚未完整落定（含首次入场）」时开播。
         if (pendingAppear && shown) {
@@ -2265,19 +2265,19 @@ class M3EPinKeyboard(
             }
         }
 
-        // v434→v455→v549：兜底防卡死（带稳定期去抖）。
+        // →→兜底防卡死（带稳定期去抖）。
         //
-        // v454 教训：无条件「任一不可见即兜底」会在**转场残留态**上误触发——
+        // 教训：无条件「任一不可见即兜底」会在**转场残留态**上误触发——
         // 退场动画刚播完的瞬间（dismissing=true、alpha=0、页面还在屏上），
         // settleVisible 会把键盘瞬跳拉亮，随后的入场动画又把它重置回 0 重播
         // —— 表现为「密码盘闪得更频繁」。
         //
-        // v455 原方案用 ValueAnimator.isStarted() 代替 isRunning()，但 Android
-        // 的 isStarted() 在 end() 之后仍为 true（只有 cancel() 才复位），
-        // 导致任何一次正常播完的入场/退场都会**永久关闭**这个兜底。这正是
-        // v538  watchdog 已存在、冷重启后按钮仍停在起始态的根因。
+        // 不能用 ValueAnimator.isStarted() 代替 isRunning()：Android 的 isStarted()
+        // 在 end() 之后仍为 true（只有 cancel() 才复位），会让任何一次正常播完的
+        // 入场/退场**永久关闭**这个兜底 —— 这是 watchdog 已存在、冷重启后按钮仍
+        // 停在起始态的根因。
         //
-        // v549 改为显式维护 [appearAnimating] / [dismissAnimating]：start 时
+        // 这里显式维护 [appearAnimating] / [dismissAnimating]：start 时
         // 置位，end/cancel 时清位；再配合 [STUCK_GRACE_MS] 稳定期，既不会
         // 误伤正常转场，也能真正拉回冷重启后的卡死隐藏态。
         val appearRunning = appearAnimating
@@ -2303,8 +2303,8 @@ class M3EPinKeyboard(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         lastShownState = isShown
-        // v538：注册失败必须可见——原先 runCatching 静默吞异常，冷启动时
-        // observer 偶发已 dead，导致唯一驱动源悄悄失效、无从排查。
+        // 注册失败必须可见——不能用 runCatching 静默吞异常：冷启动时
+        // observer 偶发已 dead，会让唯一驱动源悄悄失效、无从排查。
         runCatching { viewTreeObserver.addOnPreDrawListener(preDrawListener) }
             .onFailure {
                 android.util.Log.w(
@@ -2373,7 +2373,7 @@ class M3EPinKeyboard(
     // ===================== 取色 =====================
 
     /**
-     * v416：确认键可见性——类原生 KeyguardPinBasedInputView.onUserInputChanged：
+     * 确认键可见性——类原生 KeyguardPinBasedInputView.onUserInputChanged：
      * mOkButton 在有输入时 VISIBLE、无输入时 INVISIBLE。这里同退格键补 150ms 淡入淡出。
      */
     fun setConfirmVisible(want: Boolean, animated: Boolean = true) {
@@ -2418,7 +2418,7 @@ class M3EPinKeyboard(
         dots.applyColors(c)
     }
 
-    // ===================== 错误反馈：逐渐淡出 + 类原生错误波浪（v421） =====================
+    // ===================== 错误反馈：逐渐淡出 + 类原生错误波浪 =====================
 
     /**
      * 类原生错误波浪——1:1 抄 LineageOS 24
@@ -2480,7 +2480,7 @@ class M3EPinKeyboard(
     }
 
     /**
-     * v421：输错密码反馈 = 指示器**逐渐淡出**（[M3EPinDots.reset]）+ 按键
+     * 输错密码反馈 = 指示器**逐渐淡出**（[M3EPinDots.reset]）+ 按键
      * **错误波浪**（[playErrorAnimation]）。
      *
      * 三重守卫防误播：
@@ -2535,8 +2535,8 @@ class M3EPinKeyboard(
     }
 
     override fun onDetachedFromWindow() {
-        // v538：旧实例下树即停帧循环——绝不能把入场动画跑在已下树的键盘上
-        // （v434 注释里记录过这个坑）。
+        // 旧实例下树即停帧循环——绝不能把入场动画跑在已下树的键盘上
+        // 。
         stopVisibilityWatchdog()
         runCatching {
             val vto = viewTreeObserver
@@ -2556,17 +2556,17 @@ class M3EPinKeyboard(
 /**
  * 背景色块遮罩——锁屏 ↔ 密码盘切换时全屏淡入淡出。
  *
- * ## v408：又改回「独立子 view」
+ * ## 又改回「独立子 view」
  *
  * 走过的三段弯路，都记下来免得再踩：
- *   · v403/v404：独立 view 插 PIN 页层级（第 0 位 / 最近 FrameLayout）
+ *   · /独立 view 插 PIN 页层级（第 0 位 / 最近 FrameLayout）
  *     → 插哪都被盖住，纯盲猜层级；
- *   · v405~v407：改画在**祖先容器的背景 drawable** 上 → 倒是"不可能被盖"，
+ *   · 改画在**祖先容器的背景 drawable** 上 → 倒是"不可能被盖"，
  *     但代价是**改了 SystemUI 自己的容器**：OPPO 切页时容器会被重建/替换，
  *     旧容器上那个色块我们再也没机会收回来 —— 真机表现为"划回 PIN 后壁纸
  *     上残留一层删不掉的孤儿遮罩"。
  *
- * v408 回到独立 view，但把两件事做对：
+ * 回到独立 view，但把两件事做对：
  *   1. **挂载点排除密码盘页本身**，往上取最外层的可重叠容器（见
  *      CoSSplashModule.findScrimHost），这样 PIN↔指纹 切换时遮罩不会被带走；
  *   2. **PIN 页销毁时 removeView 回收**（attach 状态监听），绝不留下孤儿。
@@ -2582,7 +2582,7 @@ class M3EPinScrim(context: Context) : View(context) {
     }
 
     /**
-     * v425：跟手写入 alpha（供 ScrimDrive 帧循环逐帧驱动）。
+     * 跟手写入 alpha（供 ScrimDrive 帧循环逐帧驱动）。
      * 会取消进行中的 fade 动画，避免两写者打架。
      */
     fun driveAlpha(a: Float) {
@@ -2657,10 +2657,10 @@ class M3EPinScrim(context: Context) : View(context) {
 }
 
 /**
- * v425：遮罩跟手驱动器。
+ * 遮罩跟手驱动器。
  *
- * 问题：原先遮罩只在 enterState（离散状态切换）时做 fadeIn/fadeOut，滑动过程中
- * 没有连续驱动 → 从密码界面滑回锁屏页是"硬切"（遮罩要么突变全透、要么不跟手）。
+ * 问题：遮罩不能只在 enterState（离散状态切换）时做 fadeIn/fadeOut —— 滑动过程中
+ * 没有连续驱动，从密码界面滑回锁屏页会是"硬切"（遮罩要么突变全透、要么不跟手）。
  *
  * 解法：用 Choreographer 帧循环，逐帧读 bouncer 的**真实屏幕位移**，把它映射成
  * 遮罩 alpha，让遮罩像原生面板一样跟手淡入淡出：
@@ -2680,7 +2680,7 @@ class M3EScrimDriver(
     private val scrim: M3EPinScrim,
     private val anchor: View
 ) {
-    /** 解锁 / 切指纹等显式动画期间挂起：驱动器不再写 alpha，交给外部 fade。 */
+    /** 解锁 / 切指纹等显式动画期间挂起：驱动器不写 alpha，交给外部 fade。 */
     @Volatile
     var suspended = false
 

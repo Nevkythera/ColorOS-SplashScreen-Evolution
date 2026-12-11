@@ -12,22 +12,12 @@ import io.github.libxposed.service.XposedServiceHelper
 /**
  * 配置存储 + LSPosed 激活状态。
  *
- * 本类取代了旧版的 `ActivationStore`（"Hook 侧写 JSON 文件 → App 侧读文件"）。
- * 旧方案有三个致命缺陷：
- *   1. 必须等 Hook 真的被注入并加载过才会落盘 —— 刚装完模块、还没重启 SystemUI 时
- *      会误报"未激活"；
- *   2. 文件里带时间戳，超过 [CseConfig] 里设定的陈旧阈值后会被判定为过期；
- *   3. Hook 侧在 `onModuleLoaded` 阶段调用 `ActivityThread.currentApplication()`
- *      经常拿到 null（此时 Application 还没 attach），导致信号根本写不出来。
+ * 与 libxposed 官方推荐一致：模块设置界面通过 [XposedServiceHelper] 绑定框架提供的
+ * [XposedService] —— 绑定成功即模块被 LSPosed 启用（"已激活"），服务断开即"未激活"。
+ * 绑定后状态立即更新，无需重启 SystemUI。
  *
- * 现在的做法（与 libxposed 官方推荐一致）：
- *   模块设置界面通过 [XposedServiceHelper] 绑定框架提供的 [XposedService]。
- *   绑定成功 → 模块确实被 LSPosed 启用 → "已激活"；
- *   服务断开 → "未激活"。
- *   这比读文件既准又快（无需重启 SystemUI 就能立刻反映状态）。
- *
- * 顺带用 [XposedService.getRemotePreferences] 打通"设置界面 ↔ Hook 进程"的配置同步，
- * 让功能开关真正实时生效，而不再受编译期常量的限制。
+ * 同时通过 [XposedService.getRemotePreferences] 打通"设置界面 ↔ Hook 进程"的配置同步，
+ * 让功能开关真正实时生效，不受编译期常量的限制。
  */
 class XposedRepo private constructor(context: Context) {
 
@@ -36,7 +26,7 @@ class XposedRepo private constructor(context: Context) {
         const val REMOTE_PREFS_NAME = "cse_prefs"
 
         /**
-         * v433：M3E 锁屏开关热重载的广播 action。
+         * M3E 锁屏开关热重载的广播 action。
          * 与 Hook 侧 CoSSplashModule.ACTION_M3E_CONFIG_CHANGED 保持一致。
          */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
@@ -48,12 +38,12 @@ class XposedRepo private constructor(context: Context) {
         )
 
         /**
-         * v284：模块声明的静态作用域（与 `META-INF/xposed/scope.list` **逐行一致**）。
+         * 模块声明的静态作用域（与 `META-INF/xposed/scope.list` **逐行一致**）。
          *
          *  - `com.android.systemui` —— 遮罩/模糊/预返回等绝大部分 hook；
          *  - `system` —— system_server（现代模块里 system_server 的作用域名）。
          *
-         * v461：`com.android.launcher`（桌面）**移出静态清单** —— 改为跟随桌面
+         * `com.android.launcher`（桌面）不列入静态清单 —— 跟随桌面
          * 「总开关」动态管理：打开总开关时 [requestScope] 申请、关闭时 [removeScope]
          * 自动移出（包名见 [LAUNCHER_PKG]）。
          *
@@ -63,7 +53,7 @@ class XposedRepo private constructor(context: Context) {
          */
         val EXPECTED_SCOPE = listOf("com.android.systemui", "system")
 
-        /** 桌面进程包名：作用域随桌面「总开关」动态申请/移除（v461）。 */
+        /** 桌面进程包名：作用域随桌面「总开关」动态申请/移除。 */
         const val LAUNCHER_PKG = "com.android.launcher"
 
         private const val TAG = "CSE"
@@ -146,7 +136,7 @@ class XposedRepo private constructor(context: Context) {
         )
     }
 
-    // ---------------------------------------------------------------- 作用域（v284）
+    // ---------------------------------------------------------------- 作用域
 
     /** 当前生效的作用域（服务未绑定/模块未激活时为空表）。 */
     fun currentScope(): List<String> = service?.scope.orEmpty()
@@ -156,7 +146,7 @@ class XposedRepo private constructor(context: Context) {
         EXPECTED_SCOPE.filterNot { currentScope().contains(it) }
 
     /**
-     * 向框架**申请作用域**（v284：首页作用域缺失卡片的点击动作）。
+     * 向框架**申请作用域**（首页作用域缺失卡片的点击动作）。
      *
      * LSPosed 收到后会弹审批对话框让用户确认；通过/拒绝都在 [onApproved] /
      * [onFailed] 回调（保证切回**主线程**）。审批通过会顺带刷新 [info] 快照并
@@ -200,7 +190,7 @@ class XposedRepo private constructor(context: Context) {
     }
 
     /**
-     * 把给定包名从作用域中**移除**（v461：关闭桌面总开关时自动移出桌面作用域）。
+     * 把给定包名从作用域中**移除**（关闭桌面总开关时自动移出桌面作用域）。
      *
      * 与 [requestScope] 不同，`removeScope` **不弹审批对话框**，直接生效；
      * 服务未绑定 / 框架异常时静默失败并记日志。成功后刷新 [info] 快照并
@@ -261,7 +251,7 @@ class XposedRepo private constructor(context: Context) {
         localPrefs.edit { putBoolean(key, value) }
         if (syncRemote) {
             remotePrefs?.edit { putBoolean(key, value) }
-            // v433：M3E 类开关写入后立即通知 SystemUI 热重载（开关实时生效）。
+            // M3E 类开关写入后立即通知 SystemUI 热重载（开关实时生效）。
             notifyHotReload(setOf(key))
         }
     }
@@ -331,7 +321,7 @@ class XposedRepo private constructor(context: Context) {
     /** 首次绑定服务时，把本地全部配置推到远程，并补齐缺失的关键默认值。 */
     private fun syncAllToRemote() {
         val remote = remotePrefs ?: return
-        // v257：补齐模糊关键默认值。
+        // 补齐模糊关键默认值。
         //
         // 根因：Hook 侧 `PB_BG_BLUR = prefs.getInt(KEY_PB_BG_BLUR, 0)`，
         // 若远程从未写入该键 → 读到 0 → `pbBlurSetting()==0` → 模糊层
@@ -339,10 +329,10 @@ class XposedRepo private constructor(context: Context) {
         // `localPrefs.all` 补不上，因为用户没动过滑块时本地也没这个键。
         // 这里显式播种，保证 Hook 侧读到与界面一致的默认半径。
         val seedBlur = !remote.contains(CseConfig.KEY_PB_BG_BLUR)
-        // v260：背景不透明度门控同样播种。v262 起该功能**默认关闭**，这里播种
+        // 背景不透明度门控同样播种。该功能**默认关闭**，这里播种
         // 的也是 false —— 播种的意义是让「界面显示值」与「Hook 侧读到值」永远
         // 一致（避免用户看到开关是关的、实际却读到了别的默认）。
-        // v317：「接管预返回背景」功能整体移除，播种逻辑随之删除。
+        // 「接管预返回背景」功能整体移除，播种逻辑随之删除。
         remote.edit {
             localPrefs.all.forEach { (k, v) ->
                 when (v) {

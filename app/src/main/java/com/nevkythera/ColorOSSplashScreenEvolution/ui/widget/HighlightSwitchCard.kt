@@ -43,7 +43,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  * 高亮开关「特殊卡片」—— 用在二级功能页顶部的总开关位。
  *
  * - **M3E**（原样保留）：整卡铺 `primaryContainer`，42dp MD3E 大圆角，勾/叉滑块。
- * - **COUI 17**（v519 新增，v548 调整）：改用 COUI `Card`（squircle 圆角 + 按下反馈）+
+ * - **COUI 17**：改用 COUI `Card`（squircle 圆角 + 按下反馈）+
  *   COUI `Switch`。启用态取 `containerTheme` 强调容器；关闭/禁用态回到 COUI
  *   官方普通卡片配色与 labelPrimary/labelSecondary 文本色，保持 ColorOS 17 观感。
  *
@@ -70,9 +70,9 @@ fun HighlightSwitchCard(
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         val view = LocalView.current
-        // v548：总开关关闭（或整卡禁用）时回到 COUI 官方普通卡片配色，
+        // 总开关关闭（或整卡禁用）时回到 COUI 官方普通卡片配色，
         // 只有真正启用时才使用强调色容器，避免一进页面整屏都是高亮块。
-        // v551：切换开关时卡片底色与文字色走 220ms 淡入淡出，不再硬切。
+        // 切换开关时卡片底色与文字色走 220ms 淡入淡出，避免硬切。
         val highlighted = checked && enabled
         val colorSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 220)
         val cardFill by animateColorAsState(
@@ -185,8 +185,8 @@ fun HighlightSwitchCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            // v548：边距口径统一收进组件内部 —— COUI 16dp 对齐普通卡片组，
-            // M3E 12dp 保持原来的视觉宽度，调用方不再重复传 padding。
+            // 边距口径统一收进组件内部 —— COUI 16dp 对齐普通卡片组，
+            // M3E 12dp 沿用既有视觉宽度；边距口径统一收进组件内部，调用方无需重复传 padding。
             .padding(horizontal = 12.dp)
             .clip(RoundedCornerShape(cornerRadius))
             .then(clickModifier),

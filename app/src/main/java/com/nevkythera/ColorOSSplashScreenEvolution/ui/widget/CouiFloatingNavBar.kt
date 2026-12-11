@@ -10,10 +10,10 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Home
 
 /**
- * COUI 17 **原生**悬浮胶囊底栏（v522 重写）。
+ * COUI 17 **原生**悬浮胶囊底栏。
  *
- * v521 是手写 Box/Row/clickable + spring 模拟：没有背景模糊、没有 reorder 拖拽、
- * 选中胶囊不会滑动。v522 换成 COUI 原生 [FloatingNavigationBar] / [FloatingNavigationBarItem]，
+ * 是手写 Box/Row/clickable + spring 模拟：没有背景模糊、没有 reorder 拖拽、
+ * 选中胶囊不会滑动。换成 COUI 原生 [FloatingNavigationBar] / [FloatingNavigationBarItem]，
  * 一次性拿齐 ColorOS 17 的完整效果：
  *  - **melt-ball / bounds spring**：选中胶囊在项间滑动、宽度随标签收放、隐藏/展开有阻尼回弹；
  *  - **reorder 拖拽**：长按住页签可拖动重排（原生 TouchMotion）；
@@ -62,9 +62,9 @@ fun CouiFloatingNavBar(
 /**
  * 页签索引 → ColorOS 17 系统底栏图标。
  *
- * v526：用户要求「settings / info 图标用 COUI 内置，或从 ONextBox 搬过来」：
+ * 用户要求「settings / info 图标用 COUI 内置，或从 ONextBox 搬过来」：
  *  - 主页（index 0）例外，保持 [COUIIcons.Home] 现状；
- *  - 设置（index 1）改用 C17 矢量 [C17NavIcons.SettingsOutline]（v527，与关于同源）；
+ *  - 设置（index 1）改用 C17 矢量 [C17NavIcons.SettingsOutline]；
  *  - 关于（index else）用从 ONextBox 搬来的 ColorOS 17 系统原生 [C17NavIcons.InfoOutline]
  *    （描边 1.9/2.05dp = normal），比 coui-icons extended 的通用 Info 更贴近真机底栏。
  */

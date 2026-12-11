@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * CSE 配置模型。
  *
- * 本次大改（总开关化）：
+ * 总开关化配置：
  *  - [masterSwitch]   -> 总开关（原 forceNative）。所有功能 Hook 前必须先验证它为 true。
  *  - [disablePreview] -> 「忽略应用SplashScreen动画」：清掉应用自带动画图标、回落原生大图标动画（已移到图标页）。
- *  - ripple 不再独立成开关，跟随 [masterSwitch] 一并生效（E 层 Hook 由总开关控制）。
+ *  - ripple 不独立成开关，跟随 [masterSwitch] 一并生效（E 层 Hook 由总开关控制）。
  *
  * 图标页：
  *  - [drawRoundCorner] -> 绘制 Splash Screen 图标圆角。
@@ -38,7 +38,7 @@ data class CseConfig(
     val aospTransition: Boolean = false,
 
     /**
-     * v285：仿 Pixel Launcher 进入桌面动画开关（单开关，取代 v283 三档）。
+     * 仿 Pixel Launcher 进入桌面动画开关（单开关）。
      *
      * 曲线取自 AOSP `WorkspaceUnlockAnim`（0.9→1.0 scale + 15dp 上移，
      * EMPHASIZED_DECELERATE，633ms / 延迟 100ms），按 hotseat 中心缩放。
@@ -46,24 +46,24 @@ data class CseConfig(
      */
     val unlockAnimEnabled: Boolean = UNLOCK_ANIM_ENABLED_DEFAULT,
 
-    // ---- v317：桌面「打开/退出应用」过渡动画 → 类原生（曲线 + 时长）----
-    // ---- v330：图标动态圆角（强制拉面条 + 圆角过渡）----
+    // ---- 桌面「打开/退出应用」过渡动画 → 类原生（曲线 + 时长）----
+    // ---- 图标动态圆角（强制拉面条 + 圆角过渡）----
     /** 默认关闭。打开后强制三种图标动画走「拉面条」，并把圆角过渡开到最大。 */
     val iconDynamicRadiusEnabled: Boolean = ICON_DYNAMIC_RADIUS_ENABLED_DEFAULT,
 
-    // ---- v338：作用域（splashscreen 白/黑名单）----
+    // ---- 作用域（splashscreen 白/黑名单）----
     /** "whitelist" / "blacklist"。 */
     val scopeMode: String = SCOPE_MODE_BLACKLIST,
     /** 换行分隔的包名列表。 */
     val scopePackages: String = "",
 
-    // ---- v455：应用获取 SplashScreen 界面的独立作用域 ----
+    // ---- 应用获取 SplashScreen 界面的独立作用域 ----
     /** "whitelist" / "blacklist"。默认黑名单：勾选的应用不受「禁止获取」影响。 */
     val splashAcquireScopeMode: String = SCOPE_MODE_BLACKLIST,
     /** 换行分隔的包名列表。 */
     val splashAcquireScopePackages: String = "",
 
-    // ---- v494：强制显示遮罩（system_server 侧，按名单）----
+    // ---- 强制显示遮罩（system_server 侧，按名单）----
     /** 总开关。默认关；关闭时 Hook 直接透传系统原生主题校验。 */
     val forceShowSplashEnabled: Boolean = false,
     /** 纯名单：换行分隔，勾选 = 强制显示遮罩。空名单 = 功能不生效。 */
@@ -74,7 +74,7 @@ data class CseConfig(
      */
     val forceShowSplashReduce: Boolean = true,
 
-    // ---- v292：解锁动画全量可调参数（默认值 = 用户调定值；与 Hook 侧同步）----
+    // ---- 解锁动画全量可调参数（默认值 = 用户调定值；与 Hook 侧同步）----
     /** 子门控：进入桌面动画（默认开）。 */
     val unlockEnterEnabled: Boolean = false,
     /** 起始缩放（%，50~100，同时决定「离屏幕中心多近」）。 */
@@ -93,7 +93,7 @@ data class CseConfig(
     val unlockTransFactor: Int = UNLOCK_TRANS_FACTOR_DEFAULT,
 
     /**
-     * v268：仿 AOSP 返回手势指示器（胶囊 + 箭头，莫奈取色）。
+     * 仿 AOSP 返回手势指示器（胶囊 + 箭头，莫奈取色）。
      *
      * 仅 **ColorOS 17 / Android 17** 生效（C16.1 请到 COE App 使用）。
      */
@@ -106,21 +106,21 @@ data class CseConfig(
 
 
     /**
-     * 预返回背景模糊总开关（v239+）：关闭 = 完全不建模糊层（含分层模糊）。默认关闭。
+     * 预返回背景模糊总开关：关闭 = 完全不建模糊层（含分层模糊）。默认关闭。
      */
     val pbBgBlurEnabled: Boolean = false,
 
     /**
-     * 预测返回背景模糊半径上限（0~200，0 = 不显示模糊）。v194+。
+     * 预测返回背景模糊半径上限（0~200，0 = 不显示模糊）。。
      *
-     * v255：默认值由 0 → [DEFAULT_PB_BG_BLUR]。根因见 [DEFAULT_PB_BG_BLUR] 注释 ——
-     * v239 把「预返回背景模糊」由滑块改成开关后，用户打开开关却因半径恒为 0
+     * 默认值由 0 → [DEFAULT_PB_BG_BLUR]。根因见 [DEFAULT_PB_BG_BLUR] 注释 ——
+     * 把「预返回背景模糊」由滑块改成开关后，用户打开开关却因半径恒为 0
      * 而完全看不到模糊（Hook 侧 `pbBlurSetting() <= 0` 全线短路）。
      */
     val pbBgBlur: Int = DEFAULT_PB_BG_BLUR,
 
     /**
-     * 分层模糊（v208+）：type=2 时给**前台 activity** 单独加一层模糊。
+     * 分层模糊：type=2 时给**前台 activity** 单独加一层模糊。
      * 半径复用 [pbBgBlur]，行为学 type=3（拖拽随进度抬升、收尾归零）。默认关。
      */
     val pbLayerBlur: Boolean = false,
@@ -204,7 +204,7 @@ data class CseConfig(
     val showLauncherIcon: Boolean = true,
 
     /**
-     * v298：是否使用备用桌面图标（MD3 四叶草 + 中心 CSE，莫奈取色）。
+     * 是否使用备用桌面图标（MD3 四叶草 + 中心 CSE，莫奈取色）。
      *
      * 仅是 UI 态的持久化；真正的桌面切换由 [com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController.setBackupIcon]
      * 通过两个互斥 activity-alias 的启用态完成。本字段用于：
@@ -240,14 +240,14 @@ data class CseConfig(
      */
     val pinM3eEnabled: Boolean = PIN_M3E_ENABLED_DEFAULT,
 
-    // ---- v518：应用 UI 主题（纯设置项，不影响 Hook）----
+    // ---- 应用 UI 主题（纯设置项，不影响 Hook）----
     /** 应用 UI 主题：0 = Material 3 Expressive（默认，完整保留）/ 1 = COUI 17。 */
     val uiTheme: Int = UI_THEME_M3E,
-    /** 莫奈取色：仅 COUI 主题下生效（v519 起自读系统色 + vendored material-kolor 计算，非 COUI 原生 Monet）。 */
+    /** 莫奈取色：仅 COUI 主题下生效（自读系统色 + vendored material-kolor 计算，非 COUI 原生 Monet）。 */
     val couiMonet: Boolean = false,
 
     /**
-     * v552：启动 App 时自动检查更新（纯本地 UI 偏好，默认开）。
+     * 启动 App 时自动检查更新（纯本地 UI 偏好，默认开）。
      *
      * 控制 MainScreen 每次启动时的一次静默检查（跳过 6h 冷却，命中更新弹轻量提醒
      * [com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.UpdateReminderDialog]）。
@@ -256,7 +256,7 @@ data class CseConfig(
     val autoCheckUpdate: Boolean = AUTO_CHECK_UPDATE_DEFAULT,
 
     /**
-     * v556：启动引导是否已完成。默认 false（新安装 / 老用户升级都走一次引导），
+     * 启动引导是否已完成。默认 false（新安装 / 老用户升级都走一次引导），
      * 走完四页后写 true，之后启动不再显示。关于页「调试」组可重置回 false。
      * 纯本地偏好，不同步 Hook 进程（syncRemote=false）。
      */
@@ -265,13 +265,13 @@ data class CseConfig(
     companion object {
         const val PREFS_NAME = "cse_config"
 
-        // ── 应用 UI 主题（v518）──
+        // ── 应用 UI 主题──
         const val KEY_UI_THEME = "ui_theme"
         const val KEY_COUI_MONET = "coui_monet"
-        /** v552：启动自动检查更新开关（默认开，纯本地偏好）。 */
+        /** 启动自动检查更新开关（默认开，纯本地偏好）。 */
         const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         const val AUTO_CHECK_UPDATE_DEFAULT = true
-        /** v556：启动引导完成标记（默认未完成，纯本地偏好）。 */
+        /** 启动引导完成标记（默认未完成，纯本地偏好）。 */
         const val KEY_SETUP_WIZARD_DONE = "setup_wizard_done"
         const val UI_THEME_M3E = 0
         const val UI_THEME_COUI = 1
@@ -329,14 +329,14 @@ data class CseConfig(
         // 总开关沿用旧 key，保证老用户升级后配置不丢
         const val KEY_MASTER_SWITCH = "force_native"
 
-        // ---- v338：作用域（splashscreen 白/黑名单）----
+        // ---- 作用域（splashscreen 白/黑名单）----
         /** 作用域模式："blacklist"（默认，未被勾选的全部 hook）/"whitelist"（仅勾选的 hook）。 */
         const val KEY_SCOPE_MODE = "scope_mode"
         const val KEY_SCOPE_PACKAGES = "scope_packages"
-        // ---- v455：应用获取 SplashScreen 界面的独立作用域 ----
+        // ---- 应用获取 SplashScreen 界面的独立作用域 ----
         const val KEY_SPLASH_ACQUIRE_SCOPE_MODE = "splash_acquire_scope_mode"
         const val KEY_SPLASH_ACQUIRE_SCOPE_PACKAGES = "splash_acquire_scope_packages"
-        // ---- v494：强制显示遮罩（与 Hook 侧 CoSSplashModule 逐字一致）----
+        // ---- 强制显示遮罩（与 Hook 侧 CoSSplashModule 逐字一致）----
         const val KEY_FORCE_SHOW_SPLASH_ENABLED = "force_show_splash_enabled"
         const val KEY_FORCE_SHOW_SPLASH_PACKAGES = "force_show_splash_packages"
         const val KEY_FORCE_SHOW_SPLASH_REDUCE = "force_show_splash_reduce"
@@ -351,7 +351,7 @@ data class CseConfig(
         const val KEY_AOSP_TRANSITION = "aosp_transition"
 
         /**
-         * v285：仿 Pixel 进入桌面动画开关键。
+         * 仿 Pixel 进入桌面动画开关键。
          *
          * ⚠ 与 Hook 侧 `CoSSplashModule` 私有 companion 里的同名常量**重复声明**
          * （沿袭 KEY_PREDICTIVE_BACK 的既有模式）：Hook 侧跑在 systemui/launcher
@@ -360,9 +360,9 @@ data class CseConfig(
         const val KEY_UNLOCK_ANIM_ENABLED = "unlock_anim_enabled"
 
         /**
-         * v283 旧键（Int 三档）：0=OFF / 1=ColorOS / 2=Pixel。
+         * 旧键（Int 三档）：0=OFF / 1=ColorOS / 2=Pixel。
          *
-         * v285 改为布尔单开关后仅做**一次性迁移**：读不到新键时读旧键，
+         * 仅做**一次性迁移**：读不到新键时读旧键，
          * OFF → false，其余（含 Pixel 档）→ true，迁移后写回新键。
          *
          * 公开（而非 private）是因为 [ConfigStore.read] 在 companion 外读它；
@@ -373,11 +373,11 @@ data class CseConfig(
         /** 默认关闭。 */
         const val UNLOCK_ANIM_ENABLED_DEFAULT = false
 
-        // ---- v330：图标动态圆角 ----
+        // ---- 图标动态圆角 ----
         const val KEY_ICON_DYNAMIC_RADIUS_ENABLED = "icon_dynamic_radius_enabled"
         const val ICON_DYNAMIC_RADIUS_ENABLED_DEFAULT = false
 
-        // ---- v292：解锁动画可调参数键与默认值（与 Hook 侧逐字同步）----
+        // ---- 解锁动画可调参数键与默认值（与 Hook 侧逐字同步）----
         const val KEY_UNLOCK_ENTER_ENABLED = "unlock_enter_enabled"
         const val KEY_UNLOCK_START_SCALE = "unlock_anim_start_scale"
         const val KEY_UNLOCK_RING_COUNT = "unlock_anim_ring_count"
@@ -409,24 +409,23 @@ data class CseConfig(
         const val UNLOCK_TRANS_FACTOR_MIN = 0
         const val UNLOCK_TRANS_FACTOR_MAX = 300
 
-        /** 预测返回总开关（v153+）。 */
+        /** 预测返回总开关。 */
         const val KEY_PREDICTIVE_BACK = "predictive_back"
 
-        /** 预返回背景模糊总开关（v239+）：关闭 = 不建模糊层，组内子项置灰。 */
+        /** 预返回背景模糊总开关：关闭 = 不建模糊层，组内子项置灰。 */
         const val KEY_PB_BG_BLUR_ENABLED = "pb_bg_blur_enabled"
 
-        /** 预测返回背景模糊半径上限（v194+，K6）。 */
+        /** 预测返回背景模糊半径上限。 */
         const val KEY_PB_BG_BLUR = "pb_bg_blur"
-        /** 分层模糊：type=2 前台 activity 独立一层（v208+，K6）。 */
+        /** 分层模糊：type=2 前台 activity 独立一层。 */
         const val KEY_PB_LAYER_BLUR = "pb_layer_blur"
 
         /**
-         * v255：预返回背景模糊的**默认半径**（dp）。
+         * 预返回背景模糊的**默认半径**（dp）。
          *
-         * 背景：v239 把「预返回背景模糊」从滑块改为开关，但半径 `pb_bg_blur`
-         * 的默认值仍是 0。Hook 侧 `pbBlurSetting()` 为 0 时 `pbBlurSetup` /
-         * `pbLayerBlurCreate` 会**首行直接 return false**，于是用户「打开开关
-         * 也完全没有模糊」，且无任何可见反馈（日志 `blur_skip_* reason=setting_0`）。
+         * 默认取 60dp 而非 0：Hook 侧 `pbBlurSetting()` 为 0 时 `pbBlurSetup` /
+         * `pbLayerBlurCreate` 会**首行直接 return false**，用户打开开关也会完全没有模糊，
+         * 且无任何可见反馈（日志 `blur_skip_* reason=setting_0`）。
          *
          * 取 60dp（0~200 区间的中低位）：开箱即有明显模糊，又不过分夸张。
          */
@@ -473,7 +472,7 @@ data class CseConfig(
         const val KEY_CUSTOM_BG_COLOR_NIGHT = "custom_bg_color_night"
 
         const val KEY_SHOW_LAUNCHER_ICON = "show_launcher_icon"
-        /** v298：备用桌面图标（四叶草 + CSE）。 */
+        /** 备用桌面图标（四叶草 + CSE）。 */
         const val KEY_USE_BACKUP_ICON = "use_backup_icon"
         const val KEY_ENABLE_HOT_START_SPLASH = "enable_hot_start_splash"
         const val KEY_MIN_SPLASH_SHOW_ENABLED = "min_splash_show_enabled"
@@ -549,7 +548,7 @@ class ConfigStore(context: Context) {
     }
 
     fun read(): CseConfig = CseConfig(
-        // v338：总开关已删除，模块始终启用；force_native 键仅保留兼容不再读取。
+        // 模块始终启用；force_native 键仅保留兼容，实际不读取。
         masterSwitch = true,
         disablePreview = repo.getBoolean(CseConfig.KEY_DISABLE_PREVIEW, false),
         drawRoundCorner = repo.getBoolean(CseConfig.KEY_DRAW_ROUND_CORNER, false),
@@ -563,7 +562,7 @@ class ConfigStore(context: Context) {
         replaceIcon = repo.getBoolean(CseConfig.KEY_REPLACE_ICON, false),
         aospTransition = repo.getBoolean(CseConfig.KEY_AOSP_TRANSITION, false),
         unlockAnimEnabled = run {
-            // v285：三档 Int → 布尔。新键存在 → 直接读；否则按 v283 旧键迁移
+            // 三档 Int → 布尔。新键存在 → 直接读；否则按 旧键迁移
             // （OFF→false，ColorOS/Pixel 档→true）。Hook 侧 CoSSplashModule 同步
             // 同一套解析（远程偏好里同样可能只剩旧键），两边永远一致。
             if (repo.contains(CseConfig.KEY_UNLOCK_ANIM_ENABLED)) {
@@ -709,7 +708,7 @@ class ConfigStore(context: Context) {
             value.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
         )
 
-    // ---- v455：应用获取 SplashScreen 界面的独立作用域 ----
+    // ---- 应用获取 SplashScreen 界面的独立作用域 ----
     fun setSplashAcquireScopeMode(value: String) =
         update(
             CseConfig.KEY_SPLASH_ACQUIRE_SCOPE_MODE,
@@ -723,7 +722,7 @@ class ConfigStore(context: Context) {
             value.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
         )
 
-    // ---- v494：强制显示遮罩（写入即同步到 system_server 的远程偏好）----
+    // ---- 强制显示遮罩（写入即同步到 system_server 的远程偏好）----
     fun setForceShowSplashEnabled(value: Boolean) =
         update(CseConfig.KEY_FORCE_SHOW_SPLASH_ENABLED, value)
 
@@ -764,15 +763,15 @@ class ConfigStore(context: Context) {
 
     fun setAospTransition(value: Boolean) = update(CseConfig.KEY_AOSP_TRANSITION, value)
 
-    /** v285：写仿 Pixel 进入桌面动画开关。 */
+    /** 写仿 Pixel 进入桌面动画开关。 */
     fun setUnlockAnimEnabled(value: Boolean) =
         update(CseConfig.KEY_UNLOCK_ANIM_ENABLED, value)
 
-    /** v330：写图标动态圆角开关（hook 侧每次动画实时重读）。 */
+    /** 写图标动态圆角开关（hook 侧每次动画实时重读）。 */
     fun setIconDynamicRadiusEnabled(value: Boolean) =
         update(CseConfig.KEY_ICON_DYNAMIC_RADIUS_ENABLED, value)
 
-    /** v292：写解锁动画可调参数（滑条实时生效，hook 侧每次解锁实时重读）。 */
+    /** 写解锁动画可调参数（滑条实时生效，hook 侧每次解锁实时重读）。 */
     fun setUnlockEnterEnabled(value: Boolean) =
         update(CseConfig.KEY_UNLOCK_ENTER_ENABLED, value)
     fun setUnlockStartScale(value: Int) = update(CseConfig.KEY_UNLOCK_START_SCALE, value)
@@ -784,7 +783,7 @@ class ConfigStore(context: Context) {
     fun setUnlockTransFactor(value: Int) = update(CseConfig.KEY_UNLOCK_TRANS_FACTOR, value)
     fun setPredictiveBack(value: Boolean) = update(CseConfig.KEY_PREDICTIVE_BACK, value)
 
-    /** v239：预返回背景模糊总开关。 */
+    /** 预返回背景模糊总开关。 */
     fun setPbBgBlurEnabled(value: Boolean) = update(CseConfig.KEY_PB_BG_BLUR_ENABLED, value)
 
     /** 设置预测返回背景模糊半径上限（0 = 关闭）。 */
@@ -897,7 +896,7 @@ class ConfigStore(context: Context) {
     fun setPinM3eEnabled(value: Boolean) =
         update(CseConfig.KEY_PIN_M3E_ENABLED, value)
 
-    // ── v518：应用 UI 主题（纯本地状态，不同步 Hook 进程）──
+    // ── 应用 UI 主题（纯本地状态，不同步 Hook 进程）──
     fun setUiTheme(value: Int) {
         repo.setInt(CseConfig.KEY_UI_THEME, value.coerceIn(CseConfig.UI_THEME_M3E, CseConfig.UI_THEME_COUI), syncRemote = false)
         _state.value = read()
@@ -908,13 +907,13 @@ class ConfigStore(context: Context) {
         _state.value = read()
     }
 
-    /** v552：写启动自动检查更新开关（纯本地偏好，不同步 Hook 进程）。 */
+    /** 写启动自动检查更新开关（纯本地偏好，不同步 Hook 进程）。 */
     fun setAutoCheckUpdate(value: Boolean) {
         repo.setBoolean(CseConfig.KEY_AUTO_CHECK_UPDATE, value, syncRemote = false)
         _state.value = read()
     }
 
-    /** v556：标记启动引导已完成 / 重置为未完成（纯本地，不同步 Hook）。 */
+    /** 标记启动引导已完成 / 重置为未完成（纯本地，不同步 Hook）。 */
     fun setSetupWizardDone(value: Boolean) {
         repo.setBoolean(CseConfig.KEY_SETUP_WIZARD_DONE, value, syncRemote = false)
         _state.value = read()
@@ -930,7 +929,7 @@ class ConfigStore(context: Context) {
     }
 
     /**
-     * v298：备用桌面图标开关（仅持久化 UI 态；
+     * 备用桌面图标开关（仅持久化 UI 态；
      * 实际桌面切换见 LauncherIconController.setBackupIcon）。
      */
     fun setUseBackupIcon(value: Boolean) {

@@ -4,10 +4,10 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.data
  * 极简 SQLite 只读解析（**不含任何 Android 依赖**，可在 JVM 上直接单测）。
  *
  * ## 为什么需要它
- * v317 的「云漾」冲突检测要用 root 去读 LSPosed 的模块数据库
+ * 的「云漾」冲突检测要用 root 去读 LSPosed 的模块数据库
  * `/data/adb/lspd/config/modules_config.db`（0700，普通 App 无权访问）判断
  * 某个模块是否 `enabled=1`。设备上的 shell **没有** `sqlite3` 命令行
- * （Android 从 Oreo 起就不再随 ROM 提供），而把完整的 SQLite 引擎塞进 App
+ * （Android 自 Oreo 起不再随 ROM 提供），而把完整的 SQLite 引擎塞进 App
  * 显然太重。
  *
  * 好在 LSPosed 的 db 只有几百 KB，且我们只关心「有没有某行、某列是不是 1」，
@@ -88,7 +88,7 @@ internal object SqliteRawReader {
      * （`daemon/.../service/ConfigManager.java:180` 的 OpenParams），所以
      * **主库文件里的页可能是旧的** —— 用户在 manager 里刚勾选「启用」的那一行，
      * 此刻多半还躺在 `modules_config.db-wal` 里等着未来某次 checkpoint。
-     * 直接解析主库，读到的就是启用之前的快照（v317 r3 漏判的根因）。
+     * 直接解析主库，读到的就是启用之前的快照。
      *
      * ## 格式与合并规则
      * WAL 文件 = 32B 文件头 + N 个 frame(24B 帧头 + pageSize 数据)。

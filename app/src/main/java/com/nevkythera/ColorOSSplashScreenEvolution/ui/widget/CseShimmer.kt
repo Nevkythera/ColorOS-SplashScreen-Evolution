@@ -22,12 +22,11 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalSystemMonetColo
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 扫光节奏常量（Wear OS M3 `placeholderShimmer` 行为移植，v548）。
+ * 扫光节奏常量（Wear OS M3 `placeholderShimmer` 行为移植，）。
  *
- * v551：**不再有全局帧时钟**。`Modifier.cseShimmer` 现在用
- * [rememberInfiniteTransition] 自行播放 —— 每个实例从它第一次显示起就从 0 开始，
- * 相位不再由 `SystemClock` / `withFrameMillis` 的绝对时间决定。这样"显示即从 0
- * 开始"，也避免多实例因挂载时刻不同而相位错乱。
+ * 自驱相位：`Modifier.cseShimmer` 用 [rememberInfiniteTransition] 自行播放 ——
+ * 每个实例从它第一次显示起就从 0 开始，相位不依赖 `SystemClock` / `withFrameMillis`
+ * 的绝对时间。这样"显示即从 0 开始"，也避免多实例因挂载时刻不同而相位错乱。
  *
  * 节奏：800ms 扫光 + 2000ms 静止（周期 2800ms）。导出 [PERIOD_MS] 供页面在
  * "结果过早返回"时决定要等多久再显示正文（至少跑完一轮扫光）。
@@ -39,7 +38,7 @@ object CseShimmerClock {
 }
 
 /**
- * 扫光条取色（v548）：
+ * 扫光条取色：
  * - M3E（本身即系统莫奈取色）：跟随 `MaterialTheme.colorScheme.primary`，浅色档为深色、深色档为浅色；
  * - COUI + 莫奈开启：跟随系统莫奈 primary（`LocalSystemMonetColors`），深浅自适应；
  * - COUI 非莫奈：中性色（浅色档深灰、深色档白），不带色相。
@@ -60,9 +59,9 @@ fun cseShimmerHighlight(): Color {
  * 斜向柔光扫过卡片：亮带中心从 -w 匀速扫到 2w（两端都在可视区外，循环重启动时跳变不可见），
  * 静止间隔内只留原内容、不画亮带。
  *
- * v551 两点改动：
- *  1. **显示即从 0 开始**：改用 [rememberInfiniteTransition] 自驱，不再读全局帧时钟；
- *  2. **亮带单独按形状绘制**：把亮带渐变直接填充进 `shape` 生成的圆角路径，不再套住整条
+ * 两点实现要点：
+ *  1. **显示即从 0 开始**：用 [rememberInfiniteTransition] 自驱，不读全局帧时钟；
+ *  2. **亮带单独按形状绘制**：把亮带渐变直接填充进 `shape` 生成的圆角路径，不套住整条
  *     modifier 链 —— 正文列表文字不会被卡片圆角裁切（用户明确要求），而扫光本身被圆角裁切。
  */
 @Composable

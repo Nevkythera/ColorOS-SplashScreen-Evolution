@@ -18,7 +18,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
 /**
- * 独立的「检查更新」Activity（v538）。
+ * 独立的「检查更新」Activity。
  *
  * 从关于页「检测更新」入口进入。控制器在本 Activity 内创建、随页面存活：
  * 进入页面不自动请求 GitHub（避免每次进入都消耗 API 额度），
@@ -26,7 +26,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
  */
 class UpdateActivity : ComponentActivity() {
 
-    /** v544：供 onResume 清理已安装的安装包（Compose 内的 controller 实例）。 */
+    /** 供 onResume 清理已安装的安装包（Compose 内的 controller 实例）。 */
     private var pendingController: UpdateController? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -35,7 +35,7 @@ class UpdateActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // v544：从系统安装器返回后清理已安装的安装包（拉起时只标记，不在响应中删）。
+        // 从系统安装器返回后清理已安装的安装包（拉起时只标记，不在响应中删）。
         pendingController?.cleanupPendingInstallFile()
     }
 
@@ -51,8 +51,7 @@ class UpdateActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
-                // v551：扫光改为 Modifier.cseShimmer 自驱（显示即从 0 开始），
-                // 不再需要全局帧时钟宿主。
+                // 扫光由 Modifier.cseShimmer 自驱，显示即从 0 开始。
                 val scope = rememberCoroutineScope()
                 val version = remember {
                     runCatching {

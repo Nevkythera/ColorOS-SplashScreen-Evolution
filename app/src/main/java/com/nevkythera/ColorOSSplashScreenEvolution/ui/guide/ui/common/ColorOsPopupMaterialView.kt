@@ -103,7 +103,7 @@ internal fun addOplusSmoothRoundRect(
 }.getOrDefault(false)
 
 /**
- * v556：外观预览弹窗材质。
+ * 外观预览弹窗材质。
  *
  * 原版依赖 ONextBox 私有的 `ColorOsSpotlightRenderer` / ShadowEdge RuntimeShader，
  * 这里只保留预览必需的圆角、描边与 Oplus 平滑圆角路径；引导流程不需要完整弹窗运动材质。

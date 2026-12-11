@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * v556：引导页 Root 检测桥（严格复刻 ONextBox C17 引导的页面契约，
+ * 引导页 Root 检测桥（严格复刻 ONextBox C17 引导的页面契约，
  * 底层改用 CSE 自己的 su 探测，不引入 libsu）。
  */
 enum class RootAccessState {

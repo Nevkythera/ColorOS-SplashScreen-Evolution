@@ -20,7 +20,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 import kotlin.math.roundToInt
 
 /**
- * 「进入桌面动画」三级页（v292 新增，宿主 [com.Nevkythera.ColorOSSplashScreenEvolution.LauncherEnterAnimActivity]）。
+ * 「进入桌面动画」三级页（，宿主 [com.Nevkythera.ColorOSSplashScreenEvolution.LauncherEnterAnimActivity]）。
  *
  * 页面结构（与其他二级页同范式：高亮门控卡 + 分组拼接卡）：
  * ```
@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * └──────────────────────────────────────────────┘
  * ```
  *
- * 曲线 v292 起固定为陡减速（快→慢）贝塞尔 `(0.1, 1, 0.2, 1)`，不再提供选择。
+ * 曲线固定为陡减速（快→慢）贝塞尔 `(0.1, 1, 0.2, 1)`，不提供选择。
  *
  * ### 热重载
  *

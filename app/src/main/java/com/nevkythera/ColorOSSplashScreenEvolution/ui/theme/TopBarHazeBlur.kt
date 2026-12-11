@@ -67,6 +67,5 @@ fun topBarHazeProgressive(): HazeProgressive.LinearGradient =
         endIntensity = 0f,
     )
 
-// v565：底栏已改为单片均匀模糊（blurEffect 的 progressive 保持默认 null），
-// 原先的 navBarHazeProgressive 渐变蒙版已无调用方，删除。
-// 顶栏的 topBarHazeProgressive 仍在使用，HazeProgressive / EaseIn import 保留。
+// 底栏用单片均匀模糊（blurEffect 的 progressive 保持默认 null）；
+// 顶栏用 topBarHazeProgressive 渐变蒙版，HazeProgressive / EaseIn import 由此保留。

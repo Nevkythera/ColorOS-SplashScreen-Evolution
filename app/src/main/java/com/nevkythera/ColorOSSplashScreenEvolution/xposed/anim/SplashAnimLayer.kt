@@ -10,7 +10,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * v491：自定义动画层的宿主 View + 生命周期桥接。
+ * 自定义动画层的宿主 View + 生命周期桥接。
  *
  * 一个 [SplashAnimLayer] 挂在一次 splash 的 `SplashScreenView` 上，职责只有四件：
  *  1. 给所有 [SplashAnimEffect] 提供统一的绘制容器（效果按需往里 addView / 自绘）；
@@ -144,7 +144,7 @@ class SplashAnimLayer internal constructor(
 }
 
 /**
- * v491：外部（CoSSplashModule）唯一需要打交道的入口。
+ * 外部（CoSSplashModule）唯一需要打交道的入口。
  *
  * 三段调用：
  *  - [attach]：splash 视图装饰出口（applyIconDecor）；
@@ -184,7 +184,7 @@ object SplashAnimHost {
         synchronized(lock) {
             val existing = findLayer(view)
             if (existing != null) {
-                // v492：clear() 只释放资源、不主动 removeView（跨线程不安全），
+                // clear() 只释放资源、不主动 removeView（跨线程不安全），
                 // 所以「已释放」的层即使 config 相同也必须重建，否则切回默认
                 // 再重新开启时会一直复用一个已被 release 的死层。
                 if (!existing.isReleased && existing.config == config) return

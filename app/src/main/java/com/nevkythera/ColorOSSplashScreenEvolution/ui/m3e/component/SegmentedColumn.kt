@@ -206,14 +206,14 @@ fun BaseWidget(
      * 左右参差 —— 即"图标/开关错位"。
      *
      * 置 true（**默认**）时无图标也占一个 [iconSize] 宽的空槽，让标题与同列
-     * 有图标的卡片严格左对齐 —— 与旧版卡片（无图标时 `Spacer(24.dp)`）一致；
+     * 有图标的卡片严格左对齐 —— 无图标时用 `Spacer(24.dp)`；
      * 置 false 时文字顶左，与 Amalor 的无图标卡片一致。
      */
     reserveLeadingSlot: Boolean = true,
     /**
-     * 卡片内容区的四周内边距。**默认 16.dp（旧版卡片的 `padding(16.dp)`）**。
+     * 卡片内容区的四周内边距。**默认 `padding(16.dp)`**。
      *
-     * 两行卡片（如拖拽条）的首行需要收紧上下边距（旧版为 top 12 / bottom 4，
+     * 两行卡片（如拖拽条）的首行需要收紧上下边距（单行 top 12 / bottom 4，
      * 因为下方那一行自带 bottom 8），此时由调用方覆盖。
      */
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -275,8 +275,8 @@ fun BaseWidget(
             .background(containerColor)
             .then(clickableModifier)
             .then(if (enabled) Modifier else Modifier.semantics { disabled() })
-            // 四周 16.dp（旧版卡片的 padding(16.dp)）；不再额外设最小高度，
-            // 卡片高度由内容决定 —— 与旧版一致（单行卡片自然就是 56dp）。
+            // 四周 16.dp（padding(16.dp)）；不额外设最小高度，
+            // 卡片高度由内容决定（单行卡片自然就是 56dp）。
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +317,7 @@ fun BaseWidget(
                 }
                 trailingHeadline?.invoke()
             }
-            // 说明文字与标题之间**不加额外间距**（旧版就是 Column 直接堆叠），
+            // 说明文字与标题之间**不加额外间距**（Column 直接堆叠），
             // 纵向留白全部由 [contentPadding] 承担。
             if (description != null) {
                 Text(

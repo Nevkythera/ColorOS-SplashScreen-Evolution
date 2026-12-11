@@ -53,8 +53,8 @@ private val GAP = 8.dp
  *   （放进 `horizontalScroll`、或放进没有 `weight` 的 `Row` 时，
  *   `constraints.maxWidth` 就等于 `Constraints.Infinity`）。
  *
- *   `SubcomposeLayout` 探固有宽度的做法上一版试过，**直接导致应用闪退**：
- *   `Constraints.Infinity == Int.MAX_VALUE`，它与 density 相乘或与其它尺寸相加
+ *   `SubcomposeLayout` 探固有宽度不可用：`Constraints.Infinity == Int.MAX_VALUE`，
+ *   它与 density 相乘或与其它尺寸相加
  *   后截断成 `int` 会**变成负数**，随即抛
  *   `IllegalArgumentException: width must be >= 0`。
  */
@@ -117,7 +117,7 @@ fun ChoiceWidget(
     val contentAlpha = if (enabled) 1f else 0.38f
     val effectiveIconRes = if (LocalHideItemIcon.current) null else iconRes
 
-    // v524：完全照搬 COUI 官方 OverlayDropdownPreference —— BasicComponent 行 +
+    // 完全照搬 COUI 官方 OverlayDropdownPreference —— BasicComponent 行 +
     // DropdownValueText + DropdownArrowEndAction + OverlayDropdownPopup。宿主是 AppTheme 的
     // COUI Scaffold popup host，自带 COUI 17 背板模糊 / 阴影边缘光 / 触摸聚光 / 弹簧拖拽
     // 动效 / 精确点击锚点 / 选中态原生勾选动画。仍是裸行（不套 Card），由外层

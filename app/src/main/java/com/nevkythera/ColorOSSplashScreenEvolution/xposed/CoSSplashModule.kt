@@ -69,18 +69,18 @@ class CoSSplashModule : XposedModule() {
         const val TAG = "CSE"
 
         /**
-         * v431：构建指纹。日志里必须能区分到底加载的是哪个构建——
-         * 每次递增 versionCode 时同步改这里（v470 起恢复同步维护）。
+         * 构建指纹。日志里必须能区分到底加载的是哪个构建——
+         * 每次递增 versionCode 时同步改这里。
          */
         const val BUILD_CODE = 553
 
         /**
-         * v425：解锁淡出时序。密码盘先 requestUnlockFade（260ms 纯 alpha 淡出），
+         * 解锁淡出时序。密码盘先 requestUnlockFade（260ms 纯 alpha 淡出），
          * 遮罩延迟到它结束后再 fadeOut，避免"键盘没走完遮罩先撤"的断层。
          */
         const val SCRIM_POST_UNLOCK_DELAY_MS = 280L
 
-        // ==================== v252：安卓版本分支 ====================
+        // ==================== 安卓版本分支 ====================
         //
         // ColorOS 17（安卓 17，SDK 37）把预测返回（预返回）动画链路**整体重构**了。
         // 反编译 `SystemUI_17.99.02` 与 `SystemUI_16.99.12` 逐类对比（dexdump），
@@ -92,7 +92,7 @@ class CoSSplashModule : XposedModule() {
         //     第 6 参 float→float[4] 圆角数组，并追加第 8 参 parent SurfaceControl。
         //     （两代都另有 5 参 `(Rect,I,Transaction,I,I)` 重载，仅委托大重载，
         //      传 null Rect / null 圆角 / null parent。）
-        //     v352：K5 的重载筛选据此按 PB_ANDROID_17 分流选 8/7 参。
+        //     K5 的重载筛选据此按 PB_ANDROID_17 分流选 8/7 参。
         //  ② CrossActivityBackAnimation#<init> 由 5 参变 6 参（追加 Optional
         //     bubbleController）。
         //  ③ DefaultCrossActivityBackAnimation#<init> 由 1 种变 2 种（均追加
@@ -123,7 +123,7 @@ class CoSSplashModule : XposedModule() {
         const val PROCESS_SYSTEMUI = "com.android.systemui"
 
         /**
-         * v283：系统桌面进程（ColorOS 17 的 Launcher）。
+         * 系统桌面进程（ColorOS 17 的 Launcher）。
          *
          * 「还原 Pixel Launcher 锁屏进入桌面动画」的唯一作用域 —— 整条 FastUnlock
          * 动画链（`FastUnlockManager` → `KeyGuardDismissedService` →
@@ -150,7 +150,7 @@ class CoSSplashModule : XposedModule() {
         const val EXIT_MODE_DIFFUSE = 1
         const val EXIT_MODE_DISSOLVE = 2
 
-        // ---- v285：仿 Pixel 进入桌面动画（仅 com.android.launcher 进程）----
+        // ---- 仿 Pixel 进入桌面动画（仅 com.android.launcher 进程）----
         //
         // 曲线出处——用户要求「按 pixellauncher 来，不要猜」，全部逐字取自 AOSP：
         //
@@ -210,7 +210,7 @@ class CoSSplashModule : XposedModule() {
         /**
          * workspace/dragLayer 起始缩放。
          *
-         * v290 起**恒为 1.0**（整层不再缩放）。原因：v290 把「缩放 + 向中心
+         * **恒为 1.0**（整层不缩放）。原因：把「缩放 + 向中心
          * 收缩」整体下放给逐图标（见 [PIXEL_STAGGER_START_SCALE]），整层若仍
          * 以 dragLayer 默认 pivot (0,0)（左上角）做 0.9→1.0，会与逐图标的
          * 「绕屏幕中心收缩」叠加成错误的合成变换（且壁纸/搜索栏会被无谓缩放）。
@@ -236,7 +236,7 @@ class CoSSplashModule : XposedModule() {
          */
         const val PIXEL_UNLOCK_START_DELAY_MS = 100L
 
-        // ---- v288：逐图标错峰落位（staggered drop-in，从下往上浮 + 淡入）----
+        // ---- 逐图标错峰落位（staggered drop-in，从下往上浮 + 淡入）----
         //
         // 需求来源：用户提供的 Pixel 实机解锁录屏 —— 「屏幕四周图标最先播放
         // 动画，慢慢轮到屏幕中央播放」。量化取证（3×3 网格分区，相对终态帧的
@@ -264,28 +264,28 @@ class CoSSplashModule : XposedModule() {
          * 逐图标落位的位移量（dp），方向为**从下往上**：起始 translationY =
          * +15dp（图标在终态下方），动画上浮回 0。
          *
-         * 方向由用户确认（v287 的「从上落下」被否，v288 改为从下往上）。量级与
+         * 方向由用户确认。量级与
          * [PIXEL_UNLOCK_START_TRANSLATION_DP] 同值（15dp）—— AOSP 的解锁
-         * 落位位移就是 15dp，只是 v288 起这 15dp **整体下放给逐图标**（方向
-         * 反过来），整层不再做 translationY，详见
+         * 落位位移就是 15dp，只是 这 15dp **整体下放给逐图标**（方向
+         * 反过来），整层不做 translationY，详见
          * [replaceUnlockAnimWithPixelReveal] ② 的注释。
          * 与 AOSP `swipe_up_max_workspace_trans_y = -60dp`
          * （StaggeredWorkspaceAnim 的逐图标位移量级）同档、更保守。
          *
-         * v290：**方向再次被否**。用户要的是「以屏幕中心为锚点，由偏中心位置
-         * 非线性位移 + 放大到原位」，即所有图标从**屏幕中心方向**收缩处向
-         * 外扩散 —— 不是统一的下方。位移量改由 [PIXEL_STAGGER_START_SCALE]
+         * 当前位移以屏幕中心为锚点，由偏中心位置
+         * 非线性位移 + 放大到原位，即所有图标从**屏幕中心方向**收缩处向
+         * 外扩散 —— 不是统一的下方。位移量由 [PIXEL_STAGGER_START_SCALE]
          * 与「图标中心到屏幕中心的距离」相乘得出（中心的图标几乎不动、
-         * 边角的图标位移最大），不再用固定 dp。本常量保留仅作文档与回退。
+         * 边角的图标位移最大），不用固定 dp。本常量保留仅作文档与回退。
          */
         const val PIXEL_STAGGER_TRANS_DP = 15f
 
         /**
-         * 逐图标缩放的**起始**倍率（v290 新增，0 = 完全消失，1 = 原始大小）。
+         * 逐图标缩放的**起始**倍率。
          *
-         * 用户 v290 反馈：v289「图标几乎无缩放，所有图标从下往上淡入」不像
+         * 用户 反馈：「图标几乎无缩放，所有图标从下往上淡入」不像
          * Pixel。期望的是 **以屏幕中心为锚点，由偏中心位置非线性位移和放大
-         * 到原来的位置**。这在数学上等价于「绕屏幕中心做一次 s0 → 1 的刚体
+         * 到原位**。这在数学上等价于「绕屏幕中心做一次 s0 → 1 的刚体
          * 缩放」，落到单个图标上就是两件事同时发生：
          *   - `scaleX/scaleY = base × (s0 + (1-s0)×p)`（图标自身由小变大）
          *   - `translationX/Y = base − (1−s0) × (图标中心 − 屏幕中心) × (1−p)`
@@ -302,9 +302,9 @@ class CoSSplashModule : XposedModule() {
         /**
          * 错峰层数（**离散的环**，对应官方命名里的 ring）。
          *
-         * v288 用的是**连续**渐变（delay = MAX × (1-r)），实测相邻格只差几十
+         * 用的是**连续**渐变（delay = MAX × (1-r)），实测相邻格只差几十
          * ms，肉眼看起来是「一片一起动」而不是「一层一层推进」—— 用户反馈
-         * 「没有逐层动画 / 不明显」。v289 改为按半径离散分成 [本值] 个环，
+         * 「没有逐层动画 / 不明显」。实现按半径离散分成 [本值] 个环，
          * 每环一个固定延迟，层与层之间是**台阶**而非斜坡，推进感才出得来。
          * 与 ColorOS 原生分 5 组的做法同构（原生也是离散分组，只是方向相反）。
          */
@@ -316,7 +316,7 @@ class CoSSplashModule : XposedModule() {
          * 取值的关键不是绝对大小，而是它与 [PIXEL_STAGGER_FADE_MS] 的比值：
          * 单图标淡入越短、步进越大，同一时刻正在淡入的环数越少，「波纹」
          * 越清晰。70ms 步进配 130ms 淡入 → 同时只有约 2 环在亮，推进看得见；
-         * v288 的 50ms 步进配 500ms 淡入 → 同时有 10 环在亮，就是一片一起亮。
+         * 的 50ms 步进配 500ms 淡入 → 同时有 10 环在亮，就是一片一起亮。
          */
         const val PIXEL_STAGGER_RING_DELAY_MS = 70L
 
@@ -327,8 +327,8 @@ class CoSSplashModule : XposedModule() {
         const val PIXEL_STAGGER_MAX_DELAY_MS = 280L
 
         /**
-         * 单个图标落位的时长（ms）。v288 是 500，与 150ms 的错峰窗口相比太长，
-         * 波纹被摊平；v289 缩到 260，错峰窗口（280ms）已**大于**单图标时长，
+         * 单个图标落位的时长（ms）。是 500，与 150ms 的错峰窗口相比太长，
+         * 波纹被摊平；缩到 260，错峰窗口（280ms）已**大于**单图标时长，
          * 于是相邻环在时间上几乎不重叠，「一层一层推进」才看得出来。
          * 与 AOSP `StaggeredWorkspaceAnim.DURATION_MS = 250` 同档。
          */
@@ -337,7 +337,7 @@ class CoSSplashModule : XposedModule() {
         /**
          * 图标淡入时长（ms），**独立于位移时长**。
          *
-         * v288 让淡入与位移同为 500ms（照抄 AOSP `StaggeredWorkspaceAnim` 的
+         * 让淡入与位移同为 500ms（照抄 AOSP `StaggeredWorkspaceAnim` 的
          * 「同 duration」），用户反馈「淡入时间过长」。AOSP 里也有淡入快于
          * 位移的先例 —— `ScalingWorkspaceRevealAnim`：
          * `FADE_DURATION_MS = 200`、`clampToProgress(LINEAR, 0f, fadeClamp)`，
@@ -397,7 +397,7 @@ class CoSSplashModule : XposedModule() {
             "com.android.wm.shell.startingsurface.SplashscreenContentDrawer"
 
         /**
-         * v496：OPlus「应用界面截图快照（Surface Preview）」白名单控制器，
+         * OPlus「应用界面截图快照（Surface Preview）」白名单控制器，
          * 位于 system_server（oplus-services / classes3.dex）。
          *
          * 真机日志 TAG 是 `StartingSurfacePreviewPolicy`（且 listener 对象的
@@ -480,7 +480,7 @@ class CoSSplashModule : XposedModule() {
             "com.android.wm.shell.back.BackAnimationBackground"
 
         /**
-         * K7【v260 · C17 模糊半径失效】`COUI Material` 状态总管。
+         * K7【· C17 模糊半径失效】`COUI Material` 状态总管。
          *
          * **仅 ColorOS 17 存在**（反编译 SystemUI_17.99.02 实证；SystemUI_16.99.12
          * 中该类完全不存在，grep 计数为 0）。它统一治理「材质」类效果，其中
@@ -557,28 +557,28 @@ class CoSSplashModule : XposedModule() {
         // 正常情况下 readRemoteConfig() 会在 onModuleLoaded / onPackageReady 阶段
         // 从 LSPosed 远程偏好（cse_prefs）读取用户实际设置并覆盖它们。
         //
-        // 本次大改：
-        //  - FORCE_NATIVE 升级为「总开关」，所有功能 Hook 前必须先验证它；
-        //  - ripple 不再独立，跟随总开关（E 层用 FORCE_NATIVE 控制）；
+        // 当前各功能的门控关系：
+        //  - FORCE_NATIVE 是总开关，所有功能 Hook 前必须先验证它；
+        //  - ripple 跟随总开关（E 层用 FORCE_NATIVE 控制）；
         //  - 新增图标（绘制圆角 / 缩小 / 替换获取方式）与背景（替换颜色）配置。
         @Volatile
         var FORCE_NATIVE = true
 
-        // ---- v338：作用域（splashscreen 白/黑名单）----
+        // ---- 作用域（splashscreen 白/黑名单）----
         /** "whitelist" = 仅集合内接管；"blacklist" = 仅集合外接管。 */
         @Volatile var SCOPE_MODE = SCOPE_MODE_BLACKLIST
         @Volatile var SCOPE_PACKAGES: Set<String> = HashSet()
 
-        // ---- v455：「应用获取 SplashScreen 界面」的独立作用域 ----
+        // ---- 「应用获取 SplashScreen 界面」的独立作用域 ----
         // keep_splash_in_shell（isCopyable → false）专用门控，与模块总作用域互不干扰。
-        // v456 语义：黑名单 = **阻止名单** ——
+        // 语义：黑名单 = **阻止名单** ——
         //   blacklist（默认）= 仅集合内应用被阻断（拿不到 SplashScreenView），
         //                      其余正常获取；空名单 = 功能关闭；
         //   whitelist        = 仅集合内应用允许获取，其余全部阻断。
         @Volatile var SPLASH_ACQUIRE_SCOPE_MODE = SCOPE_MODE_BLACKLIST
         @Volatile var SPLASH_ACQUIRE_SCOPE_PACKAGES: Set<String> = HashSet()
 
-        // ---- v494：强制显示遮罩（system_server 侧，按名单独立门控）----
+        // ---- 强制显示遮罩（system_server 侧，按名单独立门控）----
         // 与 fnGate() / FORCE_NATIVE 彻底分离：本功能命中与否只看下面这三个值。
         // 默认全关 + 空名单 → validateStartingWindowTheme 恒透传原生结果，
         // 对既有 splash 链路零行为变化。
@@ -587,10 +587,10 @@ class CoSSplashModule : XposedModule() {
         /** 默认开：只认从系统界面发起的启动，抑制应用内中转误弹。 */
         @Volatile var FORCE_SHOW_SPLASH_REDUCE = true
 
-        // v345：作用域读取健康度诊断（只在 debug 日志里用）。
+        // 作用域读取健康度诊断（只在 debug 日志里用）。
         @Volatile var scopePrefsFailCount = 0
         @Volatile var scopeConfigVersion = 0
-        /** v347：包名提取失败累计次数（用于限流日志，见 extractCurrentPackageName）。 */
+        /** 包名提取失败累计次数（用于限流日志，见 extractCurrentPackageName）。 */
         val scopeNoPkgCount = java.util.concurrent.atomic.AtomicLong(0)
 
         @Volatile
@@ -643,7 +643,7 @@ class CoSSplashModule : XposedModule() {
         var LOADING_ANIM_MODE = LOADING_ANIM_NONE
 
         /**
-         * v493：自定义动画层的运行时配置锚点。
+         * 自定义动画层的运行时配置锚点。
          *
          * 恒为 [SplashAnimConfig.DISABLED]（三段全关）。效果实现与设置项已整体
          * 移除，这里只保留接入点：后续重新设计效果时，在 refreshConfigSilently
@@ -783,7 +783,7 @@ class CoSSplashModule : XposedModule() {
         @Volatile
         var ICON_BG_TINT = ICON_BG_TINT_DEFAULT
 
-        /** 染色浓度默认值：比最初的"莫奈中性"档明显，但不至于喧宾夺主。 */
+        /** 染色浓度默认值：比「莫奈中性」档明显，但不至于喧宾夺主。 */
         const val ICON_BG_TINT_DEFAULT = 60
         const val ICON_BG_TINT_MIN = 0
         const val ICON_BG_TINT_MAX = 100
@@ -797,38 +797,38 @@ class CoSSplashModule : XposedModule() {
         /** 远程偏好仓库名，需与 App 侧 XposedRepo.REMOTE_PREFS_NAME 保持一致。 */
         const val REMOTE_PREFS_NAME = "cse_prefs"
 
-        /** v433：设置 App → SystemUI 的 M3E 配置变更广播（与 XposedRepo 侧一致）。 */
+        /** 设置 App → SystemUI 的 M3E 配置变更广播（与 XposedRepo 侧一致）。 */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
 
         const val KEY_FORCE_NATIVE = "force_native"
 
-        // ---- v338：作用域（与 App 侧 ConfigStore 逐字同步）----
+        // ---- 作用域（与 App 侧 ConfigStore 逐字同步）----
         const val KEY_SCOPE_MODE = "scope_mode"
         const val KEY_SCOPE_PACKAGES = "scope_packages"
         const val SCOPE_MODE_WHITELIST = "whitelist"
         const val SCOPE_MODE_BLACKLIST = "blacklist"
 
-        // ---- v455：「应用获取 SplashScreen 界面」独立作用域（与 App 侧逐字同步）----
+        // ---- 「应用获取 SplashScreen 界面」独立作用域（与 App 侧逐字同步）----
         const val KEY_SPLASH_ACQUIRE_SCOPE_MODE = "splash_acquire_scope_mode"
         const val KEY_SPLASH_ACQUIRE_SCOPE_PACKAGES = "splash_acquire_scope_packages"
 
-        // ---- v494：强制显示遮罩（与 App 侧 CseConfig 逐字同步）----
+        // ---- 强制显示遮罩（与 App 侧 CseConfig 逐字同步）----
         const val KEY_FORCE_SHOW_SPLASH_ENABLED = "force_show_splash_enabled"
         const val KEY_FORCE_SHOW_SPLASH_PACKAGES = "force_show_splash_packages"
         const val KEY_FORCE_SHOW_SPLASH_REDUCE = "force_show_splash_reduce"
 
-        // ---- v347：日志限速（见 cseLog）----
+        // ---- 日志限速（见 cseLog）----
         /** 每 [LOG_BUCKET_REFILL_MS] 窗口内允许写出的 INFO/DEBUG 条数。 */
         const val LOG_BUCKET_CAPACITY = 40
         const val LOG_BUCKET_REFILL_MS = 5000L
         /** 每被丢弃多少条补一条 log_throttled 提示。 */
         const val LOG_SUPPRESS_NOTICE_EVERY = 200L
 
-        // ---- v347：多窗口 / 同进程多任务下的身份隔离 ----
+        // ---- 多窗口 / 同进程多任务下的身份隔离 ----
         //
         // 背景：C17 的「双小窗」会让 SystemUI 在**同一进程、几乎同一时刻**为两个
         // 不同应用各建一个启动窗口。而本模块的 splash 状态（当前包名、图标去重标记、
-        // 退出动画标记……）原本是**进程级单例**，第二个窗口一进来就把第一个的状态
+        // 退出动画标记……）若按**进程级单例**处理，第二个窗口一进来就会把第一个的状态
         // 覆盖掉，于是：
         //   · 作用域误判（读到别人的包名）；
         //   · 退出动画 / 最小显示时长按错误的 task 计算 → 遮罩不移除或重复移除；
@@ -857,20 +857,20 @@ class CoSSplashModule : XposedModule() {
         /** 还原 AOSP 过渡动画（附加功能）。 */
         const val KEY_AOSP_TRANSITION = "aosp_transition"
 
-        /** 预测返回总开关（v153+）。 */
+        /** 预测返回总开关。 */
         const val KEY_PREDICTIVE_BACK = "predictive_back"
 
         /** 锁屏 PIN → M3E 键盘开关（默认关）。 */
         const val KEY_PIN_M3E_ENABLED = "pin_m3e_enabled"
 
-        /** v423：锁屏图案 → M3E 点阵开关（默认关）。 */
+        /** 锁屏图案 → M3E 点阵开关（默认关）。 */
         const val KEY_PATTERN_M3E_ENABLED = "pattern_m3e_enabled"
 
-        /** v239 预返回背景模糊总开关：关闭 = 不建任何模糊层（含分层模糊）。 */
+        /** 预返回背景模糊总开关：关闭 = 不建任何模糊层（含分层模糊）。 */
         const val KEY_PB_BG_BLUR_ENABLED = "pb_bg_blur_enabled"
         /** K6 预返回背景模糊半径（0~100 px，0 = 关闭）。 */
         const val KEY_PB_BG_BLUR = "pb_bg_blur"
-        /** v208 分层模糊：type=2 前台 activity 单独一层（默认关）。 */
+        /** 分层模糊：type=2 前台 activity 单独一层（默认关）。 */
         const val KEY_PB_LAYER_BLUR = "pb_layer_blur"
 
         /** 详细日志开关（默认开）。 */
@@ -887,11 +887,11 @@ class CoSSplashModule : XposedModule() {
         var DETAILED_LOG = true
 
         /**
-         * v479：C17 图标工厂诊断探针开关（默认关）。
+         * C17 图标工厂诊断探针开关（默认关）。
          *
          * 调试 OPPO theme 色块期间临时加的 `event=c17_icon_factory` 逐图标探测日志
          * （每次图标 wrap / badge / scale 都会触发，是真正的日志洪流），现在统一收口到
-         * 这个独立开关下。正常运行时保持关闭，日志流不再被污染；以后要复现现象，临时置
+         * 这个独立开关下。正常运行时保持关闭，避免污染日志流；以后要复现现象，临时置
          * true 即可重新打开，与 [DETAILED_LOG] 正交、互不影响。
          */
         @Volatile
@@ -905,20 +905,20 @@ class CoSSplashModule : XposedModule() {
         @Volatile
         var PREDICTIVE_BACK = true
 
-        // ---- v292：解锁动画全量可调参数（UI 滑条实时改，每次解锁实时重读）----
-        // 默认值 = v292 用户调定值。App 侧 CseConfig 持有同名键，两端必须一致。
+        // ---- 解锁动画全量可调参数（UI 滑条实时改，每次解锁实时重读）----
+        // 默认值 = 用户调定值。App 侧 CseConfig 持有同名键，两端必须一致。
 
         /** 总门控：仿 Pixel 桌面动画（L1~L4 全链）。默认开。 */
         @Volatile
         var UNLOCK_ANIM_ENABLED = true
 
-        // ---- v317：打开/退出应用过渡动画 ----
+        // ---- 打开/退出应用过渡动画 ----
         /** 总开关。默认**关**（新功能，需要用户自行确认是否生效）。 */
         @Volatile var ICON_DYNAMIC_RADIUS_ENABLED = false
         /** 曲线：0=Emphasized（Pixel 手感）1=Standard 2=Linear。默认 0。 */
         /** 时长比例（%）。100 = 完全跟随原厂。默认 100。 */
-        /** v319：阻尼档位 0=临界（不回弹）1=轻微回弹 2=原厂。默认 0。 */
-        /** v319：刚度倍率（%）。刚度越大越快（时长约 ∝ 1/√k）。默认 100。 */
+        /** 阻尼档位 0=临界（不回弹）1=轻微回弹 2=原厂。默认 0。 */
+        /** 刚度倍率（%）。刚度越大越快（时长约 ∝ 1/√k）。默认 100。 */
 
         /** 子门控：进入桌面动画（仅 L3 替换体；关 = 放行原生 b.b）。默认开。 */
         @Volatile
@@ -939,12 +939,12 @@ class CoSSplashModule : XposedModule() {
         /** 收缩位移系数（%，100 = 数学精确的绕中心刚体缩放）。默认 150。 */
         @Volatile var UNLOCK_TRANS_FACTOR_PCT = 150
 
-        /** 曲线固定为陡减速（快→慢）贝塞尔，v292 起不再可调。 */
+        /** 曲线固定为陡减速（快→慢）贝塞尔，不可调。 */
         val unlockCurveInterpolator: android.view.animation.Interpolator =
             android.view.animation.PathInterpolator(0.1f, 1f, 0.2f, 1f)
 
         /**
-         * v252：**是否运行在安卓 17（SDK 37）及以上**。
+         * **是否运行在安卓 17（SDK 37）及以上**。
          *
          * 安卓 17（ColorOS 17）重构了预测返回动画链路的类结构（见类头断代说明），
          * 该标志决定预返回渲染链走 [installPredictiveBackRenderHooksC17] 还是
@@ -955,7 +955,7 @@ class CoSSplashModule : XposedModule() {
         }
 
         /**
-         * v239 预返回背景模糊**总开关**。
+         * 预返回背景模糊**总开关**。
          *
          * 关闭时 `PB_BG_BLUR` / `PB_LAYER_BLUR` 一律不生效（连模糊层都不建），
          * 对应设置页里「预返回背景模糊」开关关闭 + 其下子项全部置灰。
@@ -967,7 +967,7 @@ class CoSSplashModule : XposedModule() {
          * 预返回背景模糊的**默认半径**（dp）。必须与 App 侧
          * `CseConfig.DEFAULT_PB_BG_BLUR` 保持一致。
          *
-         * v257：v255 只把 **App 侧**默认提到 60，Hook 侧兜底默认仍是 0。
+         * 只把 **App 侧**默认提到 60，Hook 侧兜底默认仍是 0。
          * 一旦 `cse_prefs` 里没有 `pb_bg_blur` 键（用户从未动过滑块 / 远程
          * 偏好未落盘），Hook 侧 `getInt(KEY_PB_BG_BLUR, 0)` 就读到 0，
          * 与界面显示的 60 不一致 → `pbBlurSetting()==0` → 模糊层永不建。
@@ -979,43 +979,43 @@ class CoSSplashModule : XposedModule() {
         var PB_BG_BLUR = DEFAULT_PB_BG_BLUR
 
         /**
-         * v255/v267：entering（后台 activity）**start** 矩形的中心缩放因子。
+         * /entering（后台 activity）**start** 矩形的中心缩放因子。
          *
-         * v255 起因：原生 `preparePreCommitEnteringRectMovement` 只对 start 做
+         * 因：原生 `preparePreCommitEnteringRectMovement` 只对 start 做
          * `offset(-enteringStartOffset, 0)`（不缩放），导致背景卡与前台卡
          * 尺寸完全相同（用户反馈「两个卡片大小一模一样」）；补一次中心缩放
          * 后背景卡开局即小于前台卡。
          *
-         * v267：**全分支统一**（C16/C17、Default/Custom 共用一套，见
-         * pbEnteringEndpoints）—— 名字里的 C16 前缀已不再贴切，故去掉。
+         * **全分支统一**（C16/C17、Default/Custom 共用一套，见
+         * pbEnteringEndpoints）。
          */
         const val PB_ENTERING_START_SCALE = 0.9f
 
         /**
-         * v267：entering **target** 相对 start 的内缩比例。
+         * entering **target** 相对 start 的内缩比例。
          *
          * `target = start` 四边各内缩 `INSET/2` → 边长 × (1 − INSET)。
          * 取 0.1 时：target = 0.9 × 0.9 = **0.81**。
          *
-         * **0.81 是刻意值**（用户 v267 指定「一起改为 0.81」）：前台 closing
+         * **0.81 是刻意值**：前台 closing
          * 的官方终态是 `scaleCentered(0.9)`，后台取 0.81 —— 后台卡明显小于
          * 前台卡，消除用户实测的「前台窗口比后台窗口小」的尺寸倒挂观感。
          */
         const val PB_ENTERING_TARGET_INSET = 0.1f
 
         /**
-         * 【已废弃】v264 引入的官方缩放常量与 C17 原生 target 校正系数。
+         * 【已废弃】引入的官方缩放常量与 C17 原生 target 校正系数。
          *
-         * v267 起全分支统一用 `PB_ENTERING_START_SCALE` +
-         * `PB_ENTERING_TARGET_INSET` 现算，不再读原生字段、不再做比例校正
-         * （详见 pbEnteringEndpoints 的 v267 说明）。此处保留常量仅为避免
+         * 全分支统一用 `PB_ENTERING_START_SCALE` +
+         * `PB_ENTERING_TARGET_INSET` 现算，不读原生字段、不做比例校正
+         * （详见 pbEnteringEndpoints 的 说明）。此处保留常量仅为避免
          * 大范围改动历史注释引用，实际已无调用点。
          */
         const val PB_ENTERING_OFFICIAL_SCALE = 0.9f
         const val PB_C17_NATIVE_TARGET_SCALE = 0.9f
 
         /**
-         * v208 分层模糊：type=2 时给**前台 activity**（closing）单独加一层
+         * 分层模糊：type=2 时给**前台 activity**（closing）单独加一层
          * 模糊；关掉则维持现状（只糊上一级 activity 及其下的背景）。
          *
          * 半径复用 PB_BG_BLUR，行为学 type=3：拖拽期随手势进度抬升（上限
@@ -1025,7 +1025,7 @@ class CoSSplashModule : XposedModule() {
         var PB_LAYER_BLUR = false
 
         /**
-         * v260【C17 半径调不动 ②】：是否解除 COUIMaterialStateManager 对窗口
+         * 【C17 半径调不动 ②】：是否解除 COUIMaterialStateManager 对窗口
          * 背景模糊的压制。
          *
          * 仅 C17 生效（C16 上该类不存在，hook 自然装不上，此开关为 no-op）。
@@ -1036,24 +1036,24 @@ class CoSSplashModule : XposedModule() {
         var PB_C17_UNLOCK_BLUR = true
 
         /**
-         * t3 模糊层的绝对 z（v202）。
+         * t3 模糊层的绝对 z。
          *
-         * v201 实测「糊反了」：模糊层以 DTA + setRelativeLayer(closing,+1)
+         * 实测「糊反了」：模糊层以 DTA + setRelativeLayer(closing,+1)
          * 挂载，实际沉到卡片之下 —— 卡片不透明盖住自己，两侧露出的背景被
          * 糊，中心卡片反而清晰。原因：过渡期间 closing leash 会被 WM/Shell
-         * 反复 reparent，relative 锚点一旦跨 parent 链就失效沉底（v195 同款
-         * 教训）。v202 改为把模糊层建成 **closing leash 的子层**：
+         * 反复 reparent，relative 锚点一旦跨 parent 链就失效沉底（同款
+         * 教训），模糊层建成 **closing leash 的子层**：
          *  - 子层天然在卡片窗口（leash 子树的 task surface）之上；
          *  - 继承 leash 的 setCrop/setPosition/setCornerRadius 变换，卡片移动
-         *    时模糊层自动跟随，无需逐帧改 crop（v200 空矩形教训直接绕过）；
-         *  - leash 后续被 reparent 时整棵子树一起走，锚定不再失效。
+         *    时模糊层自动跟随，无需逐帧改 crop；
+         *  - leash 后续被 reparent 时整棵子树一起走，锚定不会失效。
          * 模糊层是我们自建层，setLayer 抬它不影响任何他人层的管理状态
-         * （v196 的教训只针对动 closing / 他人层的 z）。
+         * 。
          */
         const val PB_BLUR_T3_Z = 100000
 
         /**
-         * 自建黑色遮罩（scrim）在 entering leash 子树内的 z（v205）。
+         * 自建黑色遮罩（scrim）在 entering leash 子树内的 z。
          * 抬它是为了压过 entering 自己的窗口内容；遮罩是我们自建层，
          * 与 WM 管理的 leash 无关，动它不影响任何人的层级状态。
          */
@@ -1136,7 +1136,7 @@ class CoSSplashModule : XposedModule() {
         const val KEY_MIN_SPLASH_SHOW_MS = "min_splash_show_ms"
 
         // ------------------------------------------------------------------
-        // v353：遮罩移除兜底看门狗（修复「启用模块后 splash 永不消失」）
+        // 遮罩移除兜底看门狗（修复「启用模块后 splash 永不消失」）
         //
         // 逆向 C17 SystemUI 得到的硬性事实：
         //   SplashscreenWindowCreator$SplashWindowRecord#removeIfPossible(info, immediately)
@@ -1176,13 +1176,13 @@ class CoSSplashModule : XposedModule() {
         const val SPLASH_WATCHDOG_HOLD_EXTRA_MS = 8000L
 
         /**
-         * v355【reset 短路】专用短延时。
+         * 【reset 短路】专用短延时。
          *
          * C17 `SplashScreenExitAnimation#reset()`（dex 实证）：
          *   `if (mSplashScreenView.isAttachedToWindow()) { setVisibility(GONE);
          *    mFinishCallback.run(); mFinishCallback = null; }`
          * —— **只有仍 attached 才收尾**。而 `SplashScreenView` 一旦经
-         * `copySplashScreenView` → `onCopied()` 转移给应用，系统侧它就不再
+         * `copySplashScreenView` → `onCopied()` 转移给应用，系统侧它就不
          * attached ⇒ `reset()` 恒短路 ⇒ 启动窗口（原生图标容器 + 背景色块）
          * 永远挂在屏幕上。判据因此非常干净：
          * **`attached == false` 就能确定这条路已经断了**，不必苦等 6s。
@@ -1193,11 +1193,11 @@ class CoSSplashModule : XposedModule() {
         const val SPLASH_RESET_SHORTCIRCUIT_MS = 800L
 
         /**
-         * v356：**原生退出动画**（ripple / radial vanish）模式下用的看门狗延时。
+         * **原生退出动画**（ripple / radial vanish）模式下用的看门狗延时。
          *
          * 原生 `SplashScreenExitAnimation` 的动画时长约 400~500ms，加上
          * `applyExitAnimation` 内部 postDelayed（≤500ms），正常 1s 内必定收尾。
-         * v353 起一律等 6s，是为了迁就**粒子模式**（扫描 2000 + 单粒子生命
+         * 一律等 6s，是为了迁就**粒子模式**（扫描 2000 + 单粒子生命
          * 2000 ≈ 4.5s）。但大多数用户用的是原生模式 —— 一旦动画收尾失败，
          * 就要白等 6 秒才兜底，观感等同「卡住」。这里按模式分流：原生 1.5s
          * 足够，粒子才走 6s。
@@ -1268,15 +1268,15 @@ class CoSSplashModule : XposedModule() {
 
 
         /**
-         * v285：仿 Pixel 进入桌面动画开关键（仅桌面进程读取）。
+         * 仿 Pixel 进入桌面动画开关键（仅桌面进程读取）。
          *
-         * v283 旧键 `unlock_anim_mode`（Int 三档 0/1/2）仅保留作一次性迁移：
+         * 旧键 `unlock_anim_mode`（Int 三档 0/1/2）仅保留作一次性迁移：
          * 读不到新键时按旧键解析——OFF(0)→false，ColorOS(1)/Pixel(2)→true。
          * 与 App 侧 `CseConfig` 的迁移规则逐字一致。
          */
         const val KEY_UNLOCK_ANIM_ENABLED = "unlock_anim_enabled"
-        // ---- v317：打开/退出应用过渡动画（与 App 侧 CseConfig 同名同义）----
-        // v319：spring 阻尼 / 刚度（UI 上取代"曲线 + 时长"，因为这条动画里
+        // ---- 打开/退出应用过渡动画（与 App 侧 CseConfig 同名同义）----
+        // spring 阻尼 / 刚度（UI 用这两个参数，因为这条动画里
         // 压根没有标准 animator，全是 CustomRectFSpringAnim）
         const val KEY_ICON_DYNAMIC_RADIUS_ENABLED = "icon_dynamic_radius_enabled"
 
@@ -1290,7 +1290,7 @@ class CoSSplashModule : XposedModule() {
         private const val KEY_UNLOCK_ANIM_MODE_LEGACY = "unlock_anim_mode"
         const val KEY_UNLOCK_ENTER_ENABLED = "unlock_enter_enabled"
 
-        // ---- v291：解锁动画可调参数键（与 App 侧 CseConfig 逐字一致）----
+        // ---- 解锁动画可调参数键（与 App 侧 CseConfig 逐字一致）----
         const val KEY_UNLOCK_START_SCALE = "unlock_anim_start_scale"
         const val KEY_UNLOCK_RING_COUNT = "unlock_anim_ring_count"
         const val KEY_UNLOCK_RING_DELAY = "unlock_anim_ring_delay"
@@ -1308,7 +1308,7 @@ class CoSSplashModule : XposedModule() {
         const val CLS_ACTIVITY_RECORD = "com.android.server.wm.ActivityRecord"
 
         // ---- 图标大小 ----
-        //   百分比（100 = 原始大小），替代原来的「缩小图标」两态开关。
+        //   百分比（100 = 原始大小）控制图标大小。
         //   旧 key `shrink_icon` 仅用于迁移读取，见 refreshConfigSilently。
 
         /** 粒子动画时长范围与默认值（毫秒），需与 App 侧 CseConfig 保持一致。 */
@@ -1342,13 +1342,13 @@ class CoSSplashModule : XposedModule() {
     private var currentPackageName: String = ""
 
     /**
-     * v469：**进程级「可靠包名」**，只由能确实拿到 ActivityInfo / ComponentName 的
+     * **进程级「可靠包名」**，只由能确实拿到 ActivityInfo / ComponentName 的
      * 来源写入（builder_build 的 mActivityInfo、scope_inject、extractCurrentPackageName
      * 成功路径，统一走 [bindSplashIdentity]）。**绝不被「提取失败」清空**。
      *
      * 存在的理由（跨应用跳转作用域 bug 的第三重根因）：
      *  - F 段窗口类型 hook 是最早的决策点，参数里 StartingWindowInfo 的 @hide 字段
-     *    不可达 → 提取 100% 失败。v468 为阻断陈旧身份，在失败分支把
+     *    不可达 → 提取 100% 失败。为阻断陈旧身份，在失败分支把
      *    currentPackageName 一并清空；
      *  - 但 SplashScreenView#isCopyable 跑在**另一个线程**，currentPkgForGate() 的
      *    ThreadLocal 身份失效后只能回退进程级 currentPackageName —— 此时已被清空，
@@ -1369,7 +1369,7 @@ class CoSSplashModule : XposedModule() {
     private var hiddenApiExemptAttempted = false
 
     /**
-     * 图标缓存当前属于哪个 task（v347）。
+     * 图标缓存当前属于哪个 task。
      *
      * 图标缓存（Drawable / Bitmap / 取色）是全局单槽，但多窗口下两个 task 会交替
      * 使用它。记录归属后，[resetSplashState] 只在**换 task** 时才真正回收并重算，
@@ -1410,7 +1410,7 @@ class CoSSplashModule : XposedModule() {
     /** 远程偏好实例缓存：避免每次 Hook 调用都走一遍 getRemotePreferences。 */
     private var cachedRemotePrefs: android.content.SharedPreferences? = null
 
-    // ===================== v433：M3E 锁屏开关热重载 =====================
+    // ===================== M3E 锁屏开关热重载 =====================
 
     /** M3E 密码盘开关（volatile，广播驱动刷新，所有 hook 拦截点实时读）。 */
     @Volatile
@@ -1452,11 +1452,11 @@ class CoSSplashModule : XposedModule() {
     /**
      * 注册配置变更广播接收器（幂等）。
      *
-     * v433b：宿主 Context 的获取曾经是死角——SystemUI 启动早期
-     * `ActivityThread.currentApplication()` 为 null（v426 日志
-     * `hot-reload: no host context` 实证），接收器从未注册成功。
+     * 宿主 Context 在 SystemUI 启动早期取不到——
+     * `ActivityThread.currentApplication()` 为 null（日志
+     * `hot-reload: no host context` 实证），接收器注册会失败。
      *
-     * v485：注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**，
+     * 注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**，
      * 因此只保留两条安全通道：
      *   1. 传入 context（锁屏 view / 点阵 view 的 context，挂载时调用）；
      *   2. hostAppContext()（ActivityThread.currentApplication()）。
@@ -1470,7 +1470,7 @@ class CoSSplashModule : XposedModule() {
     private fun installM3eConfigHotReload(context: android.content.Context? = null): Boolean {
         if (m3eConfigHotReloadInstalled) return true
         refreshM3eSwitches()
-        // v485：注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**。
+        // 注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**。
         //   `systemThreadContext()` 的 caller package 是 "android"，在 SystemUI
         //   进程注册会抛 SecurityException（旧日志 6 个不同 SystemUI PID 实证：
         //   "Given caller package android is not running in process ...systemui"）。
@@ -1493,7 +1493,7 @@ class CoSSplashModule : XposedModule() {
                 @Suppress("DEPRECATION")
                 ctx.registerReceiver(receiver, filter)
             }
-            m3eConfigHotReloadInstalled = true   // v485：只在注册成功后才置位
+            m3eConfigHotReloadInstalled = true   // 只在注册成功后才置位
             cseLog(
                 Log.WARN, TAG,
                 "m3e: config hot-reload receiver registered v=${CSE_VERSION}"
@@ -1518,7 +1518,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v485：配置同步的**必达通道**。广播注册失败、宿主 Context 早期不可得、
+     * 配置同步的**必达通道**。广播注册失败、宿主 Context 早期不可得、
      * 或广播被系统丢掉时，靠它保证 App 里改完开关 SystemUI 一定能同步到，
      * 不会出现「开关已关但周期驱动器还在跑」。
      *
@@ -1559,7 +1559,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v485：独立开关看门狗。不依赖任何开关状态——广播未注册成功时
+     * 独立开关看门狗。不依赖任何开关状态——广播未注册成功时
      * 每 2s 拉一次远程偏好，注册成功后自行停止（此后由广播 + 偏好监听负责），
      * 保证 PIN / 图案开关在 SystemUI 启动早期也能同步到。
      */
@@ -1586,7 +1586,7 @@ class CoSSplashModule : XposedModule() {
     /**
      * 每次配置变更：刷新开关 → 应用差异。广播与偏好监听共用。
      *
-     * v485：`knownChanged` 供轮询路径传入它自己已经算出的差异。
+     * `knownChanged` 供轮询路径传入它自己已经算出的差异。
      * 若函数内部无条件再 refresh 一次，变化已被上一次读取消费，
      * 第二次必然返回空集并在这里直接 return —— 轮询检测到的开关翻转
      * 会永远得不到应用。
@@ -1628,7 +1628,7 @@ class CoSSplashModule : XposedModule() {
      * 通过系统 Context 的 PackageManager 查本模块自身包
      * （com.Nevkythera.ColorOSSplashScreenEvolution）的版本号。
      * 这样每次发版只改 build.gradle 的 versionCode，日志自动同步，
-     * 不再需要逐个手改 40+ 处字面量。
+     * 无需逐个手改 40+ 处字面量。
      *
      * 首次取不到（ActivityThread 尚不可用）时返回 0 并原地重试，
      * 取到有效值后缓存，避免每条日志都查 PackageManager。
@@ -1793,14 +1793,14 @@ class CoSSplashModule : XposedModule() {
 
     /**
      * 本进程已安装过的 (pkg → classLoader) 路由记录（安装去重用）。
-     * v394：原「热更新后重放路由」的用途已随热重载功能一并删除。
+     * 原「热更新后重放路由」的用途已随热重载功能一并删除。
      */
     private val processRoutes = LinkedHashMap<String, ClassLoader>()
 
     /**
      * 详细日志开关：关掉后只保留 WARN/ERROR。
      *
-     * v347：加**全局限速**。LSPosed 的 log 是同步写文件 + 每条都往 framework 抛，
+     * 加**全局限速**。LSPosed 的 log 是同步写文件 + 每条都往 framework 抛，
      * SystemUI 里每 5 秒写两遍（dump logcat 时更密）—— 在启动窗口构建的关键路径上
      * 这就是实打实的主线程阻塞。冷启动时 `makeSplashScreenContentView` 一次要打
      * 5~6 条，一旦写盘卡住，splash 的显示/移除就会被拖到几秒之后 —— 正好对应
@@ -1812,7 +1812,7 @@ class CoSSplashModule : XposedModule() {
      */
     private fun cseLog(priority: Int, tag: String, message: String) {
         if (priority < Log.WARN && (!DETAILED_LOG || !tryConsumeLogToken(priority))) return
-        // v347：框架写日志本身也可能抛（文件句柄 / IPC 异常）。这些调用发生在
+        // 框架写日志本身也可能抛（文件句柄 / IPC 异常）。这些调用发生在
         // SystemUI 的启动窗口构建路径上，一旦把异常抛回去就是 SystemUI 崩溃，
         // 所以日志这一层必须绝对不抛。
         runCatching { log(priority, tag, message) }
@@ -1848,7 +1848,7 @@ class CoSSplashModule : XposedModule() {
         return false
     }
 
-    // ================================================================ 多窗口状态隔离（v347）
+    // ================================================================ 多窗口状态隔离
     //
     // 详见 companion 里的常量注释。C17 双小窗会在同一进程内近乎并发地构建两个启动
     // 窗口，而模块的 splash 状态是进程级单例 —— 第二个窗口一进来就把第一个的
@@ -1864,7 +1864,7 @@ class CoSSplashModule : XposedModule() {
      * 给指定 task 打上线程级归属，执行完自动还原（支持嵌套）。
      *
      * shell 的启动窗口构建跑在 `mSplashScreenExecutor` 单线程上，线程级绑定足够；
-     * 其它线程拿不到归属时 taskId=0，行为与旧版完全一致（不改变既有语义）。
+     * 其它线程拿不到归属时 taskId=0，保持既有语义。
      */
     private inline fun <T> withTaskScope(taskId: Int, block: () -> T): T {
         val prev = taskScope.get()
@@ -1887,7 +1887,7 @@ class CoSSplashModule : XposedModule() {
     private fun splashStateOwner(): Int = taskScope.get() ?: 0
 
     /**
-     * v347：一次 splash 构建的「身份」—— 它属于哪个 task、哪个应用、哪个 windowingMode。
+     * 一次 splash 构建的「身份」—— 它属于哪个 task、哪个应用、哪个 windowingMode。
      *
      * 双小窗（split / freeform / floating）下，SystemUI 会为两个应用各建一个启动
      * 窗口，两者共用同一进程的全部单例状态。把这个身份绑到线程上，后续所有
@@ -1923,11 +1923,11 @@ class CoSSplashModule : XposedModule() {
         val t = taskId.takeIf { it > 0 } ?: prev?.taskId ?: -1
         splashIdentity.set(SplashIdentity(t, pkg, prev?.windowingMode ?: 0))
         splashExecutorPkg.set(Thread.currentThread() to pkg)
-        // v469：所有能可靠解析出包名的入口（builder_build / scope_inject /
+        // 所有能可靠解析出包名的入口（builder_build / scope_inject /
         // extractCurrentPackageName 成功路径 / hot_start pkg_sync）都经过这里，
         // 统一发布到进程级「可靠包名」，供跨线程门控（isCopyable）读取。
         // 注意：unbindSplashIdentity() **不清理**它 —— 清掉就会把跳转目标应用
-        // 的身份一起擦掉，正是 v468 让独立作用域失效的原因。
+        // 的身份一起擦掉，正是 让独立作用域失效的原因。
         if (pkg.isNotEmpty()) {
             splashResolvedPkg = pkg
             splashResolvedAtMs = android.os.SystemClock.uptimeMillis()
@@ -1941,10 +1941,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 「按 task 隔离」的布尔标记，语义等同原来的 `@Volatile var xxx: Boolean`。
+     * 「按 task 隔离」的布尔标记，语义等同 `@Volatile var xxx: Boolean`。
      *
      * 读写都在 [withTaskScope] 的线程内进行；找不到归属时落到 key=0 的全局槽，
-     * 保持旧行为不变。
+     * 保持无归属时的兜底语义。
      */
     private inner class PerTaskFlag {
         private val map = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
@@ -1967,13 +1967,13 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v469：为本进程放开 hidden API 反射限制。
+     * 为本进程放开 hidden API 反射限制。
      *
      * 目的不是「hook 隐藏方法」（框架已经帮我们做了），而是让
      * [findLaunchPackageDeep] 能读到 `StartingWindowInfo.taskInfo` /
      * `TaskInfo.topActivity` 这类 @hide **字段**。C17 实测模块 classloader
      * 拿不到这些字段（getDeclaredFields 不返回、getDeclaredField 抛
-     * NoSuchFieldException），v465/v466 补白名单因此全部落空。
+     * NoSuchFieldException），/补白名单因此全部落空。
      *
      * 用 ART 标准的 VMRuntime.setHiddenApiExemptions("L")，幂等、异常安全。
      */
@@ -2004,7 +2004,7 @@ class CoSSplashModule : XposedModule() {
                 "build=$BUILD_CODE " +
                 "api=${getApiVersion()} framework=${getFrameworkName()} version=${getFrameworkVersion()}"
         )
-        // v469：尽早放开 hidden API —— F 段窗口类型 hook 是全链路最早的决策点，
+        // 尽早放开 hidden API —— F 段窗口类型 hook 是全链路最早的决策点，
         // 它只能从 StartingWindowInfo.taskInfo(→TaskInfo.topActivity) 取目标包名，
         // 而这些字段是框架 @hide；模块 classloader 未豁免时 getDeclaredFields/
         // f.get() 全被拦（用户日志 356 条 no_pkg / 0 条 ok）。LSPosed 通常已在
@@ -2012,14 +2012,14 @@ class CoSSplashModule : XposedModule() {
         exemptHiddenApiForSplash()
         // 从远程偏好拉取用户配置。
         //
-        // 旧版这里是"往模块 App 私有目录写一个 JSON 激活信号"，现已废弃：
-        // 设置界面改为通过 XposedServiceHelper 绑定框架服务来判定激活状态，
-        // 不再需要 Hook 侧落盘任何信号文件。
+        // 激活状态由设置界面通过 XposedServiceHelper 绑定框架服务判定；
+        // Hook 侧不落盘任何激活信号文件，
+        // 这里只负责从远程偏好拉取用户配置。
         readRemoteConfig()
     }
 
-    // v394：热重载（onHotReloading / onHotReloaded）整段删除 —— 自动热重载
-    // 实测无用且易失败，最终仍需重启作用域。不再实现 HotReloading 回调，
+    // 热重载（onHotReloading / onHotReloaded）整段删除 —— 自动热重载
+    // 实测无用且易失败，仍需重启作用域。不实现 HotReloading 回调，
     // 框架更新模块后按默认行为要求重启作用域进程。
 
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
@@ -2050,12 +2050,12 @@ class CoSSplashModule : XposedModule() {
         installStage("J5_force_show_splash") {
             installForceShowSplashHook(param.classLoader)
         }
-        // J6：v496 骗过 OPlus「应用界面截图快照」白名单，让系统应用回落到
+        // J6：骗过 OPlus「应用界面截图快照」白名单，让系统应用回落到
         // 标准 SplashScreenStartingData。默认常开、无开关、无 UI 入口。
         installStage("J6_surface_preview_whitelist_spoof") {
             installSurfacePreviewWhitelistSpoofHook(param.classLoader)
         }
-        // K：预测返回放行（system_server 侧否决链）。v155 起主路径放在这里；
+        // K：预测返回放行（system_server 侧否决链）。主路径放在这里；
         //     onPackageReady 同名 stage 作为兜底保留，防止框架 API 行为变化。
         installStage("K_predictive_back") {
             installPredictiveBackHooks(param.classLoader)
@@ -2095,10 +2095,10 @@ class CoSSplashModule : XposedModule() {
             val prefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
                 cachedRemotePrefs = it
             }) ?: return
-            // v338/v339：总开关已删除。**这里绝不能再写 FORCE_NATIVE = true** ——
+            // /总开关已删除。**这里绝不能再写 FORCE_NATIVE = true** ——
             // 同一次 splash 的多个 Hook 都会走 refreshConfigSilently，任何一次
             // 重写都会把 extractCurrentPackageName 刚定下的作用域决策覆盖掉
-            //（这正是 v338 作用域失效的根因）。FORCE_NATIVE 的基值恒为 true
+            //（这正是 作用域失效的根因）。FORCE_NATIVE 的基值恒为 true
             //（companion 初始化），逐 splash 的修正只在 extractCurrentPackageName 做。
             DISABLE_PREVIEW = prefs.getBoolean(KEY_DISABLE_PREVIEW, false)
             DRAW_ROUND_CORNER = prefs.getBoolean(KEY_DRAW_ROUND_CORNER, false)
@@ -2106,11 +2106,11 @@ class CoSSplashModule : XposedModule() {
             val legacyShrink = prefs.getInt(KEY_SHRINK_ICON, 0)
             ICON_SCALE = prefs.getInt(KEY_ICON_SCALE, if (legacyShrink == 2) 67 else 100)
                 .coerceIn(50, 150)
-            // v516 父子门控：「替换图标获取方式」以「忽略应用 SplashScreen 动画」为前提
+            // 父子门控：「替换图标获取方式」以「忽略应用 SplashScreen 动画」为前提
             // （其 hook 生效建立在大图标回落链路上）。上层关闭时这里直接归一化为 false，
             // 使下游所有 REPLACE_ICON 判断一并失效，即便 stored 值仍为 true。
-            // 归一化放在配置读取一处，取代过去在多处 `REPLACE_ICON || DISABLE_PREVIEW`
-            // 混用、互相引用的写法（解耦）。
+            // 归一化集中在配置读取一处，避免在多处 `REPLACE_ICON || DISABLE_PREVIEW`
+            // 混用、互相引用（解耦）。
             REPLACE_ICON = prefs.getBoolean(KEY_REPLACE_ICON, false) && DISABLE_PREVIEW
             CHANGE_BG_COLOR_TYPE = prefs.getInt(KEY_CHANGE_BG_COLOR_TYPE, 0)
             BG_COLOR_MODE = prefs.getInt(KEY_BG_COLOR_MODE, 2)
@@ -2119,13 +2119,13 @@ class CoSSplashModule : XposedModule() {
             CUSTOM_BG_COLOR = prefs.getString(KEY_CUSTOM_BG_COLOR, "#FFFFFF") ?: "#FFFFFF"
             CUSTOM_BG_COLOR_NIGHT =
                 prefs.getString(KEY_CUSTOM_BG_COLOR_NIGHT, "#000000") ?: "#000000"
-            // v338：作用域（splashscreen 白/黑名单）。包名换行分隔存储。
+            // 作用域（splashscreen 白/黑名单）。包名换行分隔存储。
             SCOPE_MODE = prefs.getString(KEY_SCOPE_MODE, SCOPE_MODE_BLACKLIST)
                 ?.takeIf { it == SCOPE_MODE_WHITELIST } ?: SCOPE_MODE_BLACKLIST
             SCOPE_PACKAGES = prefs.getString(KEY_SCOPE_PACKAGES, "")
                 ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toHashSet()
                 ?: HashSet()
-            // v455：「应用获取 SplashScreen 界面」独立作用域。
+            // 「应用获取 SplashScreen 界面」独立作用域。
             SPLASH_ACQUIRE_SCOPE_MODE = prefs
                 .getString(KEY_SPLASH_ACQUIRE_SCOPE_MODE, SCOPE_MODE_BLACKLIST)
                 ?.takeIf { it == SCOPE_MODE_WHITELIST } ?: SCOPE_MODE_BLACKLIST
@@ -2133,7 +2133,7 @@ class CoSSplashModule : XposedModule() {
                 .getString(KEY_SPLASH_ACQUIRE_SCOPE_PACKAGES, "")
                 ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toHashSet()
                 ?: HashSet()
-            // v494：强制显示遮罩。总开关关闭时仍读完整三键（成本极低），
+            // 强制显示遮罩。总开关关闭时仍读完整三键（成本极低），
             // 保证「刚关掉开关」的那一次启动立刻回落，不会残留旧名单命中。
             FORCE_SHOW_SPLASH_ENABLED = prefs.getBoolean(KEY_FORCE_SHOW_SPLASH_ENABLED, false)
             FORCE_SHOW_SPLASH_PACKAGES = prefs
@@ -2193,17 +2193,17 @@ class CoSSplashModule : XposedModule() {
             EXIT_PARTICLE_GPU = prefs.getBoolean(KEY_EXIT_PARTICLE_GPU, false)
             AOSP_TRANSITION = prefs.getBoolean(KEY_AOSP_TRANSITION, false)
             PREDICTIVE_BACK = prefs.getBoolean(KEY_PREDICTIVE_BACK, true)
-            // v285：仿 Pixel 进入桌面动画（仅桌面进程有意义，其他进程读了也不用）。
-            // 旧三档键迁移：新键缺失时按 v283 旧键解析（OFF→false，其余→true）。
+            // 仿 Pixel 进入桌面动画（仅桌面进程有意义，其他进程读了也不用）。
+            // 旧三档键迁移：新键缺失时按 旧键解析（OFF→false，其余→true）。
             UNLOCK_ANIM_ENABLED = if (prefs.contains(KEY_UNLOCK_ANIM_ENABLED)) {
                 prefs.getBoolean(KEY_UNLOCK_ANIM_ENABLED, false)
             } else {
                 prefs.getInt(KEY_UNLOCK_ANIM_MODE_LEGACY, 1) != 0
             }
-            // v317：打开/退出应用过渡动画（每次触发动画时实时重读）。
+            // 打开/退出应用过渡动画（每次触发动画时实时重读）。
             ICON_DYNAMIC_RADIUS_ENABLED =
                 prefs.getBoolean(KEY_ICON_DYNAMIC_RADIUS_ENABLED, false)
-            // v292：解锁动画可调参数（每次解锁在 L1/L3 hook 里实时重读）。
+            // 解锁动画可调参数（每次解锁在 L1/L3 hook 里实时重读）。
             UNLOCK_ENTER_ENABLED = prefs.getBoolean(KEY_UNLOCK_ENTER_ENABLED, false)
             UNLOCK_START_SCALE_PCT = prefs.getInt(KEY_UNLOCK_START_SCALE, 75).coerceIn(50, 100)
             UNLOCK_RING_COUNT = prefs.getInt(KEY_UNLOCK_RING_COUNT, 5).coerceIn(1, 8)
@@ -2243,7 +2243,7 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    // v493：自定义动画层的「偏好 → SplashAnimConfig」解析已随效果实现一并移除。
+    // 自定义动画层的「偏好 → SplashAnimConfig」解析已随效果实现一并移除。
     // 后续重新设计效果时在这里重建即可；当前 CUSTOM_ANIM_CONFIG 恒为 DISABLED，
     // 所有接线点都是零开销早退。
 
@@ -2269,12 +2269,12 @@ class CoSSplashModule : XposedModule() {
      */
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
         val pkg = param.packageName
-        // v323：热重载要重放路由，先记录（必须在任何去重 return 之前）
+        // 热重载要重放路由，先记录（必须在任何去重 return 之前）
         runCatching { processRoutes[pkg] = param.classLoader }
 
         //
-        // 去找 ActivityRecord，刷一大堆 ClassNotFoundException。
-        // 现在改为：先**真的试着加载一次**该类，加载不到就静默跳过。
+        // 先尝试加载 ActivityRecord 类，避免刷屏 ClassNotFoundException：
+        // 直接加载一次，加载不到就静默跳过。
         if ((pkg == PROCESS_SYSTEM || pkg == PROCESS_SYSTEM_ALT) && !hotStartInstalled) {
             if (runCatching { param.classLoader.loadClass(CLS_ACTIVITY_RECORD) }.isSuccess) {
                 if (!routedPackages.add("$pkg#system")) {
@@ -2319,7 +2319,7 @@ class CoSSplashModule : XposedModule() {
             return
         }
 
-        // v283：系统桌面（com.android.launcher）——「还原 Pixel Launcher 锁屏进入
+        // 系统桌面（com.android.launcher）——「还原 Pixel Launcher 锁屏进入
         // 桌面动画」的专属作用域。整条 FastUnlock 链都在这个进程里，且桌面是
         // 常驻进程：装一次即长期生效，用户改完开关「重启桌面」即重载配置。
         //
@@ -2339,7 +2339,7 @@ class CoSSplashModule : XposedModule() {
                 "event=route_match result=ok route=launcher package=$pkg " +
                     "hooks=L(unlock_anim) enabled=$UNLOCK_ANIM_ENABLED"
             )
-            // v320：**不能**用 param.classLoader 直接装钩子。实证（反编译云漾
+            // **不能**用 param.classLoader 直接装钩子。实证（反编译云漾
             // 1.0.8，com.zuyqa.launchermodule.hook.LauncherClassLoader）：云漾
             // 会在 AppComponentFactory#instantiateClassLoader 阶段把桌面整个
             // ClassLoader 换成它自建的 LauncherClassLoader（owned 集合覆盖全部
@@ -2375,14 +2375,14 @@ class CoSSplashModule : XposedModule() {
         )
 
         installStage("A_force_suggest_type") { installForceSuggestTypeHooks(cl) }
-        // v345：作用域决策注入 SystemUI —— 在 splash 链路上最早可用的几个入口
+        // 作用域决策注入 SystemUI —— 在 splash 链路上最早可用的几个入口
         // （builder 构造 / 视图构建）预先跑一次包名提取 + 实时配置读取，
         // 保证后续所有 fnGate() 调用点读到的 currentPackageName 与名单都是新的。
         installStage("A2_scope_inject") { installScopeInjectionHooks(cl) }
         installStage("B_reset_window_attrs") { installResetWindowAttrsHook(cl) }
         installStage("C_clean_builder_fields") { installCleanBuilderFieldsHook(cl) }
         installStage("D_block_content_background") { installBlockContentBackgroundHook(cl) }
-        // v496：原 D2「纯色降级」hook 已移除 —— 实测该链路从未参与
+        // 原 D2「纯色降级」hook 已移除 —— 实测该链路从未参与
         //（OplusStartingWindowExtendedInfo 里 mForceSolidColorSplash=false、
         //  mIsSystemApp=false）。真正的断点在 system_server，见 J6。
         installStage("E_restore_ripple") { installRestoreRippleHooks(cl) }
@@ -2394,10 +2394,10 @@ class CoSSplashModule : XposedModule() {
         installStage("E2b_min_splash_hold_shell") { installMinSplashHoldShellHook(cl) }
         installStage("E3_force_reveal_anim") { installForceRevealAnimationHook(cl) }
         installStage("E4_exit_anim_probe") { installExitAnimProbe(cl) }
-        // E5：阻断「把 splash 视图交给应用」（v357，本轮遮罩不消失的正解）
+        // E5：阻断「把 splash 视图交给应用」
         installStage("E5_keep_splash_in_shell") { installKeepSplashInShellHook(cl) }
         installStage("F_legacy_type_rewrite") { installLegacyTypeRewriteHooks(cl) }
-        // F2：v480 崩溃修复的纵深防御 —— 拦住流进 TaskSnapshotWindow.create 的
+        // F2：崩溃修复的纵深防御 —— 拦住流进 TaskSnapshotWindow.create 的
         // null 快照（国际版 C17 此处不判空，会拖死整个 SystemUI 进程）。
         installStage("F2_task_snapshot_null_guard") { installTaskSnapshotNullGuard(cl) }
         installStage("G_icon_features") { installIconHooks(cl) }
@@ -2407,7 +2407,7 @@ class CoSSplashModule : XposedModule() {
         installStage("I2_splash_view_decor") { installSplashViewDecorHook(cl) }
         //     与 build() 是否被 ROM 绕过、返回的 view 是不是最终那一个都无关。
         installStage("I3_splash_view_attached") { installSplashViewAttachedHook(cl) }
-        // v493：仅保留自定义动画层前置组件（阶段模型 / 逐帧驱动 / 效果注册 /
+        // 仅保留自定义动画层前置组件（阶段模型 / 逐帧驱动 / 效果注册 /
         //   宿主层回收 / 三处接线点）。效果实现与设置项已删除，注册表为空，
         //   装上后不改变任何现有 splash 行为，后续可直接在此继续推进。
         installStage("I4_custom_anim_layer") { installCustomAnimDetachHook(cl) }
@@ -2417,11 +2417,11 @@ class CoSSplashModule : XposedModule() {
         installStage("J2_trans_default_anim", "trans_default_anim") {
             installTransAospDefaultAnimHook(cl)
         }
-        // v490：开关热重载看门狗由 M3E 锁屏入口统一启动。
+        // 开关热重载看门狗由 M3E 锁屏入口统一启动。
         startM3eSwitchWatchdog()
         // N：锁屏 PIN 键盘替换为 M3E 风格按钮（COUI → M3E）。
         installStage("N_pin_m3e") { installPinM3EHooks(cl) }
-        // v423：图案解锁 → M3E 点阵（接管 COUILockPatternView.onDraw 绘制）。
+        // 图案解锁 → M3E 点阵（接管 COUILockPatternView.onDraw 绘制）。
         installStage("N_pattern_m3e") { installPatternM3EHooks(cl) }
 
         // K3/K4/K5：预测返回渲染还原（SystemUI 侧）。
@@ -2436,7 +2436,7 @@ class CoSSplashModule : XposedModule() {
     // hotReloadModule 功能一并移除——实测无效。设置改动后通过
     // 「重启系统界面」使新配置生效（readRemoteConfig 在每个新进程里都会重新拉取）。
 
-    // ====== A2. 作用域决策注入（SystemUI 进程，v345）
+    // ====== A2. 作用域决策注入（SystemUI 进程，）
     //
     // 作用域判定依赖两个东西：①当前启动的包名；②用户最新的白/黑名单。
     // 过去两者都只在 A（makeSplashScreenContentView）里刷新 —— 一旦某个 ROM
@@ -2477,7 +2477,7 @@ class CoSSplashModule : XposedModule() {
                                 val info = args.firstNotNullOfOrNull { findActivityInfo(it) }
                                     ?: findLaunchPackageDeep(args)
                                 if (info != null && !info.packageName.isNullOrEmpty()) {
-                                    // v347：写进程级字段（兼容其它线程）的同时，
+                                    // 写进程级字段（兼容其它线程）的同时，
                                     // 也把身份绑到当前线程 —— 双小窗并发建窗口时
                                     // 两个线程各拿各的包名，互不覆盖。
                                     currentPackageName = info.packageName
@@ -2523,7 +2523,7 @@ class CoSSplashModule : XposedModule() {
                     .setPriority(XposedInterface.PRIORITY_DEFAULT)
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
-                        // v251：线程级 splash 图标会话标记点 —— 日志实证 splash
+                        // 线程级 splash 图标会话标记点 —— 日志实证 splash
                         // 图标作业（builder_build → icon_state → create_icon_drawable）
                         // 与本调用同栈同线程（tid 29416，间隔 ~5ms），用
                         // ThreadLocal 精确圈定「splash 正在构建」的调用栈；
@@ -2536,7 +2536,7 @@ class CoSSplashModule : XposedModule() {
 
                             // 新的一次启动：先清掉上一轮的图标/背景状态，再解析包名
                             resetSplashState()
-                            // v353：同时清掉上一轮留在执行器线程上的 splash 身份。
+                            // 同时清掉上一轮留在执行器线程上的 splash 身份。
                             //   C17 实证 extractCurrentPackageName 的
                             //   StartingWindowInfo 路径因 hidden API 100% 失败
                             //   （no_pkg 356 / ok 0），旧身份不清，本轮 fnGate()
@@ -2556,13 +2556,13 @@ class CoSSplashModule : XposedModule() {
                                     "pkg=$currentPackageName"
                             )
 
-                            // v470：类型改写和 F 段一样属于「窗口类型决策」，必须
-                            //   走严格空兜底。v469 只收紧了 F/J 段，这里仍是
+                            // 类型改写和 F 段一样属于「窗口类型决策」，必须
+                            //   走严格空兜底。只收紧了 F/J 段，这里仍是
                             //   fnGate() 默认兜底（拿不到包名 → 一律接管），跨应用
                             //   跳转时照样把 suggestType 改成 TYPE_SPLASH_SCREEN，
                             //   系统因此构建出原生纯色 splash 内容视图 —— 这正是
                             //   「图标没了，但 splashscreen 背景还在」的第二个入口。
-                            // v470：名单排除时的「原生背景抑制」统一放到 C/D/I 层做
+                            // 名单排除时的「原生背景抑制」统一放到 C/D/I 层做
                             //   （那里有 builder 的可靠 mActivityInfo 包名）。
                             //   A 层拿不到本轮包名时绝不能用 splashResolvedPkg
                             //   回退去压类型 —— 那是上一轮来源应用的身份，会把
@@ -2616,7 +2616,7 @@ class CoSSplashModule : XposedModule() {
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         refreshConfigSilently()
-                        // v342：B 阶段早于锚点执行 —— 在这里也做一次包名提取，
+                        // B 阶段早于锚点执行 —— 在这里也做一次包名提取，
                         // 避免 fnGate() 读到上一轮 splash 的 currentPackageName。
                         extractCurrentPackageName(chain.args.toTypedArray())
                         val raw = chain.proceed() as? Boolean ?: false
@@ -2721,7 +2721,7 @@ class CoSSplashModule : XposedModule() {
                         refreshConfigSilently()
                         val self = chain.thisObject
 
-                        // v353：**无条件**同步本轮包名 + 按真实包名重判作用域。
+                        // **无条件**同步本轮包名 + 按真实包名重判作用域。
                         //
                         // 根因（C17 用户日志实证）：StartingWindowInfo.targetActivityInfo
                         // 是框架 @hide 字段，被 hidden API 黑名单过滤（模块 classloader
@@ -2734,7 +2734,7 @@ class CoSSplashModule : XposedModule() {
                         //
                         // 唯一可靠来源是 builder 自带的 mActivityInfo（SystemUI
                         // 自有类字段，不受 hidden API 限制；C17 dex 实证存在）。
-                        // 旧代码把这次同步藏在 `CHANGE_BG_COLOR_TYPE != BG_TYPE_NONE`
+                        // 这次同步不能藏在 `CHANGE_BG_COLOR_TYPE != BG_TYPE_NONE`
                         // 门控后 —— 用户关闭背景色功能（bg_type=0）时同步 0 次
                         // （C17 场次 pkg_sync=0），而 C16 场次 bg_type=2 时
                         // pkg_sync=85、作用域正常。
@@ -2777,7 +2777,7 @@ class CoSSplashModule : XposedModule() {
                         }
 
                         // 总开关关闭 / 作用域外 → 不做任何"强制原生"动作，直接放行。
-                        // v483：额外判一次 splashScopeExcluded()，防止本轮身份串台时
+                        // 额外判一次 splashScopeExcluded()，防止本轮身份串台时
                         // fnGate() 走「一律接管」兜底把自定义内容插进排除应用窗口；
                         // suppressNativeSplashBackground 现在只打限流诊断日志，不改 View。
                         if (!fnGate() || splashScopeExcluded()) {
@@ -2809,9 +2809,9 @@ class CoSSplashModule : XposedModule() {
                         }
 
                         // --- 原生大图标路径：mForceBigIcon -> true ---
-                        //   v473：这个字段**只归「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW)**。
+                        //   这个字段**只归「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW)**。
                         //   「替换图标获取方式」(REPLACE_ICON) 只改图标来源（包服务取图），
-                        //   不再触碰动画/大图标字段 —— 两个开关的 hook 链路彻底拆开：
+                        //   不触碰动画/大图标字段 —— 两个开关的 hook 链路彻底拆开：
                         //     · DISABLE_PREVIEW 开 → 清动画图标 + forceBigIcon → 回落大图标动画；
                         //     · REPLACE_ICON 开 → 仅在无自带动画时把图标换成包服务图标；
                         //   两者叠加时各管各的，互不短路。
@@ -2922,7 +2922,7 @@ class CoSSplashModule : XposedModule() {
                         //   3/4 的 XML 图标分支），但清空 mSplashScreenIcon 能兜底：
                         //   万一某 ROM 版本在 mSuggestType==1 时仍读取 mSplashScreenIcon，
                         //   这里也保证它走 HighResIconProvider.getIcon() 拿应用图标。
-                        //   （"跟随图标取色"已废弃，不再依赖 mSplashScreenIcon 取色。）
+                        //   （取色不依赖 mSplashScreenIcon。）
                         if (DISABLE_PREVIEW) runCatching {
                             val fSplashIcon = attrs?.javaClass?.getDeclaredField("mSplashScreenIcon")
                                 ?.apply { isAccessible = true }
@@ -2931,7 +2931,7 @@ class CoSSplashModule : XposedModule() {
                             if (cur != null) {
                                 fSplashIcon!!.set(attrs, null)
                             }
-                            // v474：无论是否命中都记录，便于确认「忽略动画」链路。
+                            // 无论是否命中都记录，便于确认「忽略动画」链路。
                             cseLog(
                                 Log.INFO, TAG,
                                 "event=ignore_splash_anim id=builder_build " +
@@ -3017,8 +3017,8 @@ class CoSSplashModule : XposedModule() {
                             cseLog(Log.INFO, TAG, "event=hook_hit id=oplus_set_content_bg decision=block_xml_overlay")
                             null
                         } else {
-                            // v483：作用域外回落系统行为 —— 原生 XML 预览背景
-                            // 交给系统自己设置，不再拦成 null（否则原生 splash
+                            // 作用域外回落系统行为 —— 原生 XML 预览背景
+                            // 交给系统自己设置，不拦成 null（否则原生 splash
                             // 缺了背景，看起来就像「没有启动窗口」）。
                             chain.proceed()
                         }
@@ -3034,9 +3034,9 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    // ============ J6. v496：骗过 OPlus「应用界面截图快照」白名单 ============
+    // ============ J6. 骗过 OPlus「应用界面截图快照」白名单 ============
     //
-    // 现象（用户 v495 反馈 + LSPosed_20261112_232633 日志实证）：
+    // 现象（用户 反馈 + LSPosed_20261112_232633 日志实证）：
     //   时钟 com.coloros.alarmclock 冷启动显示的是**应用内界面的截图快照**，
     //   不是色块、也不是标准 SplashScreen；拨号 com.android.contacts 等同理
     //   （用户：「其它部分系统应用也有这种情况」）。
@@ -3058,7 +3058,7 @@ class CoSSplashModule : XposedModule() {
     //   白名单命中 → 短路 return false → **标准 SplashScreen 从未创建**，
     //   于是 SystemUI 侧 A~I 全部 splash hook 链根本没有运行机会。日志里
     //   OplusStartingWindowExtendedInfo{mForceSolidColorSplash=false,
-    //   mIsSystemApp=false} 也反证 v495 那条纯色降级链完全没参与。
+    //   mIsSystemApp=false} 也反证 那条纯色降级链完全没参与。
     //   另外 interceptScheduleAddSplashScreen 的 Slog 会被打印，说明
     //   `attachExStartingSurface(...)` 这一项返回了 false（|| 未短路），
     //   所以只需要断开第二项即可让标准 splash 恢复，无需触碰第一项。
@@ -3083,13 +3083,13 @@ class CoSSplashModule : XposedModule() {
     //     fnGate() / FORCE_NATIVE / splashScopeAllows() —— 与「热启动也适用
     //     启动遮罩」零冲突，也不会重现两套常量语义反转导致的空快照崩溃。
     //   - 不读任何配置、不查名单、不新增任何开关 / 设置项 / UI 入口
-    //     （用户明确要求），作用域内外一视同仁；作用域外仍由 v483 透传逻辑
+    //     （用户明确要求），作用域内外一视同仁；作用域外仍由 透传逻辑
     //     回落系统行为。
-    //   - 与 v494「强制显示遮罩」（J5 / 名单 / 三个配置键）完全独立，
+    //   - 与 「强制显示遮罩」（J5 / 名单 / 三个配置键）完全独立，
     //     本 hook 不引用也不修改那套逻辑的任何一行。
     //   - system_server 侧 hook：必须挂 onSystemServerStarting（onPackageReady
-    //     兜底分支带 `&& !hotStartInstalled` 守卫，见 v153/v154 教训）；
-    //     v495 日志里 system_server 仍是 build=494 而 SystemUI 已是 495，
+    //     兜底分支带 `&& !hotStartInstalled` 守卫，见 /教训）；
+    //     日志里 system_server 仍是 build=494 而 SystemUI 已是 495，
     //     说明只重启 SystemUI 不会重载 system_server 的模块。
     //
     // 生效方式：装 APK 后**重启手机**。
@@ -3224,7 +3224,7 @@ class CoSSplashModule : XposedModule() {
                         refreshConfigSilently()
                         val args = chain.args.toTypedArray()
                         val original = args.getOrNull(0)
-                        // v517：退出动画属于「接管才介入」的开关，必须与 A/F/J 段对齐——
+                        // 退出动画属于「接管才介入」的开关，必须与 A/F/J 段对齐——
                         //   严格空兜底（黑名单下拿不到包名 → 不接管）+ 作用域排除短路。
                         //   旧代码用默认 fnGate()（空包名 → 一律接管），退出动画阶段身份
                         //   已解绑，导致主作用域黑名单应用也被强制成系统默认 ripple。
@@ -3282,8 +3282,8 @@ class CoSSplashModule : XposedModule() {
                 .intercept { chain ->
                     chain.proceed()
                     refreshConfigSilently()
-                    // v517：与 exit_anim_utils 同口径——严格空兜底 + 作用域排除短路，
-                    //   作用域外 / 身份丢失的名单应用不再被写回 mAnimationType=0。
+                    // 与 exit_anim_utils 同口径——严格空兜底 + 作用域排除短路，
+                    //   作用域外 / 身份丢失的名单应用不被写回 mAnimationType=0。
                     if (fnGate(strictEmpty = true) && !splashScopeExcluded() && field != null) {
                         runCatching {
                             val current = field.get(chain.thisObject)
@@ -3351,7 +3351,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v480：wmshell 侧「null TaskSnapshot」兜底 —— 崩溃链最后一环。
+     * wmshell 侧「null TaskSnapshot」兜底 —— 崩溃链最后一环。
      *
      * 国际版 ColorOS 17（OnePlus CPH2653 / PJZ110，SystemUI 17.99.02）的
      * `TaskSnapshotWindow.create` 在快照为空时不判空，直接
@@ -3520,14 +3520,14 @@ class CoSSplashModule : XposedModule() {
         //   阻止 4 参 → 6 参 的级联重复处理。
         installGetIconExtHook(cl, appContext)
 
-        // ---- v473：「忽略应用 SplashScreen 动画」专属链路（只管动画回落） ----
+        // ---- 「忽略应用 SplashScreen 动画」专属链路（只管动画回落） ----
         //   与「替换图标获取方式」的取图 hook 完全分离，见函数注释。
         installIgnoreSplashAnimHook(cl)
 
         // ---- 图标背景保护：强制 IconColor.mIsBgComplex = true ----
         //   防止系统对"背景简单"的自适应图标走无背景放大路径（图标巨大、背景被抹掉）。
         installIconColorComplexHook(cl)
-        // ---- v471：源头清掉系统给 OPPO theme 图标垫的纯白底板 ----
+        // ---- 源头清掉系统给 OPPO theme 图标垫的纯白底板 ----
         installIconBackgroundPlateHook(cl)
 
         // ---- 缩小图标 + 替换图标兜底：hook createIconDrawable 的 before ----
@@ -3549,7 +3549,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v473：「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW) 的**专属** hook，
+     * 「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW) 的**专属** hook，
      * 从源头清掉应用自带的 SplashScreen 动画图标。
      *
      * 目标链路（C17 反编译实证）：
@@ -3560,7 +3560,7 @@ class CoSSplashModule : XposedModule() {
      *           createIconDrawable(mSplashScreenIcon) → 显示应用自带动画
      * ```
      *
-     * `builder_build` 里原本已有一次清空，但它依赖 `this$0 -> mTmpAttrs`
+     * `builder_build` 里已有一次清空，但它依赖 `this$0 -> mTmpAttrs`
      * 能取到 attrs 对象；而 attrs 还可能来自 `getWindowAttrsIfPresent`
      * 的缓存 copyFrom、或 `getWindowAttrsForQuickStart` 回填，这些路径能
      * 绕过那次清空 —— 这正是「单独开启忽略应用自带图标没效果」的成因。
@@ -3581,7 +3581,7 @@ class CoSSplashModule : XposedModule() {
             }
             methods.forEach { m ->
                 m.isAccessible = true
-                // v474：沿继承链找字段，ROM 把字段挪到父类时也能命中。
+                // 沿继承链找字段，ROM 把字段挪到父类时也能命中。
                 val fSplashIcon = runCatching {
                     var c: Class<*>? = m.parameterTypes[1]
                     var f: java.lang.reflect.Field? = null
@@ -3607,7 +3607,7 @@ class CoSSplashModule : XposedModule() {
                             if (before != null) {
                                 fSplashIcon!!.set(attrs, null)
                             }
-                            // v474：每次命中都记一条（含「本来就没有动画」的情况），
+                            // 每次命中都记一条（含「本来就没有动画」的情况），
                             //   否则无法区分「钩子没执行」与「执行了但没检测到动画」。
                             cseLog(
                                 Log.INFO, TAG,
@@ -3662,7 +3662,7 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
                         val args = chain.args.toTypedArray()
-                        // v353：**无条件**同步本轮包名 + 重判作用域 —— 简单启动
+                        // **无条件**同步本轮包名 + 重判作用域 —— 简单启动
                         //   画面路径的唯一可靠落点。makeSimpleSplashScreenContentView
                         //   不走 A 层也不走 builder_build（反编译 457de0：自己 new
                         //   一个 SplashViewBuilder 然后 setWindowBGColor(v4) 直接
@@ -3699,7 +3699,7 @@ class CoSSplashModule : XposedModule() {
                         }.onFailure {
                             log(Log.WARN, TAG, "event=hook_error id=builder_window_bg_color decision=pkg_sync", it)
                         }
-                        // v483：作用域外回落系统行为 —— 不再把系统传入的
+                        // 作用域外回落系统行为 —— 不改写系统传入的
                         //   mThemeColor 改透明；同时用 splashScopeExcluded() 短路，
                         //   防止本轮身份串台时 fnGate() 误判接管而改写背景色。
                         //   （这里也是「简单启动画面」路径的唯一起点，不走 A 层。）
@@ -3769,7 +3769,7 @@ class CoSSplashModule : XposedModule() {
                 .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         val args = chain.args.toTypedArray()
-                        // v471 诊断：把 6 个参数原样打出来，确认哪个 int 是
+                        // 诊断：把 6 个参数原样打出来，确认哪个 int 是
                         // mIconBackgroundColor（若白底是取色失败落到 Color.WHITE，
                         // 一眼就能看出来，不必再猜）。
                         if (pbHitLogged.add("icon_color_probe")) {
@@ -3801,7 +3801,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v471：源头拦截系统给图标垫的纯白底板。
+     * 源头拦截系统给图标垫的纯白底板。
      *
      * AOSP `SplashScreenView.Builder#setIconBackground` / ColorOS 的等价
      * 方法会在图标不是 AdaptiveIconDrawable 时垫一块纯色底板；取色失败
@@ -3838,7 +3838,7 @@ class CoSSplashModule : XposedModule() {
                         for (i in args.indices) {
                             when (val a = args[i]) {
                                 is android.graphics.drawable.ColorDrawable -> {
-                                    // v477：纯黑底板也要认（C17 硬编码 -16777216）
+                                    // 纯黑底板也要认（C17 硬编码 -16777216）
                                     if (isSystemIconPlateColor(a.color)) {
                                         args[i] = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
                                         changed = true
@@ -3861,8 +3861,8 @@ class CoSSplashModule : XposedModule() {
                                     "decision=transparent v=${CSE_VERSION}"
                             )
                         }
-                        // v472：无论是否改色都留一条命中记录，用于确认该钩子
-                        //   在 C17 上是否真的被调用（v471 用户反馈看不到 plate 日志）。
+                        // 无论是否改色都留一条命中记录，用于确认该钩子
+                        //   在 C17 上是否真的被调用。
                         cseLog(
                             Log.INFO, TAG,
                             "event=icon_bg_plate_probe id=${m.name} " +
@@ -3908,7 +3908,7 @@ class CoSSplashModule : XposedModule() {
                 return
             }
 
-            //   用于兜底替换图标（不再依赖 getIconExt 是否命中）。
+            //   用于兜底替换图标（不依赖 getIconExt 是否命中）。
             val fActivityInfo = cls.declaredFields.firstOrNull { it.name == "mActivityInfo" }
                 ?.apply { isAccessible = true }
 
@@ -3930,15 +3930,15 @@ class CoSSplashModule : XposedModule() {
                                     ?: currentPackageName
 
                                 // ---- 1) 「替换图标获取方式」的兜底注入接线 ----
-                                // v474：C17 实测 getIconExt 从不命中，图标最终一定经过
+                                // C17 实测 getIconExt 从不命中，图标最终一定经过
                                 //   SplashViewBuilder#createIconDrawable。唯一实现在
                                 //   [resolveSplashIcon]，与 getIconExt 路径完全同源。
-                                // v516 解耦：这条接线**只服务 REPLACE_ICON**。旧条件
+                                // 解耦：这条接线**只服务 REPLACE_ICON**。旧条件
                                 //   `(REPLACE_ICON || DISABLE_PREVIEW)` 把「忽略动画」也
                                 //   OR 进来，等于让动画回落链路从这里注入图标（合入）。
                                 //   现在 DISABLE_PREVIEW 只在自己的接线（builder_build /
                                 //   installIgnoreSplashAnimHook）回落动画，不注入图标。
-                                // v475 的「两个开关都关完全不碰 args[0]」同样成立：
+                                // 的「两个开关都关完全不碰 args[0]」同样成立：
                                 //   REPLACE_ICON 关（含 DISABLE_PREVIEW 单独开）→ 不进块 →
                                 //   零干预，保留系统按 mFinalIconSize 处理好的 BitmapDrawable。
                                 if (fnGate() && !iconReplaced &&
@@ -4114,12 +4114,12 @@ class CoSSplashModule : XposedModule() {
 
                         if (!fnGate()) return@intercept original
 
-                        // v470 诊断：记录 OPPO theme / 系统返回的图标形态与背景层
+                        // 诊断：记录 OPPO theme / 系统返回的图标形态与背景层
                         // 颜色。白底若仍在，一眼就能看出是哪一层挂上去的。
                         val diagBg = (original as? android.graphics.drawable.AdaptiveIconDrawable)
                             ?.background as? android.graphics.drawable.ColorDrawable
                         val diagBgText = diagBg?.let { Integer.toHexString(it.color) } ?: "none"
-                        // v472：白底不在 getIconExt 出口（C17 上它在之后的
+                        // 白底不在 getIconExt 出口（C17 上它在之后的
                         //   BaseIconFactory#createScaledBitmap 里才被烘进位图），
                         //   这里补上位图尺寸与四角像素，便于确认图标原始像素。
                         val diagBmp = (original as? android.graphics.drawable.BitmapDrawable)?.bitmap
@@ -4156,8 +4156,8 @@ class CoSSplashModule : XposedModule() {
                             val processed = processIconDrawable(
                                 cl, appContext, original, pkgName, pkgActivity
                             )
-                            // v474：这里**不再**剥 AdaptiveIconDrawable 的白色背景层。
-                            //   v470 加的这道兜底对「图标自身带白色/浅色背景层」的
+                            // 这里不剥 AdaptiveIconDrawable 的白色背景层。
+                            //   加的这道兜底对「图标自身带白色/浅色背景层」的
                             //   正常图标是误伤（背景凭空消失），而且换成
                             //   TransparentAdaptiveIconDrawable 后前景被 FIT_CENTER
                             //   重绘、主体明显变小。C17 白底的真正生成点是
@@ -4246,11 +4246,11 @@ class CoSSplashModule : XposedModule() {
     }
 
     
-    // ================== v251：splash 图标会话标记（ThreadLocal） ==================
+    // ================== splash 图标会话标记（ThreadLocal） ==================
     //
     //   BaseIconFactory 是 SystemUI 进程的**全局**图标工厂：除 splash drawer 外，
     //   气泡头像（Bubbles 的 shortcut/会话图标，经 LauncherApps 查 shortcut 后
-    //   交给图标工厂）等后台作业也走它。v242 起对它无差别 hook，实测
+    //   交给图标工厂）等后台作业也走它。对它无差别 hook，实测
     //   （2026-10-07 日志包：7 份 SystemUI tombstone，全部 pool-3-thread-1 +
     //   `Error, cannot access an invalid/free'd bitmap here!` + 栈
     //   `Bitmap.createBitmap → Canvas.drawBitmap`，且崩溃前 0.5s 有
@@ -4288,7 +4288,7 @@ class CoSSplashModule : XposedModule() {
             val fIconBitmapSize = cls.declaredFields.firstOrNull { it.name == "mIconBitmapSize" }
                 ?.apply { isAccessible = true }
 
-            // v470：OPPO theme 图标白底来源 —— Launcher3 BaseIconFactory 用这个
+            // OPPO theme 图标白底来源 —— Launcher3 BaseIconFactory 用这个
             // 颜色（默认 Color.WHITE）包裹非 AdaptiveIconDrawable 的图标。
             // OPPO theme 修改的图标通常不是标准自适应图标，于是 splash 上出现
             // 一块纯白方块。字段名在不同 ROM 上有变体，找不到时由出口净化兜底。
@@ -4311,7 +4311,7 @@ class CoSSplashModule : XposedModule() {
                         .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                         .intercept { chain ->
                             refreshConfigSilently()
-                            // v251：splash 图标会话外（气泡头像 / 通知 / shortcut
+                            // splash 图标会话外（气泡头像 / 通知 / shortcut
                             // 等全局图标作业）一律原样放行 —— 不改 scaleArr、
                             // 不包 wrapper。这是气泡弹出崩溃的修复核心。
                             if (!fnGate() || !splashIconSessionActive()) {
@@ -4323,14 +4323,14 @@ class CoSSplashModule : XposedModule() {
                             // 真实签名：第一个参数是 Drawable，第二个是 float[]
                             val drawable = args.firstOrNull { it is Drawable } as? Drawable
                             val scaleArr = args.firstOrNull { it is FloatArray } as? FloatArray
-                            // v474：不再做「出口净化」。旧实现对所有带白色背景层的
-                            //   AdaptiveIconDrawable 一律换成 TransparentAdaptiveIconDrawable，
-                            //   会剥掉图标自带的白底并把前景重绘得更小。
+                            // 不做「出口净化」：给所有带白色背景层的
+                            //   AdaptiveIconDrawable 换成 TransparentAdaptiveIconDrawable 会剥掉自带白底
+                            //   并把前景重绘得更小。
                             //   C16 的 mWrapperBackgroundColor 已在下面源头改透明，
                             //   C17 的白底由 IconOptions 源头处理，出口必须原样放行。
 
-                            // v470：splash 会话内把系统白色 wrapper 改成透明，
-                            //   从源头不再给 OPPO theme 图标套纯白方块。
+                            // splash 会话内把系统白色 wrapper 改成透明，
+                            //   从源头不给 OPPO theme 图标套纯白方块。
                             //   非 splash 的全局图标作业（气泡头像等）完全不碰。
                             runCatching {
                                 fWrapperBackgroundColor?.setInt(
@@ -4339,7 +4339,7 @@ class CoSSplashModule : XposedModule() {
                             }
 
                             if (drawable != null && scaleArr != null && scaleArr.isNotEmpty()) {
-                                //   v242：已经是我们自己的透明包装 → 直接复用，绝不二次包裹
+                                //   已经是我们自己的透明包装 → 直接复用，绝不二次包裹
                                 //   （二次包裹会让 contentScale 被再乘一次，图标越缩越小）。
                                 if (drawable is com.Nevkythera.ColorOSSplashScreenEvolution.wrapper
                                         .TransparentAdaptiveIconDrawable
@@ -4358,12 +4358,12 @@ class CoSSplashModule : XposedModule() {
                                         .isAssignableFrom(returnType)
                                 ) {
                                     //
-                                    //   v242 关键修复：异形 / 不规则图标（主题商店）**按系统自己
+                                    //   关键修复：异形 / 不规则图标（主题商店）**按系统自己
                                     //   算出的归一化比例** 包裹，而不是强行撑满外框。
-                                    //   旧实现在 TransparentAdaptiveIconDrawable 里把前景拉伸到
-                                    //   (0,0,w,h)，任何非标准比例的图标都会被**强制放大 + 变形**，
-                                    //   顶到外框后又被自适应遮罩切出一圈圆角矩形硬边 —— 正是本轮
-                                    //   反馈的「放大 / 清晰裁切框 / 黑块」。
+                                    //   把前景拉伸到 (0,0,w,h)：非标准比例图标会被**强制放大 + 变形**，
+                                    //   顶到外框后又被自适应遮罩切出一圈圆角矩形硬边，
+                                    //   即反馈的「放大 / 清晰裁切框 / 黑块」。
+                                    //   故沿用系统算出的归一化比例，不撑满外框。
                                     val contentScale = if (originalScale > 0f) originalScale else 1f
                                     val wrapped = runCatching {
                                         com.Nevkythera.ColorOSSplashScreenEvolution.wrapper
@@ -4388,7 +4388,7 @@ class CoSSplashModule : XposedModule() {
                                         "decision=force_scale_only original_scale=$originalScale -> 1.0"
                                 )
                             }
-                            // v474：出口一律原样放行，绝不替换系统返回的 Drawable。
+                            // 出口一律原样放行，绝不替换系统返回的 Drawable。
                             chain.proceed()
                         }
                 }
@@ -4412,22 +4412,22 @@ class CoSSplashModule : XposedModule() {
                         .intercept { chain ->
                             refreshConfigSilently()
 
-                            // v251：splash 图标会话外完全放行 —— 不登记取色、
-                            // 不走兜底自绘，让气泡头像等作业 100% 回归原生路径。
+                            // splash 图标会话外完全放行 —— 不登记取色、
+                            // 不走兜底自绘，让气泡头像等作业完全走原生路径。
                             if (!splashIconSessionActive()) return@intercept chain.proceed()
 
                             val drawable = chain.args.firstOrNull() as? Drawable
                             if (drawable == null) return@intercept chain.proceed()
 
-                            // v474：不再改写系统入参 Drawable。剥壳会破坏图标自身
+                            // 不改写系统入参 Drawable。剥壳会破坏图标自身
                             //   的白色背景层与前景尺寸；白底已在位图出口精确剥离。
                             val proceedArgs = chain.args.toTypedArray()
 
                             //
-                            //   ## v242：不再替换系统产物，改为 **先放行、再登记**
+                            //   ## 不替换系统产物：**先放行、再登记**
                             //
-                            //   旧实现在这里自己 `drawable2Bitmap(drawable, size)` 并返回，
-                            //   把系统 BaseIconFactory 的输出整个顶掉。问题在于我们复刻不了
+                            //   若在这里自己 `drawable2Bitmap(drawable, size)` 并返回，
+                            //   就会把系统 BaseIconFactory 的输出整个顶掉；我们复刻不了
                             //   系统的全部处理（归一化 scale、自适应外框、遮罩、badge），
                             //   于是主题商店的**异形 / 不规则图标**被画成：
                             //     · 拉伸填满 → **强制放大 + 变形**；
@@ -4487,7 +4487,7 @@ class CoSSplashModule : XposedModule() {
                 }
             }
 
-            // v472：C17 (ColorOS 17 / Android 16) 的 BaseIconFactory 已重写为
+            // C17 (ColorOS 17 / Android 16) 的 BaseIconFactory 已重写为
             //   SettingsLib IconLoader 风格，normalizeAndWrapToAdaptiveIcon /
             //   createIconBitmap / mWrapperBackgroundColor 三者全部不存在。
             //   OPPO theme 图标的纯白底板来自新类 IconOptions.wrapperBackgroundColor
@@ -4507,7 +4507,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v472：C17 上 OPPO theme 图标「纯白底板」的根因修复。
+     * C17 上 OPPO theme 图标「纯白底板」的根因修复。
      *
      * 反编译 C16/C17 SystemUI 逐类 diff 的结论（两份 APK 的
      * SplashscreenContentDrawer / SplashViewBuilder / SplashscreenIconDrawableFactory /
@@ -4531,10 +4531,10 @@ class CoSSplashModule : XposedModule() {
      * 图标没有 / 设置应用列表没有 / C16 没有」。
      *
      * C16 走的是 `normalizeAndWrapToAdaptiveIcon` + `mWrapperBackgroundColor`
-     * 字段（v470 已处理）；C17 上这两个符号已改名，所以 v470 的反射设字段、
-     * v471 的出口剥壳与视图层清底板全部空转，`theme_icon_plate` 日志自然不出现。
+     * 字段；C17 上这两个符号已改名，所以 的反射设字段、
+     * 的出口剥壳与视图层清底板全部空转，`theme_icon_plate` 日志自然不出现。
      *
-     * v475 实测日志：`wrapperBg=#unknown neutralize=true field=true intFields=1
+     * 实测日志：`wrapperBg=#unknown neutralize=true field=true intFields=1
      * in=BitmapDrawable out=AdaptiveIconDrawable plate=#0 plateFixed=false` ——
      * 反射成功、把 wrapperBackgroundColor 写成透明后，用户看到的却是**纯黑**，
      * 且不受深色模式影响。反编译证实 C17 还有与 IconOptions 无关的纯黑源：
@@ -4545,8 +4545,8 @@ class CoSSplashModule : XposedModule() {
      * ```
      * 把外层白壳改透明，只是把这层黑露出来 —— 白变黑。
      *
-     * v476 结论：**不要碰 IconOptions / Drawable 结构**。v472 真正修掉白底的
-     * 是 `createScaledBitmap` 出口的像素剥离，v474 误删后色块立即回归。
+     * 结论：**不要碰 IconOptions / Drawable 结构**。真正修掉白底的
+     * 是 `createScaledBitmap` 出口的像素剥离，误删后色块立即回归。
      * 现在两层：
      *  1) `wrapToAdaptiveIcon` / `createBadgedIconBitmap`：只读诊断，记录底板色；
      *  2) `createScaledBitmap` 出口：[stripSystemIconPlate] 把满铺矩形的
@@ -4586,16 +4586,16 @@ class CoSSplashModule : XposedModule() {
             fun hex(v: Int?) = v?.let { Integer.toHexString(it) } ?: "unknown"
 
             /**
-             * v476：**只读**探测 IconOptions 底板色，绝不再写字段。
+             * **只读**探测 IconOptions 底板色，不写任何字段。
              *
-             * v475 实测把 `wrapperBackgroundColor` 写成透明后，日志变成
+             * 实测把 `wrapperBackgroundColor` 写成透明后，日志变成
              * `plate=#0 plateFixed=false`，但用户看到的是纯黑（且不受深色
              * 模式影响）。反编译证实 C17 还有与 IconOptions 无关的第二层
              * 纯黑：`createBadgedIconBitmap` 的 isFullBleed 分支硬编码
              * `new ColorDrawable(-16777216)`，`getSystemBGColor()` 兜底也是
              * `-16777216`。把外层白壳改透明，只是把这层黑露了出来。
              *
-             * v472 之所以成功，恰恰是因为当时反射失败、**没有**改 IconOptions，
+             * 之所以成功，恰恰是因为当时反射失败、**没有**改 IconOptions，
              * 而是在最终位图出口把整圈纯色像素抠透明。回到这条实证有效的
              * 路径：让系统按原样生成纯色壳，最后统一精确剥离。
              */
@@ -4623,7 +4623,7 @@ class CoSSplashModule : XposedModule() {
                         val input = chain.args.getOrNull(0)
                         val options = chain.args.getOrNull(1)
                         val raw = readPlateColor(options)
-                        // v476：不写 IconOptions、不改产出 Drawable。
+                        // 不写 IconOptions、不改产出 Drawable。
                         //   ColorDrawable 壳（白或黑）保持原样，交给
                         //   createScaledBitmap 出口按位图精确剥离；否则
                         //   透明壳会把下层硬编码纯黑露出来。
@@ -4631,16 +4631,16 @@ class CoSSplashModule : XposedModule() {
                         val plate = (result as? android.graphics.drawable.AdaptiveIconDrawable)
                             ?.background as? android.graphics.drawable.ColorDrawable
                         val plateColor = plate?.color
-                        // v478：回到 v472 唯一实证成功的做法 —— **替换整个对象**。
+                        // 回到 唯一实证成功的做法 —— **替换整个对象**。
                         //
-                        // v475（IconOptions 写透明）与 v477（只把 ColorDrawable
+                        // （IconOptions 写透明）与 （只把 ColorDrawable
                         // 设透明）都变成纯黑：系统 AdaptiveIconDrawable 的图层
                         // 位图在背景透明时没有显式 CLEAR，未初始化的残留像素
-                        // 直接显形。v472 的 TransparentAdaptiveIconDrawable 会
+                        // 直接显形。的 TransparentAdaptiveIconDrawable 会
                         // 接管绘制并 drawColor(TRANSPARENT, CLEAR) 清空图层，
                         // 所以白底消失且不会变黑。
                         //
-                        // 副作用防护（v474 的「背景消失 / 主体变小」）：
+                        // 副作用防护：
                         //   · 只在入参不是 AdaptiveIconDrawable 时替换（系统新建壳）；
                         //   · 只认精确纯白 / 纯黑（图标自带彩色/浅色背景不碰）；
                         //   · contentScale 传 1f，且保持原 bounds，不做 FIT_CENTER 缩小。
@@ -4697,10 +4697,10 @@ class CoSSplashModule : XposedModule() {
             }
 
             // ---- 3) 最终位图出口：精确剥离系统纯色底板 ----
-            //   v476：v472 真正修掉白底的就是这一刀，v474 误删了。
-            //   判据比 v472 严格得多（四角 + 四边全为同一个精确纯色），
+            //   真正修掉白底的就是这一刀，误删了。
+            //   判据比 严格得多（四角 + 四边全为同一个精确纯色），
             //   圆角/带边距/带阴影的图标自身背景不会命中。
-            //   不再依赖 splashIconSessionActive() —— 实测该会话标记在
+            //   不依赖 splashIconSessionActive() —— 实测该会话标记在
             //   部分 C17 路径为 false，会让这一刀整个空转。
             scaledMethods.forEach { m ->
                 m.isAccessible = true
@@ -4763,10 +4763,10 @@ class CoSSplashModule : XposedModule() {
         val targetPkg = pkgName ?: currentPackageName
         if (targetPkg.isBlank()) return oriDrawable
 
-        // ---- 1) 图标矩阵：阻止 xml 旧版样式启动图，统一走 SplashScreen API ----
-        // v516 解耦：本入口是「缩小图标 / 圆角 / 取色登记 / 替换来源」的公共接线，
-        //   是否进入只由作用域 [fnGate] + settings 特例决定 —— 旧条件里混着的
-        //   `REPLACE_ICON ||` 是冗余引用（fnGate 已兜底），去掉以免再把「替换图标」
+        // ---- 1) 图标矩阵：阻止 xml Legacy 样式启动图，统一走 SplashScreen API ----
+        // 本入口是「缩小图标 / 圆角 / 取色登记 / 替换来源」的公共接线，
+        //   是否进入只由作用域 [fnGate] + settings 特例决定；
+        //   `REPLACE_ICON ||` 是冗余引用（fnGate 已兜底），不纳入判据以免把「替换图标」
         //   开关绑到公共入口上。「是否替换图标来源」的唯一决定权在 [resolveSplashIcon]
         //   内部的 REPLACE_ICON，与动画回落（builder_build / installIgnoreSplashAnimHook
         //   接线）彻底分开：
@@ -4840,7 +4840,7 @@ class CoSSplashModule : XposedModule() {
         }
 
         // ---- 2) 计算"是否需要缩小"状态（供 createIconDrawable 改 mFinalIconSize） ----
-        //   v474：只有**真的替换了图标**才置 iconReplaced。旧实现无条件置 true，
+        //   只有**真的替换了图标**才置 iconReplaced；无条件置 true 会
         //   导致 getIconExt 命中但没替换时（例如「忽略动画」且当前非动画图标）
         //   createIconDrawable 的兜底决策被整个跳过 —— 两个开关"没效果"的
         //   另一半原因。
@@ -4859,7 +4859,7 @@ class CoSSplashModule : XposedModule() {
         // ---- 3) 记录当前图标 + 提取主色（供"跟随图标取色"与模糊背景使用） ----
         currentIconDrawable = drawable
 
-        //   下面这段取色**必须彻底移除**，改为只做「登记」，取色推迟到
+        //   这里只做「登记」，取色推迟到
         //   createIconBitmap 产出最终像素之后（见 registerFinalIcon）。
         //
         //   为什么原实现一定取不准：
@@ -4869,10 +4869,10 @@ class CoSSplashModule : XposedModule() {
         //     createIconBitmap 缩放。原实现在这里就采样并冻结主色，等于用
         //     "半成品"的颜色去染色，跟用户看到的图标必然对不上。
         //
-        //   更糟的是它还污染 Drawable：曾用 drawable2Bitmap 把采样 bounds
+        //   采样若用 drawable2Bitmap 会污染 Drawable：采样 bounds 会
         //     永久留在正在显示的图标上（「图标消失 / 显示残缺 / 自适应图标前景
-        //     背景尺寸不对等」的根因）。现已统一改用无副作用的 toSampleBitmap，
-        //     并且**此处的采样整体删除**，连这一个隐患也一并消除。
+        //     背景尺寸不对等」的根因）。取色改用无副作用的 toSampleBitmap，
+        //     此处不做采样，连这一隐患也一并消除。
         //
         //   保留这段日志便于在真机日志里确认「最终图标」链路是否走通。
         cseLog(
@@ -4886,16 +4886,16 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v516：两个开关**解耦后**的「模块侧注入图标」决策。
+     * 两个开关**解耦后**的「模块侧注入图标」决策。
      * 供 getIconExt / createIconDrawable 兜底两种入口共用，
      * **返回 null = 保留原生取图结果，不覆盖**。
      *
-     * 旧实现把两者合在一条链路里：分支① `DISABLE_PREVIEW && hasAnim && !REPLACE_ICON`
-     * 由「忽略动画」自己调 `pm.getApplicationIcon`（native_big_icon_fallback）——
+     * 两个开关必须解耦：若合在一条链路里，分支① `DISABLE_PREVIEW && hasAnim && !REPLACE_ICON`
+     * 由「忽略动画」自己调 `pm.getApplicationIcon`（native_big_icon_fallback），
      * 等于把「替换图标获取方式」的取图活也一并做了；分支② `REPLACE_ICON` 里又判
-     * `!DISABLE_PREVIEW` —— 两个开关互相引用、互相短路。这正是用户说的
-     * 「忽略应用 splashscreen 动画的 hook 把替换图标获取方式也一并合入了」。
-     * v516 起两条链路各自放到**对应的接线**上、互不引用：
+     * `!DISABLE_PREVIEW` —— 两个开关互相引用、互相短路。
+     * 这就是「忽略应用 splashscreen 动画的 hook 把替换图标获取方式也一并合入」的风险。
+     * 两条链路各自放到**对应的接线**上、互不引用：
      *
      *  · [REPLACE_ICON]「替换图标获取方式」→ 接线 = 图标来源（本函数 / getIconExt /
      *    createIconDrawable）。**唯一负责改图标来源**：改由包服务
@@ -4920,7 +4920,7 @@ class CoSSplashModule : XposedModule() {
         original: Drawable? = null,
     ): Pair<Drawable, String>? {
         // ① 「替换图标获取方式」：唯一改图标来源的接线。已由父子门控归一化，
-        //    只看 REPLACE_ICON 一个开关，不再引用 DISABLE_PREVIEW / hasAnim。
+        //    只看 REPLACE_ICON 一个开关，不引用 DISABLE_PREVIEW / hasAnim。
         if (REPLACE_ICON) {
             return runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
                 ?.let { Pair(it, "package_service") }
@@ -4935,7 +4935,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v474：判断系统传入的图标是否是「应用自带 SplashScreen 动画图标」。
+     * 判断系统传入的图标是否是「应用自带 SplashScreen 动画图标」。
      *
      * 两个判据，任一命中即为动画：
      *  · 与 `mTmpAttrs.mSplashScreenIcon` 是同一个实例（C17 build() 里
@@ -4952,7 +4952,7 @@ class CoSSplashModule : XposedModule() {
             n.contains("Animation", ignoreCase = true)
     }
 
-    /** v474：两个开关都关时的默认取图（保持 v473 及之前的行为不变）。 */
+    /** 两个开关都关时的默认取图。 */
     private fun resolveDefaultSplashIcon(
         pm: android.content.pm.PackageManager,
         pkg: String,
@@ -5051,7 +5051,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // （3）绘制图标圆角 已合并进 G 层 getIcon 的 bitmap 处理，见 processIconDrawable()
-    //     （对齐参考实现 SystemUIHooker 的 roundBitmapByShader 处理，不再用 outlineProvider 裁剪）
+    //     （对齐参考实现 SystemUIHooker 的 roundBitmapByShader 处理，不用 outlineProvider 裁剪）
 
     // ====================== H. 背景栏：替换背景颜色
     //
@@ -5065,7 +5065,7 @@ class CoSSplashModule : XposedModule() {
     //     SplashViewBuilder#createIconDrawable(Drawable, boolean, ...) 的 before。
     //     —— 系统在 createIconDrawable 时会把「已处理好的图标」作为 args(0) 传入，
     //       参照仓库正是在这里用 args(0) 直接 Palette 取色，写 instance.mThemeColor。
-    //       这一步不依赖任何跨方法状态（不再等 currentIconDominantColor），
+    //       这一步不依赖任何跨方法状态（不等 currentIconDominantColor），
     //       彻底绕开"getBGColorFromCache 在 getIcon 之前调用、currentIconDominantColor 为 null"
     //       的时序 bug —— 这正是"只能读默认颜色"的根因。
 
@@ -5112,8 +5112,8 @@ class CoSSplashModule : XposedModule() {
 
                         val result = chain.proceed()
 
-                        // v483：作用域外完全透传 —— 只短路（防身份串台注入），
-                        // 不再清背景/熄 View，系统原生 splash 原样保留。
+                        // 作用域外完全透传 —— 只短路（防身份串台注入），
+                        // 不清背景/熄 View，系统原生 splash 原样保留。
                         if (splashScopeExcluded()) {
                             suppressNativeSplashBackground(result, "framework_builder")
                             return@intercept result
@@ -5181,7 +5181,7 @@ class CoSSplashModule : XposedModule() {
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         refreshConfigSilently()
-                        // v465：system_server 侧此前从不提取包名，fnGate() 恒走
+                        // system_server 侧若不提取包名，fnGate() 会恒走
                         //   「无包名 → 一律接管」兜底 —— 热启动强制遮罩对作用域外
                         //   的应用同样生效。ActivityRecord#getStartingWindowType 的
                         //   thisObject 就是 ActivityRecord，连同 args 一起交给提取器
@@ -5258,7 +5258,7 @@ class CoSSplashModule : XposedModule() {
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         refreshConfigSilently()
-                        // v465：同上 —— 先用本轮入参（8 参版本的末参就是 ActivityRecord）
+                        // 同上 —— 先用本轮入参（8 参版本的末参就是 ActivityRecord）
                         //   提取包名并重判作用域，再决定是否强制热启动遮罩。
                         extractCurrentPackageName(chain.args.toTypedArray() + chain.thisObject)
                         if (!fnGate(strictEmpty = true) || !ENABLE_HOT_START_SPLASH) {
@@ -5296,7 +5296,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     
-    // ========= J5. 强制显示遮罩（system_server / 系统框架作用域）v494
+    // ========= J5. 强制显示遮罩（system_server / 系统框架作用域）
     //
     // 参考实现：SplashScreenAdvanced / AndroidHooker.kt
     //   hook ActivityRecord#validateStartingWindowTheme(r, pkg, theme)Z，
@@ -5312,7 +5312,7 @@ class CoSSplashModule : XposedModule() {
     // ★ 与「热启动也适用启动遮罩」共存的六条约束（逐条落实在下面）：
     //  ① 只返回 boolean true，**不返回任何 int 窗口类型** —— 绕开两套常量
     //     （wmshell TYPE_SPLASH_SCREEN=1 / ActivityRecord AR_*_SPLASH_SCREEN=2）
-    //     语义反转导致的 null 快照崩溃链（v480 TaskSnapshotWindow NPE）。
+    //     语义反转导致的 null 快照崩溃链。
     //     注意 hookIntReturning 那道「绝不伪造 SNAPSHOT」不变量在 SystemUI 进程，
     //     跨进程管不到 system_server，这里靠「不产生 int 返回值」保证。
     //  ② **不新增 getStartingWindowType hook**，也不做 NONE→SPLASH 改写：
@@ -5438,7 +5438,7 @@ class CoSSplashModule : XposedModule() {
     // 推迟点选在 system_server 的 `StartingSurfaceController$StartingSurface#remove(ZZ)`：
     // 它是系统向 shell 发起移除的**唯一入口**（在 AOSP 路径上），执行它之后才会构造
     // StartingWindowRemovalInfo（连同 SurfaceControl/leash）发给 SystemUI。
-    // 在它之前推迟 → 完全不碰 SurfaceControl → 不会有 v145~v147 那种失效句柄的
+    // 在它之前推迟 → 完全不碰 SurfaceControl → 不会有失效句柄导致的
     // SystemUI 原生崩溃。
     //
     // 基线只记**一个全局时刻**：`StartingSurface` 没有可靠的实例身份可用
@@ -5485,7 +5485,7 @@ class CoSSplashModule : XposedModule() {
     }.getOrDefault(-1)
 
     /**
-     * v346：延迟释放（最小显示时长结束后移除遮罩）的健壮实现。
+     * 延迟释放（最小显示时长结束后移除遮罩）的健壮实现。
      *
      * 为什么不能直接 `removeMethod.invoke(...)`：
      *  - ROM 可能给 `remove` 加了重载，捕获到的 Method 与实参类型不匹配时
@@ -5646,18 +5646,18 @@ class CoSSplashModule : XposedModule() {
                     "event=hook_hit id=min_splash_hold decision=hold task=$taskId " +
                         "ageMs=$age holdMs=$MIN_SPLASH_SHOW_MS delayMs=$delay"
                 )
-                // v346：延迟释放改用「运行时解析的重载」调用。
-                //   原先写死 `removeMethod.invoke(surface, a0, a1)` —— 若 ROM 上
-                //   `remove` 有多个重载 / 参数类型对不上，反射会抛异常，而异常被
+                // 延迟释放改用「运行时解析的重载」调用。
+                //   写死 `removeMethod.invoke(surface, a0, a1)` 在 ROM 上
+                //   `remove` 有多个重载 / 参数类型对不上时反射会抛异常，而异常被
                 //   runCatching 吞掉后**遮罩就再也不会被移除**：表现为「splash 一直
                 //   不消失，但底下的应用其实已经起来了、还能点到控件」。
-                //   现在：① 按实参类型重新解析方法；② 再加一层兜底重试与超时强推。
+                //   这里：① 按实参类型重新解析方法；② 再加一层兜底重试与超时强推。
                 scheduleSplashRelease(surface, cls, a0, a1, delay, taskId)
-                // v347：**不再 `return null` 吞掉这次调用**。
-                //   之前直接返回（等价于吞掉 remove），完全依赖 scheduleSplashRelease
-                //   稍后重放。可一旦重放失败（重载解析不到 / ROM 在窗口已失效时拒绝），
-                //   这次移除就彻底丢了 —— 表现为「splash 永远不消失，但底下应用能点」。
-                //   现在：立即放行一次正常移除，再安排一次兜底重放；重复释放对
+                // **不 `return null` 吞掉这次调用**。
+                //   若直接返回（等价于吞掉 remove）就完全依赖 scheduleSplashRelease
+                //   稍后重放；一旦重放失败（重载解析不到 / ROM 在窗口已失效时拒绝），
+                //   该次移除会彻底丢失 —— 表现为「splash 永远不消失，但底下应用能点」。
+                //   这里：立即放行一次正常移除，再安排一次兜底重放；重复释放对
                 //   StartingSurface 是幂等的（内部会判空），不会造成二次崩溃。
                 runCatching { chain.proceed() }
                 return@intercept null
@@ -5691,12 +5691,12 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
                         val result = chain.proceed()
-                        // v481：与 framework_builder / splash_view_attached 对齐，
-                        //   名单排除应用在这里也必须提前短路。此前这个出口只判了
-                        //   fnGate()，而 fnGate() 在「本轮包名丢失」时会走「一律
-                        //   接管」兜底返回 true，于是自定义图片/GIF/视频被插进
+                        // 与 framework_builder / splash_view_attached 对齐，
+                        //   名单排除应用在这里也必须提前短路；若只判
+                        //   fnGate()，它在「本轮包名丢失」时会走「一律
+                        //   接管」兜底返回 true，自定义图片/GIF/视频就会被插进
                         //   排除应用的启动窗口 —— 冷启动闪一帧的直接缺口。
-                        // v483：短路保持不变，但不再熄灭 View，改为完全透传系统原生内容。
+                        // 短路保持，但不熄灭 View，完全透传系统原生内容。
                         if (splashScopeExcluded()) {
                             suppressNativeSplashBackground(result, "wm_shell_builder")
                             return@intercept result
@@ -5747,7 +5747,7 @@ class CoSSplashModule : XposedModule() {
             return
         }
 
-        // v493：自定义动画层的统一 attach 出口（前置组件接线点）。
+        // 自定义动画层的统一 attach 出口（前置组件接线点）。
         // 放在所有装饰出口之前，不依赖 iconDecorApplied / REMOVE_ICON 早退链。
         // 当前配置恒为 DISABLED、效果注册表为空，这里是纯布尔早退；
         // 作用域外的应用同样不挂层，系统原生 splash 行为完整保留。
@@ -5755,7 +5755,7 @@ class CoSSplashModule : XposedModule() {
             SplashAnimHost.attach(view, CUSTOM_ANIM_CONFIG)
         }
 
-        // v471：清掉系统给 OPPO theme 图标垫的纯白底板（最终视图出口，
+        // 清掉系统给 OPPO theme 图标垫的纯白底板（最终视图出口，
         //   必须在 iconDecorApplied / REMOVE_ICON 早退之前执行）。
         clearWhiteIconPlate(view, "apply_icon_decor/$source")
 
@@ -6703,10 +6703,10 @@ class CoSSplashModule : XposedModule() {
     /**
      * 从**最终图标位图**提取莫奈 seed（种子色）。
      *
-     * 与旧的 `paletteAccentFromBitmap` 的本质区别：
-     * 旧实现取"面积最大色"后在 **HSV** 空间硬调饱和度 / 明度（感知不均匀，
-     * 每个应用取出来的风格都不一样，灰度图标还会被凭空染成一个怪色相）；
-     * 现在交给 [MonetColors.seedFromBitmap] 做**色相评分 + 感知均匀空间定色**，
+     * 与 `paletteAccentFromBitmap` 的区别：
+     * 取"面积最大色"后在 **HSV** 空间硬调饱和度 / 明度会感知不均匀，
+     * 每个应用风格不一致，灰度图标还会被凭空染成一个怪色相；
+     * 这里交给 [MonetColors.seedFromBitmap] 做**色相评分 + 感知均匀空间定色**，
      * 所有应用得到的是同一套调性、只色相不同的颜色。
      *
      * 透明像素处理：图标位图四角必然是透明的（圆角 / 自适应图标外框）。
@@ -6755,8 +6755,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 移除图标：只隐藏 SplashScreenView 上的**应用图标**（由 [findIconView] 定位）。
      *
-     * 不再像旧实现那样递归隐藏所有 ImageView —— 那会把底部品牌图一并隐藏，
-     * 与「移除底部图片」（清 mBrandingImage）职责重叠。现在两者互相独立。
+     * 不递归隐藏所有 ImageView —— 那会把底部品牌图一并隐藏，
+     * 与「移除底部图片」（清 mBrandingImage）职责重叠，两者互相独立。
      *
      * @return 是否真的隐藏了图标
      */
@@ -6798,8 +6798,8 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
                         val result = chain.proceed()
-                        // v483：最终 attach 出口只做作用域短路（防身份串台注入），
-                        // 不再清任何原生背景，系统原生 splash 原样保留。
+                        // 最终 attach 出口只做作用域短路（防身份串台注入），
+                        // 不清任何原生背景，系统原生 splash 原样保留。
                         if (splashScopeExcluded()) {
                             suppressNativeSplashBackground(chain.thisObject, "splash_view_attached")
                             return@intercept result
@@ -6889,7 +6889,7 @@ class CoSSplashModule : XposedModule() {
             //   主题商店的异形图标（不规则轮廓，周围是透明区）最典型的实现就是
             //   BitmapDrawable —— 它的形状本身就是"图"，不是"方块里的内容"。
             //   对这种图标套圆角矩形裁剪，等于把不规则轮廓硬切成方块，
-            //   用户会看到一圈**清晰的裁切圆角矩形框**（正是本次反馈的问题）。
+            //   用户会看到一圈**清晰的裁切圆角矩形框**。
             //   只有标准 AdaptiveIconDrawable 才是"内容 + 统一外框"的模型，
             //   裁剪它才符合预期。
             //
@@ -7045,7 +7045,7 @@ class CoSSplashModule : XposedModule() {
 
     /**
      * 背景色替换已在 C 层 builder_build 里直接写 mThemeColor 完成（对齐真实 smali），
-     * 这里不再需要单独的 createIconDrawable / setBackgroundColor hook。
+     * 这里无需单独的 createIconDrawable / setBackgroundColor hook。
      */
 
     
@@ -7187,7 +7187,7 @@ class CoSSplashModule : XposedModule() {
                         runCatching { iconSeedFromBitmap(it) }.getOrNull()
                     }?.also { srcTag = "final_bitmap" }
                     //
-                    //   currentIconDrawable **不再作为取色源**：它在不走
+                    //   currentIconDrawable **不作为取色源**：它在不走
                     //   resetSplashState 的路径上（简单启动画面）就是上一轮的残留，
                     //   一旦命中就把本轮的正确色盖掉。包名兜底同样能覆盖它的场景，
                     //   而且包名已经由调用方用 builder 的 ActivityInfo 校正过。
@@ -7195,7 +7195,7 @@ class CoSSplashModule : XposedModule() {
                         runCatching { iconSeedFromDrawable(it) }.getOrNull()
                     }?.also { srcTag = "pm_by_package" }
                 //
-                //   关键：这里**永远产出颜色**，不再有"取不到就回退莫奈"的静默分支。
+                //   关键：这里**永远产出颜色**，没有"取不到就回退莫奈"的静默分支。
                 //   纯灰度图标（没有任何有彩像素）拿到的是莫奈默认蓝 seed ——
                 //   这正是 Material You 对灰度壁纸的行为：给一套蓝色主题。
                 val effectiveSeed = seed ?: MonetColors.DEFAULT_SEED
@@ -7283,7 +7283,7 @@ class CoSSplashModule : XposedModule() {
      * 本模块把它提前到 makeSplashScreenContentView（A 层）的 before 阶段，
      * 与"取图标 → 缩小 → 圆角 → 背景"的调用顺序天然吻合。
      *
-     * v347：图标相关的「全局单例缓存」（Drawable / Bitmap / 取色结果）在多窗口下
+     * 图标相关的「全局单例缓存」（Drawable / Bitmap / 取色结果）在多窗口下
      * 会被第二个窗口清空 —— 它必须按 task 隔离，见 [iconCacheOwner]。这里只在
      * 换了一个 task 时才回收上一份，避免 A 小窗的图标被 B 小窗的 reset 抹掉。
      */
@@ -7312,19 +7312,19 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v342：作用域门控 —— **每次 Hook 执行时动态求值**（对齐 SSA 分支的
+     * 作用域门控 —— **每次 Hook 执行时动态求值**（对齐 SSA 分支的
      * `HookManager.defaultExecCondition = { isHooking && !exceptCurrentApp }`）。
      *
-     * 之前把决策写进 FORCE_NATIVE 变量的做法有致命缺陷：早于锚点
-     * （makeSplashScreenContentView）执行的 Hook 读到的是上一轮 splash 的旧值，
-     * 用户改完名单也可能读到旧决策。现在改成消费点实时读 currentPackageName
+     * 不能把决策写进 FORCE_NATIVE 变量：早于锚点
+     * （makeSplashScreenContentView）执行的 Hook 会读到上一轮 splash 的旧值，
+     * 用户改完名单也可能读到旧决策；这里在消费点实时读 currentPackageName
      * 判作用域，配置与包名永远取当前最新值。
      */
-    // v483：作用域外不再压任何窗口类型（含 TYPE_NONE），见 hookIntReturning 说明。
+    // 作用域外不压任何窗口类型（含 TYPE_NONE），见 hookIntReturning 说明。
     // 系统自己决定用 SNAPSHOT / WINDOWLESS / SPLASH_SCREEN / NONE 都原样保留。
 
     /**
-     * v470：本轮应用是否被作用域**明确排除**（包名可靠且不在名单内）。
+     * 本轮应用是否被作用域**明确排除**（包名可靠且不在名单内）。
      *
      * `fnGate()` 为 false 的原因有很多（总开关关闭、包名未知、名单排除），
      * 这里只认「可靠包名 + 名单判定」这一种，避免拿不到包名时误伤正常
@@ -7338,10 +7338,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v483：**作用域外不再抑制任何内容**，本函数只保留一条限流诊断日志。
+     * **作用域外不抑制任何内容**，本函数只保留一条限流诊断日志。
      *
-     * v470-v481 在这里把作用域排除应用的 SplashScreenView 清背景 / 设 GONE，
-     * 配合类型层压 [TYPE_NONE]，本意是消掉「排除应用仍弹出原生 splash 遮罩」。
+     * 若在这里把作用域排除应用的 SplashScreenView 清背景 / 设 GONE，
+     * 配合类型层压 [TYPE_NONE] 想消掉「排除应用仍弹出原生 splash 遮罩」，
      * 但「不接管」的正确语义是让系统完整走原生流程：窗口类型、mThemeColor、
      * XML 预览背景、SplashScreenView 及其子 View 全部原样保留。主动熄灭反而
      * 造成「完全没有 splashscreen」，且覆盖不到的路径会残留模块自定义内容
@@ -7365,12 +7365,12 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v474：把系统强制垫上的纯白 ColorDrawable 底板改成透明，**保持
+     * 把系统强制垫上的纯白 ColorDrawable 底板改成透明，**保持
      * AdaptiveIconDrawable 结构不变**。
      *
-     * v470-v472 的旧实现会把白色背景的 AdaptiveIconDrawable 整个换成
-     * `TransparentAdaptiveIconDrawable(foreground, 1f)`，只留前景层。它有
-     * 两个致命副作用（本轮用户反馈「有些图标背景消失了，主体部分变小了」）：
+     * 不把白色背景的 AdaptiveIconDrawable 整个换成
+     * `TransparentAdaptiveIconDrawable(foreground, 1f)` 只留前景层：那样有
+     * 两个致命副作用（「有些图标背景消失了，主体部分变小了」）：
      *  1. 图标**自身设计**的白色/浅色背景层被当成系统白底一并剥掉；
      *  2. 包装类按 FIT_CENTER 把前景重绘到整个 bounds，破坏了
      *     AdaptiveIconDrawable 的前景绘制契约（108dp 画布 / 72dp 可见区），
@@ -7407,13 +7407,13 @@ class CoSSplashModule : XposedModule() {
         return d
     }
 
-    /** v471：不透明近白判定（纯白底板 / 白色画布）。 */
+    /** 不透明近白判定（纯白底板 / 白色画布）。 */
     private fun isNearWhiteOpaque(c: Int): Boolean =
         Color.alpha(c) >= 250 && Color.red(c) >= 240 &&
             Color.green(c) >= 240 && Color.blue(c) >= 240
 
     /**
-     * v475：系统给非自适应图标垫的底色。
+     * 系统给非自适应图标垫的底色。
      *
      * C17 反编译（`BaseIconFactory#wrapToAdaptiveIcon` /
      * `createBadgedIconBitmap`）实证只有两种：
@@ -7435,18 +7435,18 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v477：把系统给图标套上的纯白 / 纯黑底板改成透明。
+     * 把系统给图标套上的纯白 / 纯黑底板改成透明。
      *
-     * v472 用 `TransparentAdaptiveIconDrawable` **替换整个对象**并按
+     * 用 `TransparentAdaptiveIconDrawable` **替换整个对象**并按
      * FIT_CENTER 重绘前景，因而剥掉了图标自带的背景层、还让主体变小
-     * （用户 v474 反馈）。这里只把 `AdaptiveIconDrawable.background` 那层
+     * （用户 反馈）。这里只把 `AdaptiveIconDrawable.background` 那层
      * ColorDrawable 的颜色设成透明：
      *   · AdaptiveIconDrawable 对象不变 —— 108dp 画布 / mask / bounds 全部保持；
      *   · 前景 Drawable 不变 —— 不重绘、不缩放，主体尺寸完全不动；
      *   · 只认精确纯白 / 纯黑的不透明灰阶，图标自身的彩色或浅色背景不碰。
      *
-     * v477 实证：色块颜色精确跟随 `wrapperBackgroundColor`
-     * （v475 透明→黑、v476 -1→白），而 `createScaledBitmap` 位图四角是
+     * 实证：色块颜色精确跟随 `wrapperBackgroundColor`
+     * ，而 `createScaledBitmap` 位图四角是
      * 透明的（`corner=#0`）—— 说明色块是 Drawable / View 层叠加，
      * 不是烘进位图的像素，位图层的所有兜底都是空转。
      */
@@ -7469,17 +7469,17 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v476：把最终位图**四边连通**的系统纯色底板精确抠成透明。
+     * 把最终位图**四边连通**的系统纯色底板精确抠成透明。
      * 同时覆盖纯白 `0xFFFFFFFF`（IconOptions.wrapperBackgroundColor 默认 -1）
      * 与纯黑 `0xFF000000`（isFullBleed / getSystemBGColor 的硬编码值）。
      *
-     * 为什么这一刀必须存在：v475 实测把 IconOptions 写成透明后，日志
+     * 为什么这一刀必须存在：实测把 IconOptions 写成透明后，日志
      * `plate=#0` 但屏幕上是纯黑且不受深色模式影响 —— 说明系统还有第二层
      * 不依赖 IconOptions 的纯黑底板。只在 Drawable 层改颜色永远修不掉
-     * 已经烘进位图的色块，必须在位图出口处理。v472 修好白底靠的就是
-     * 这一层，v474 删掉后色块立刻回归。
+     * 已经烘进位图的色块，必须在位图出口处理。修好白底靠的就是
+     * 这一层，删掉后色块立刻复现。
      *
-     * 为什么不会误伤（v472 的判据太宽导致「图标背景消失」）：
+     * 为什么不会误伤：
      * 系统底板的独有特征是**满铺矩形** —— 四个角与四条边的每个像素都是
      * 完全相同的、不透明的极端纯色。图标自带的白色/黑色背景几乎都是
      * 圆角、带边距、带渐变或阴影，四角必然是透明或不同色，因此四角
@@ -7562,9 +7562,9 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v471：清掉系统给非自适应图标垫的纯白底板。
+     * 清掉系统给非自适应图标垫的纯白底板。
      *
-     * v470 日志实证 `getIconExt` 出口是 `BitmapDrawable / adaptive=false /
+     * 日志实证 `getIconExt` 出口是 `BitmapDrawable / adaptive=false /
      * bg=none` —— 白底既不在 AdaptiveIconDrawable 包装层，也不在
      * `mWrapperBackgroundColor`，而是系统在 `SplashScreenView` 侧后加的
      * 图标底板，或已经被烘进位图像素。这里在最终视图出口三层兜底：
@@ -7575,13 +7575,13 @@ class CoSSplashModule : XposedModule() {
      */
     private fun clearWhiteIconPlate(root: Any?, from: String) {
         if (root !is View) return
-        // v477：恢复 v472 的视图层清理，但**不替换 Drawable 对象**。
-        //   v472 在最终视图出口做三件事：清 mIconBackground、清 ImageView
+        // 恢复 的视图层清理，但**不替换 Drawable 对象**。
+        //   在最终视图出口做三件事：清 mIconBackground、清 ImageView
         //   底板、剥 AdaptiveIconDrawable 的纯色背景 —— 那一版用户确认完全
-        //   修好。v474 把这里改成纯诊断后色块立刻回归。
-        //   副作用（主体变小 / 图标背景消失）来自 v472 用
+        //   修好；若改成纯诊断，色块会立刻复现。
+        //   副作用（主体变小 / 图标背景消失）来自 用
         //   TransparentAdaptiveIconDrawable 整体替换 + FIT_CENTER 重绘；
-        //   v477 改用 [neutralizeAdaptiveIconPlate] 只改背景色。
+        //   改用 [neutralizeAdaptiveIconPlate] 只改背景色。
         runCatching {
             val iconView = findIconView(root)
             val rootBg = root.background
@@ -7634,7 +7634,7 @@ class CoSSplashModule : XposedModule() {
                 neutralizeAdaptiveIconPlate(drawable, "theme_icon_plate/$from")
             ) "plate_transparent" else "keep"
 
-            // 4) 位图兜底（v476 的严格判据，正常情况 corner=#0 不会命中）
+            // 4) 位图兜底
             var bitmapState = "not_bitmap"
             val bmp = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
             if (bmp != null && !bmp.isRecycled) {
@@ -7664,13 +7664,13 @@ class CoSSplashModule : XposedModule() {
 
     private fun fnGate(strictEmpty: Boolean = false): Boolean {
         if (!FORCE_NATIVE) return false
-        // v347：多窗口下「当前包名」必须按线程/Cookie 取 —— 双小窗会并发建两个
+        // 多窗口下「当前包名」必须按线程/Cookie 取 —— 双小窗会并发建两个
         // 启动窗口，共用一个 currentPackageName 会出现「A 窗口按 B 的名单判定」，
         // 表现为作用域时不时失效，严重时两个窗口的移除流程互相踩踏。
         val pkg = currentPkgForGate()
         if (pkg.isEmpty()) {
-            // v469：无包名上下文（提取失败，典型为跨应用跳转时 StartingWindowInfo
-            //   的 ActivityInfo 因 hidden API 限制不可达，v466 的 TaskInfo /
+            // 无包名上下文（提取失败，典型为跨应用跳转时 StartingWindowInfo
+            //   的 ActivityInfo 因 hidden API 限制不可达，的 TaskInfo /
             //   ComponentName 兜底在此 ROM 仍 100% 失败）。
             //
             // strictEmpty = true 只给「窗口类型决策」类 hook 用（F 段 / J 段）：
@@ -7682,11 +7682,11 @@ class CoSSplashModule : XposedModule() {
             //   它们的包名由 builder_build 的可靠 mActivityInfo 随后同步纠正，
             //   若在这里也收紧会让自定义图标/背景/文字整体失效。
             //
-            // ★ v468 曾写成 `SCOPE_MODE != SCOPE_MODE_WHITELIST`，默认 blacklist
-            //   下恒为 true，等于什么都没改；v469 修正方向并限定适用范围。
+            // ★ 曾写成 `SCOPE_MODE != SCOPE_MODE_WHITELIST`，默认 blacklist
+            //   下恒为 true，等于什么都没改；修正方向并限定适用范围。
             return if (strictEmpty) SCOPE_MODE == SCOPE_MODE_WHITELIST else true
         }
-        // v345：门控处再确保一次配置新鲜 —— fnGate 的调用点分布在 splash 链路
+        // 门控处再确保一次配置新鲜 —— fnGate 的调用点分布在 splash 链路
         // 各处，有些早于锚点提取包名，若那时读的仍是缓存旧值就会出现
         // 「有时生效、有时不生效」的间歇性失效。
         refreshScopeConfigNow()
@@ -7694,7 +7694,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v347：取「本次 Hook 调用所属的」包名。
+     * 取「本次 Hook 调用所属的」包名。
      *
      * 优先级：
      *  ① 当前线程绑定的 splash 身份（[withSplashIdentity] 建立，最准确）；
@@ -7711,16 +7711,16 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v338：作用域判定 —— 当前应用是否由本模块接管 splashscreen。
+     * 作用域判定 —— 当前应用是否由本模块接管 splashscreen。
      *
      * 白名单：包名在集合内才接管；黑名单：包名在集合内不接管。
      * 判定失败（集合为空等）按「接管」处理，保持无配置时的历史行为。
      *
-     * v494：白名单模式下，[FORCE_SHOW_SPLASH_PACKAGES] 命中且功能开启时也算作用域内。
+     * 白名单模式下，[FORCE_SHOW_SPLASH_PACKAGES] 命中且功能开启时也算作用域内。
      * 理由：强制显示遮罩在 system_server 侧按自己的名单放行，若这里仍把该应用判为
      * 作用域外，用户会看到一个**未经模块美化**的原生遮罩，容易误判成 bug（对齐
      * 参考实现 ScopeRule.isExcept 的处理）。总开关关闭时该分支恒 false，
-     * v483 的作用域语义完全不变。
+     * 的作用域语义完全不变。
      */
     private fun splashScopeAllows(pkg: String): Boolean = when (SCOPE_MODE) {
         SCOPE_MODE_WHITELIST -> pkg in SCOPE_PACKAGES ||
@@ -7729,10 +7729,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v455→v456：「应用获取 SplashScreen 界面」的独立判定 —— 当前应用是否被
+     * →「应用获取 SplashScreen 界面」的独立判定 —— 当前应用是否被
      * `keep_splash_in_shell`（isCopyable → false）阻断。
      *
-     * v456 语义修正（黑名单 = **阻止名单**，与模块总作用域的「豁免名单」相反）：
+     * 语义修正（黑名单 = **阻止名单**，与模块总作用域的「豁免名单」相反）：
      *  - 黑名单（默认）：**仅勾选的应用被阻断**（拿不到 SplashScreenView），
      *    其余应用正常获取。空名单 = 谁都不阻断 = 功能关闭；
      *  - 白名单：**仅勾选的应用允许获取**，其余全部阻断（全量兜底「无法正常
@@ -7746,9 +7746,9 @@ class CoSSplashModule : XposedModule() {
     /**
      * keep_splash_in_shell 专用门控。
      *
-     * v469：isCopyable 跑在 splash 拷贝链路上，与 builder_build 往往**不是同一线程**，
+     * isCopyable 跑在 splash 拷贝链路上，与 builder_build 往往**不是同一线程**，
      * currentPkgForGate() 的 ThreadLocal 身份此时拿不到；而进程级 currentPackageName
-     * 又可能被更早的 F 段失败提取清空（v468）。因此这里补一级：回退到
+     * 又可能被更早的 F 段失败提取清空。因此这里补一级：回退到
      * [splashResolvedPkg] —— 由 builder_build 的可靠 mActivityInfo 发布，跨线程可读、
      * 不被失败提取清空。这正是「阻止应用获取 SplashScreen 界面」在应用内跳转
      * 到另一个应用时失效的直接修法（hook 判断时机/身份归属问题）。
@@ -7764,7 +7764,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v340：作用域配置的**无节流**实时读取 —— 每轮 splash 锚点处强制走一次。
+     * 作用域配置的**无节流**实时读取 —— 每轮 splash 锚点处强制走一次。
      *
      * refreshConfigSilently 有 80ms 节流且读的是整份配置；用户在 App 里改完
      * 白/黑名单后立刻启动应用，必须保证决策用的是最新值，所以这里单独读
@@ -7775,10 +7775,10 @@ class CoSSplashModule : XposedModule() {
             val prefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
                 cachedRemotePrefs = it
             }) ?: run {
-                // v345：拿不到远程偏好（LSPosed 服务未就绪 / 绑定丢失）时，
+                // 拿不到远程偏好（LSPosed 服务未就绪 / 绑定丢失）时，
                 // 以往会**保留旧值**继续用 —— 表现就是「作用域时不时失效」
                 // （名单还在内存里，但配置早已不是用户当前设置）。
-                // 这里改为显式记一次日志，便于定位；值保持不变（宁可维持上一次
+                // 这里显式记一次日志，便于定位；值保持不变（宁可维持上一次
                 // 已知结果，也不要回退成「全部接管」而突然改变用户观感）。
                 if (scopePrefsFailCount++ % 20 == 0) {
                     cseLog(Log.WARN, TAG, "event=splash_scope result=no_prefs count=$scopePrefsFailCount")
@@ -7794,7 +7794,7 @@ class CoSSplashModule : XposedModule() {
             val changed = mode != SCOPE_MODE || pkgs != SCOPE_PACKAGES
             SCOPE_MODE = mode
             SCOPE_PACKAGES = pkgs
-            // v455：同步刷新「应用获取 SplashScreen 界面」独立作用域。
+            // 同步刷新「应用获取 SplashScreen 界面」独立作用域。
             val acqMode = prefs.getString(KEY_SPLASH_ACQUIRE_SCOPE_MODE, SCOPE_MODE_BLACKLIST)
                 ?.takeIf { it == SCOPE_MODE_WHITELIST || it == SCOPE_MODE_BLACKLIST }
                 ?: SCOPE_MODE_BLACKLIST
@@ -7803,7 +7803,7 @@ class CoSSplashModule : XposedModule() {
                 ?: HashSet()
             SPLASH_ACQUIRE_SCOPE_MODE = acqMode
             SPLASH_ACQUIRE_SCOPE_PACKAGES = acqPkgs
-            // v494：无节流路径同样刷新强制显示名单，保证白名单联动
+            // 无节流路径同样刷新强制显示名单，保证白名单联动
             // （splashScopeAllows）用的是用户刚改过的值。
             FORCE_SHOW_SPLASH_ENABLED = prefs.getBoolean(KEY_FORCE_SHOW_SPLASH_ENABLED, false)
             FORCE_SHOW_SPLASH_PACKAGES = prefs
@@ -7825,7 +7825,7 @@ class CoSSplashModule : XposedModule() {
      * 从 makeSplashScreenContentView 的参数里提取当前启动的应用包名。
      *
      * 预期签名：makeSplashScreenContentView(Context, StartingWindowInfo, int, Consumer)。
-     * v340 加固 —— 依次尝试：
+     * 加固 —— 依次尝试：
      *   ① args[1] 直接是 ActivityInfo；
      *   ② args[1].targetActivityInfo 字段（沿类层级向上找，兼容 ROM 子类）；
      *   ③ 遍历 args[1] 的全部字段找第一个 ActivityInfo 类型值；
@@ -7835,12 +7835,12 @@ class CoSSplashModule : XposedModule() {
     private fun extractCurrentPackageName(args: Array<Any?>) {
         runCatching {
             // 默认接管：提取失败（拿不到包名）时保持历史行为，本轮 Hook 全生效。
-            // v339 修复：这一行必须在这里 —— refreshConfigSilently 已不再重置
+            // 这一行必须在这里 —— refreshConfigSilently 不重置
             // FORCE_NATIVE，若上一轮 splash 被作用域排除（FORCE_NATIVE=false），
             // 不重置会让下一轮无关应用也走系统默认。
             FORCE_NATIVE = true
 
-            // v340：实时读作用域配置（用户改完名单立刻启动应用也要生效）。
+            // 实时读作用域配置（用户改完名单立刻启动应用也要生效）。
             refreshScopeConfigNow()
 
             val activityInfo: ActivityInfo? = findActivityInfo(args.getOrNull(1))
@@ -7849,10 +7849,10 @@ class CoSSplashModule : XposedModule() {
 
             if (activityInfo != null && !activityInfo.packageName.isNullOrEmpty()) {
                 currentPackageName = activityInfo.packageName
-                // v347：把「本次构建属于哪个应用」绑到当前线程 / shell 执行器线程，
+                // 把「本次构建属于哪个应用」绑到当前线程 / shell 执行器线程，
                 // 之后所有 fnGate() 都按它判定，不会与并发的另一个启动窗口串味。
                 bindSplashIdentity(activityInfo.packageName)
-                // v338：作用域决策 —— 每一轮 splash 事件实时算一次 FORCE_NATIVE，
+                // 作用域决策 —— 每一轮 splash 事件实时算一次 FORCE_NATIVE，
                 // 白名单外/黑名单内的应用直接走系统默认（37 处 FORCE_NATIVE
                 // 使用点不需要任何改动）。
                 val allow = splashScopeAllows(currentPackageName)
@@ -7863,19 +7863,19 @@ class CoSSplashModule : XposedModule() {
                         "allow=$allow size=${SCOPE_PACKAGES.size} via=extract v=${CSE_VERSION}"
                 )
             } else {
-                // v468/v469：提取失败（跨应用跳转时 StartingWindowInfo 的 ActivityInfo
+                // /提取失败（跨应用跳转时 StartingWindowInfo 的 ActivityInfo
                 // 因 hidden API 不可达）。清空**本轮** currentPackageName 与线程身份，
-                // 避免沿用来源应用 A 的身份把黑名单目标应用 B 误判为接管；配合 v469
+                // 避免沿用来源应用 A 的身份把黑名单目标应用 B 误判为接管；配合 
                 // 修正后的 fnGate 空兜底（黑名单 → 不接管），早期窗口类型改写就不会
-                // 把 SNAPSHOT 变成 TYPE_SPLASH_SCREEN —— 原生遮罩背景+大图标不再出现。
+                // 把 SNAPSHOT 变成 TYPE_SPLASH_SCREEN —— 原生遮罩背景+大图标不出现。
                 //
                 // ★ 但**不清 splashResolvedPkg**：那是 builder_build 用可靠 mActivityInfo
                 //   发布的进程级身份，专门给跨线程的 isCopyable 门控用，清了就会让
-                //   「阻止应用获取 SplashScreen 界面」在跳转应用里失效（v468 的坑）。
+                //   「阻止应用获取 SplashScreen 界面」在跳转应用里失效。
                 currentPackageName = ""
                 unbindSplashIdentity()
-                // v340：提取失败必须留痕，否则「不生效」永远查不出原因。
-                // v347：但它是**每次启动窗口构建都会命中**的路径（日志里 88 条全是它），
+                // 提取失败必须留痕，否则「不生效」永远查不出原因。
+                // 但它是**每次启动窗口构建都会命中**的路径（日志里 88 条全是它），
                 //   继续用 WARN 会把 LSPosed 日志刷爆、并连带拖慢 SystemUI 主线程。
                 //   改成每 10 次留一条 WARN（带累计计数），其余降为 DEBUG。
                 val n = scopeNoPkgCount.incrementAndGet()
@@ -7885,7 +7885,7 @@ class CoSSplashModule : XposedModule() {
                 if (n % 10 == 1L) cseLog(Log.WARN, TAG, line) else cseLog(Log.DEBUG, TAG, line)
             }
         }.onFailure {
-            // v468：解析异常同样不能沿用上一轮身份去接管。
+            // 解析异常同样不能沿用上一轮身份去接管。
             currentPackageName = ""
             unbindSplashIdentity()
             log(Log.WARN, TAG, "event=package_info result=fail reason=extract v=${CSE_VERSION}", it)
@@ -7893,7 +7893,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v347：**深度兜底**提取包名 —— 日志里 `event=splash_scope result=no_pkg` 反复出现，
+     * **深度兜底**提取包名 —— 日志里 `event=splash_scope result=no_pkg` 反复出现，
      * 说明 `makeSplashScreenContentView(Context, StartingWindowInfo, …)` 的入参里
      * `ActivityInfo` 藏得比预想深（C17 把 StartingWindowInfo 又包了一层）。
      *
@@ -7910,9 +7910,9 @@ class CoSSplashModule : XposedModule() {
         fun wrap(pkg: String?): ActivityInfo? =
             if (pkg.isNullOrEmpty()) null else ActivityInfo().apply { packageName = pkg }
 
-        // v469：StartingWindowInfo.taskInfo → TaskInfo.topActivity 是框架 @hide
+        // StartingWindowInfo.taskInfo → TaskInfo.topActivity 是框架 @hide
         // 字段，模块 classloader 未豁免时 getDeclaredFields()/f.get() 会被拦，
-        // 这正是 v465/v466 反复补白名单仍 100% no_pkg 的原因。但 TaskInfo /
+        // 这正是 /反复补白名单仍 100% no_pkg 的原因。但 TaskInfo /
         // Intent / ActivityRecord 的 toString() 通常仍会输出
         //   topActivity=ComponentInfo{com.foo.bar/com.foo.bar.MainActivity}
         //   / cmp=com.foo.bar/.MainActivity / packageName=com.foo.bar
@@ -7975,7 +7975,7 @@ class CoSSplashModule : XposedModule() {
                     val t = f.type
                     if (t.isPrimitive) continue
                     val nameLc = f.name.lowercase()
-                    // v469：不再只靠类型名白名单 —— ROM 把 TaskInfo 包成子类或
+                    // 不只靠类型名白名单 —— ROM 把 TaskInfo 包成子类或
                     // 包装类时类型名可能不匹配，补字段名启发式；同时统计
                     // f.get() 被拦次数，下一轮日志能直接确认 hidden API 现状。
                     val interested = t == ActivityInfo::class.java ||
@@ -8125,11 +8125,11 @@ class CoSSplashModule : XposedModule() {
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         refreshConfigSilently()
-                        // v491：系统开始执行退出动画 → 通知自定义动画层进入 EXIT 段。
+                        // 系统开始执行退出动画 → 通知自定义动画层进入 EXIT 段。
                         // 层不存在时是一次空表遍历，不影响既有粒子 / ripple 链路。
                         SplashAnimHost.requestExit(chain.args.getOrNull(1))
                         // 自定义粒子模式：整屏粒子接管退出动画
-                        // v517：与 E 段同口径，作用域外 / 身份丢失的应用不播粒子。
+                        // 与 E 段同口径，作用域外 / 身份丢失的应用不播粒子。
                         if (fnGate(strictEmpty = true) && !splashScopeExcluded() &&
                             EXIT_ANIM_MODE != EXIT_MODE_DEFAULT
                         ) {
@@ -8159,7 +8159,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v491：自定义动画层的兜底回收 hook + 前置组件初始化。
+     * 自定义动画层的兜底回收 hook + 前置组件初始化。
      *
      * 层自身 override 了 onDetachedFromWindow 会释放资源，这里再在宿主出口
      * 显式 detach 一次：某些 ROM 走的是 view 迁移 / 复用路径，子 View 未必
@@ -8256,7 +8256,7 @@ class CoSSplashModule : XposedModule() {
     private val minSplashHoldRetry =
         java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
-    /** v347：最近一次进入 `removeWindow` 的 manager 实例（只用于判定视图是否还在）。 */
+    /** 最近一次进入 `removeWindow` 的 manager 实例（只用于判定视图是否还在）。 */
     @Volatile
     private var minSplashHoldManager: Any? = null
 
@@ -8297,7 +8297,7 @@ class CoSSplashModule : XposedModule() {
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
             .intercept { chain ->
                 refreshConfigSilently()
-                // v517：作用域外 / 身份丢失的应用不推迟移除，走系统原生收尾。
+                // 作用域外 / 身份丢失的应用不推迟移除，走系统原生收尾。
                 if (!fnGate(strictEmpty = true) || splashScopeExcluded() ||
                     !MIN_SPLASH_SHOW_ENABLED
                 ) {
@@ -8314,7 +8314,7 @@ class CoSSplashModule : XposedModule() {
                 }.getOrDefault(-1)
                 if (taskId <= 0) return@intercept chain.proceed()
 
-                // v347【双小窗】同时存在多个待放行的 task 时，说明用户正在拉第二个
+                // 【双小窗】同时存在多个待放行的 task 时，说明用户正在拉第二个
                 //   窗口（分屏 / 自由窗口）。此时**必须立刻放开所有等待**：
                 //   我们是靠「推迟 removeWindow + 稍后重放」实现最小显示时长的，
                 //   而重放依赖 shell 的单线程执行器与 record 表的一致性。两个
@@ -8370,7 +8370,7 @@ class CoSSplashModule : XposedModule() {
                 //   "调多大都没用，到点也不结束"）。改用捕获的当前 Looper 后，
                 //   重放与首次调用处于同一线程，状态一致。
                 //
-                //   v241 二次加固：即使同线程，`mStartingWindowRecords` 里的 record
+                //   二次加固：即使同线程，`mStartingWindowRecords` 里的 record
                 //   也可能在我们等待期间被系统以别的路径清掉（例如 5s 后的
                 //   lambda$5、或 task 被回收）。因此这里：
                 //     · 取不到 Looper 时**放弃推迟**，直接放行 —— 宁可少等，绝不卡死；
@@ -8397,7 +8397,7 @@ class CoSSplashModule : XposedModule() {
                         "task=$taskId ageMs=$age holdMs=$MIN_SPLASH_SHOW_MS delayMs=$delay"
                 )
 
-                //   v353：挂起点兜底看门狗 —— 补上最大的一个空洞。
+                //   挂起点兜底看门狗 —— 补上最大的一个空洞。
                 //   推迟期间 removeIfPossible **一次都没跑**，因此上面两条看门狗（
                 //   remove_if_possible / apply_exit_animation）都不会武装。而重放存在
                 //   多条「主动放弃」路径：release_gone（record 不在表里）、
@@ -8449,8 +8449,8 @@ class CoSSplashModule : XposedModule() {
                 //   （遮罩移除完成），false = 记录仍在（需要重试）。
                 fun replayOnce(attempt: Int) {
                     minSplashHoldPending.remove(taskId)
-                    // v347：**先确认还活着，再检查是否已经不需要我们插手**。
-                    //   前提是 record 真的被移除。另一种同样常见、但此前被忽略的
+                    // **先确认还活着，再检查是否已经不需要我们插手**。
+                    //   前提是 record 真的被移除。另一种同样常见但易忽略的
                     //   情况是：遮罩已经被系统用别的路径撤掉了（视图 detach /
                     //   task 直接被销毁），此时再 invoke 一次 removeWindow 就是
                     //   在已失效的 record 上重复移除 —— 双小窗下两个窗口的移除
@@ -8492,7 +8492,7 @@ class CoSSplashModule : XposedModule() {
                     )
                     //   复核：若记录仍在（例如首次重放时 record 状态尚未允许移除），
                     //   短周期重试，最多 MIN_SPLASH_HOLD_MAX_RETRY 次，绝不无限循环。
-                    //   v347：次数从 25 降到 [MIN_SPLASH_HOLD_MAX_RETRY_V347]，并且
+                    //   次数从 25 降到 [MIN_SPLASH_HOLD_MAX_RETRY_V347]，并且
                     //   每次失败都重新确认 record 还属于我们这个 task —— 双小窗下
                     //   重试窗口拉得太长，会盖住另一个窗口的完整生命周期。
                     if (recordCreateTimeOf(self, taskId) > 0L &&
@@ -8541,7 +8541,7 @@ class CoSSplashModule : XposedModule() {
     }.getOrDefault(0L)
 
     /**
-     * v353：按 taskId 取当前 record 对象（拿不到返回 null）。
+     * 按 taskId 取当前 record 对象（拿不到返回 null）。
      *
      * 与 [recordCreateTimeOf] 共用同一套字段解析，仅供看门狗使用。
      */
@@ -8552,14 +8552,14 @@ class CoSSplashModule : XposedModule() {
         records.get(taskId)
     }.getOrNull()
 
-    /** v353：取某个 task 的启动窗口**根视图**（`mRootView`，即真正的 WM 窗口内容）。 */
+    /** 取某个 task 的启动窗口**根视图**（`mRootView`，即真正的 WM 窗口内容）。 */
     private fun rootViewOf(manager: Any?, taskId: Int): View? = runCatching {
         val record = recordOf(manager, taskId) ?: return@runCatching null
         fieldUp(record.javaClass, "mRootView")?.get(record) as? View
     }.getOrNull()
 
     /**
-     * v347：该 task 的启动窗口视图是否**已经不在**了。
+     * 该 task 的启动窗口视图是否**已经不在**了。
      *
      * 用来避免在「遮罩已被系统用别的路径撤掉」时继续重放 removeWindow ——
      * 对已失效的 record 重复移除，是双小窗下把 shell record 表搞乱、进而
@@ -8576,7 +8576,7 @@ class CoSSplashModule : XposedModule() {
         val records = fieldUp(mgr.javaClass, "mStartingWindowRecords")?.get(mgr)
             as? android.util.SparseArray<*> ?: return@runCatching false
         val record = records.get(taskId) ?: return@runCatching true
-        // v353：C17 的 SplashscreenWindowCreator$SplashWindowRecord 里字段实际叫
+        // C17 的 SplashscreenWindowCreator$SplashWindowRecord 里字段实际叫
         //   **mSplashView**（见 removeIfPossible：`iget-object v3, mSplashView`），
         //   上面的 `mSplashScreenView` 在窗口化路径上恒命中不到，于是这里恒返回
         //   false —— 属于「继续重放」的安全方向，保留原样即可。
@@ -8588,9 +8588,9 @@ class CoSSplashModule : XposedModule() {
         //   永远留在屏幕上了。
         val rootView = fieldUp(record.javaClass, "mRootView")
             ?.let { runCatching { it.get(record) }.getOrNull() } as? View
-        // v354：统一走 [splashWindowStillShown] —— 它除了 isAttachedToWindow
+        // 统一走 [splashWindowStillShown] —— 它除了 isAttachedToWindow
         // 还会交叉验证 WindowManagerGlobal.mViews，是"系统是否还挂着这个窗口"
-        // 的权威来源。此前的 `parent != null` 对根视图恒为 false（根视图挂在
+        // 的权威来源；`parent != null` 对根视图恒为 false（根视图挂在
         // ViewRootImpl 上，mParent 为空），等于漏判了一层。
         if (rootView != null && splashWindowStillShown(rootView)) {
             return@runCatching false
@@ -8604,9 +8604,9 @@ class CoSSplashModule : XposedModule() {
     }.getOrDefault(false)
 
     /**
-     * v354：判断启动窗口**是否真的还挂在窗口管理器上**（看门狗的唯一判据）。
+     * 判断启动窗口**是否真的还挂在窗口管理器上**（看门狗的唯一判据）。
      *
-     * v353 的判据是 `isAttachedToWindow || parent != null`（任一成立 = 还在），
+     * 的判据是 `isAttachedToWindow || parent != null`（任一成立 = 还在），
      * 实测**恒为真**，导致大量误报 force_remove：
      * ```
      * event=splash_watchdog result=force_remove via=apply_exit_animation
@@ -8630,8 +8630,8 @@ class CoSSplashModule : XposedModule() {
         val root = viewRootOf(view)
         if (root.isAttachedToWindow) return@runCatching true
         val held = wmgHoldsRootView(root)
-        // v356【保守兜底】拿不到权威答案时**认定窗口还在**。
-        //   v354 在这里返回 false（"已移除"），结果 WMG 反射一旦不可用
+        // 【保守兜底】拿不到权威答案时**认定窗口还在**。
+        //   在这里返回 false（"已移除"），结果 WMG 反射一旦不可用
         //   （字段名变化 / hidden API 拦截）就恒判已移除 → 看门狗永远
         //   already_removed、一次都不 force → 遮罩永久挂在屏幕上
         //   （用户实测「一直不会消失」）。宁可多摘一次（removeWindowInner
@@ -8642,8 +8642,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 沿 parent 链上溯到**窗口真正的根视图**。
      *
-     * ⚠️ v354：这是 force 兜底路径的一个实打实的 bug —— 原来写的是
-     * `view.parent as? View ?: view`，而根视图的 parent 是 **ViewRootImpl**
+     * ⚠️ 这是 force 兜底路径的边界：`view.parent as? View ?: view`
+     * 对根视图不成立 —— 根视图的 parent 是 **ViewRootImpl**
      * （它**不是** View 子类），`as? View` 恒为 null，于是 fallback 成
      * `removeView(SplashScreenView)`。SplashScreenView 从来不在
      * `WindowManagerGlobal.mViews` 里（表里只有根视图），这一步必然抛
@@ -8685,7 +8685,7 @@ class CoSSplashModule : XposedModule() {
     }.getOrNull()
 
     // ================================================================
-    // v353：遮罩移除兜底看门狗
+    // 遮罩移除兜底看门狗
     // ================================================================
 
     /** 看门狗是否已武装过（只用于日志降噪）。 */
@@ -8750,7 +8750,7 @@ class CoSSplashModule : XposedModule() {
                 )
             }
 
-        // v354：判据统一走 [splashWindowStillShown]（parent 在 detach 后不清空，
+        // 判据统一走 [splashWindowStillShown]（parent 在 detach 后不清空，
         // 不能拿 parent 判存亡，详见该函数注释）。
         if (!splashWindowStillShown(rootView)) return
 
@@ -8766,7 +8766,7 @@ class CoSSplashModule : XposedModule() {
                     "event=splash_watchdog result=wmg_detach_fail " +
                         "msg=${t.javaClass.simpleName}"
                 )
-                // v354：同上 —— 摘不掉就把整棵树藏起来，杜绝原生内容残留。
+                // 同上 —— 摘不掉就把整棵树藏起来，杜绝原生内容残留。
                 runCatching { hideSplashContent(rootView) }
             }
     }
@@ -8784,9 +8784,9 @@ class CoSSplashModule : XposedModule() {
         runCatching { releaseSplashLeash(leash) }
         runCatching { finish?.run() }
 
-        // v354：同上 —— 判存亡只看根视图是否还挂在 WMG 上。
+        // 同上 —— 判存亡只看根视图是否还挂在 WMG 上。
         if (!splashWindowStillShown(view)) return
-        // finish 没能摘掉 → 自己摘根视图（v354：**必须上溯到真正的根视图**，
+        // finish 没能摘掉 → 自己摘根视图（**必须上溯到真正的根视图**，
         // 直接拿 view.parent 拿到的是 ViewRootImpl，详见 [viewRootOf] 注释）。
         val root = viewRootOf(view)
         runCatching { root.visibility = View.GONE }
@@ -8797,7 +8797,7 @@ class CoSSplashModule : XposedModule() {
                     "event=splash_watchdog result=wmg_view_detach_fail " +
                         "msg=${t.javaClass.simpleName}"
                 )
-                // v354【大图标/背景色块残留兜底】连根视图都摘不掉时，最后退一步：
+                // 【大图标/背景色块残留兜底】连根视图都摘不掉时，最后退一步：
                 // 把整棵视图树藏起来。模块自己的装饰层（加载条等）有
                 // exitAnimating 联动会被隐藏，原生的大图标与背景色块却完全
                 // 依赖「窗口被摘掉」这一条路 —— 这一步失败它们就常驻屏幕，
@@ -8826,8 +8826,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 探针：记录 `applyExitAnimation` 被调用时“遮罩已显示多久”。
      *
-     * ⚠️ 这里**只打日志，不做任何推迟**。曾经在这里用 `postDelayed` 延后调用以实现
-     * “最小遮罩显示时长”，结果推迟路径没能走完移除流程，**所有应用都卡在遮罩上**，已回滚。
+     * ⚠️ 这里**只打日志，不做任何推迟**：在此用 `postDelayed` 延后调用以实现
+     * “最小遮罩显示时长”会让推迟路径走不完移除流程，**所有应用都卡在遮罩上**。
      */
     private fun installExitAnimProbe(cl: ClassLoader) {
         try {
@@ -8850,9 +8850,9 @@ class CoSSplashModule : XposedModule() {
                         val args = chain.args
                         // 探针：记录遮罩已显示多久（供后续实现“最小显示时长”时定位用）。
                         //
-                        // ⚠️ 曾尝试在这里 `postDelayed` 延后 applyExitAnimation 实现“最小显示时长”，
-                        //    结果**所有应用都卡在遮罩上**（推迟路径没能走完移除流程）。已回滚：
-                        //    这里**只有日志，始终原样执行**，不再做任何推迟。
+                        // ⚠️ 在此 `postDelayed` 延后 applyExitAnimation 实现“最小显示时长”会
+                        //    导致**所有应用都卡在遮罩上**（推迟路径没能走完移除流程）。
+                        //    这里**只有日志，始终原样执行**，不做任何推迟。
                         runCatching {
                             val createTime = (args.getOrNull(4) as? Long) ?: 0L
                             cseLog(
@@ -8863,19 +8863,19 @@ class CoSSplashModule : XposedModule() {
                                     "holdMs=$MIN_SPLASH_SHOW_MS"
                             )
                         }
-                        // v353：异步移除路径的兜底看门狗。
+                        // 异步移除路径的兜底看门狗。
                         //   applyExitAnimation 一旦被调用，窗口的移除就完全押在
                         //   SplashScreenExitAnimation#reset() 上；只要动画中途出意外
                         //   （异常 / 动画器没跑完 / 结束时视图已 detach），
                         //   finishCallback 永不执行 → 启动窗口永久挂着。
                         //   这里记下 finish 回调，到点若窗口还在就直接跑它收尾。
-                        // v517：作用域外 / 身份丢失的应用由系统自行收尾，不武装看门狗。
+                        // 作用域外 / 身份丢失的应用由系统自行收尾，不武装看门狗。
                         if (fnGate(strictEmpty = true) && !splashScopeExcluded()) {
                             val view = args.getOrNull(0) as? View
                             val finish = args.getOrNull(3) as? Runnable
                             val leash = args.getOrNull(1)
                             if (view != null && finish != null) {
-                                // v355【reset 短路兜底 —— 本轮问题的正解】
+                                // 【reset 短路兜底 —— 本轮问题的正解】
                                 //   见 [SPLASH_RESET_SHORTCIRCUIT_MS] 的完整推导：
                                 //   SplashScreenView 被 copySplashScreenView 转移给
                                 //   应用后，系统侧 `isAttachedToWindow()` 为 false，
@@ -8962,7 +8962,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v357【遮罩不消失的正解】阻断「把 SplashScreenView 交给应用」。
+     * 【遮罩不消失的正解】阻断「把 SplashScreenView 交给应用」。
      *
      * ### 为什么必须阻断
      *
@@ -8980,13 +8980,13 @@ class CoSSplashModule : XposedModule() {
      * AOSP 的设定是：系统把视图交给应用 → 应用播退出动画 → 应用 remove 掉 →
      * RemoteCallback 通知系统摘窗口。
      *
-     * 但 **C17 不回调应用的 `OnExitAnimationListener`**（此前已对全部
+     * 但 **C17 不回调应用的 `OnExitAnimationListener`**（已对全部
      * `classes*.dex` 循环 dexdump 实证，引用数为 0）。于是：
      *  · 应用侧拿到的 SplashScreenView **永远不会被移除** → 图标 + 背景常驻；
-     *  · 系统侧的窗口虽然摘掉了（v356 日志 `wmg=false` 已证实），但屏幕上
+     *  · 系统侧的窗口虽然摘掉了，但屏幕上
      *    剩下的是**应用侧那一份** —— 用户看到「遮罩一直不会消失」；
      *  · 应用侧那份是 Parcelable 反序列化重建的，**只含原生内容**，我们模块
-     *    addView 的装饰层不在里面 —— 正好对上「模块改的东西消失了、原来的
+     *    addView 的装饰层不在里面 —— 对应「模块改的东西消失了、原来的
      *    图标和背景还在」；
      *  · 系统侧的退出动画（radial vanish，`type=0`）对着一份已被交出去的视图
      *    播，收尾 `reset()` 又因 `isAttachedToWindow()` 为假而短路 ——
@@ -8997,7 +8997,7 @@ class CoSSplashModule : XposedModule() {
      * 让 `isCopyable()` 返回 false。这样 `copySplashScreenView` 会跳过整个
      * 转移块，同时**照常**调用 `onSplashScreenViewCopyFinished(taskId, null)`
      * —— system_server 依然能收到「拷贝已完成」，不会卡在等待状态。
-     * 视图留在系统侧，于是：退出动画正常播、`reset()` 不再短路、窗口正常摘除，
+     * 视图留在系统侧，于是：退出动画正常播、`reset()` 不短路、窗口正常摘除，
      * 屏幕上不会留下任何一份孤儿 splash。
      *
      * 代价：应用再也拿不到 SplashScreenView，自定义退出动画失效。但在 C17 上
@@ -9016,10 +9016,10 @@ class CoSSplashModule : XposedModule() {
                 .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                 .intercept { chain ->
                     refreshConfigSilently()
-                    // v455：改走「应用获取 SplashScreen 界面」独立作用域 —— 不再
+                    // 使用「应用获取 SplashScreen 界面」独立作用域 —— 不
                     // 跟随模块总作用域（fnGate），名单在「杂项 → 应用获取
-                    // SplashScreen 界面」页单独配置；黑名单 = 阻止名单（v456）。
-                    // v469：isCopyable 与 builder_build 常常不同线程，ThreadLocal
+                    // SplashScreen 界面」页单独配置；黑名单 = 阻止名单。
+                    // isCopyable 与 builder_build 常常不同线程，ThreadLocal
                     //   身份失效，改用 splashAcquireGate() 的进程级可靠包名兜底。
                     //   这里把「本线程身份 / 可靠包名 / 最终判定」都记一条，
                     //   用于确认跳转目标应用 B 有没有被正确识别。
@@ -9090,7 +9090,7 @@ class CoSSplashModule : XposedModule() {
                         .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                         .intercept { chain ->
                             refreshConfigSilently()
-                            // v517：作用域外 / 身份丢失的应用不改 playRevealAnimation。
+                            // 作用域外 / 身份丢失的应用不改 playRevealAnimation。
                             if (fnGate(strictEmpty = true) && !splashScopeExcluded() &&
                                 fReveal != null
                             ) {
@@ -9109,10 +9109,10 @@ class CoSSplashModule : XposedModule() {
                                     }
                                 }
                             }
-                            // v356【分支诊断】removeIfPossible 的分支完全由三个量决定
-                            // （C17 dex 实证 27721c）。注意 `if-ne v12, v4, 0022` 的语义是
+                            // 【分支诊断】removeIfPossible 的分支完全由三个量决定
+                            // （C17 dex 实证 27721c）。注意 `if-ne , v4, 0022` 的语义是
                             // **不等于 4 才跳 0x22（继续判定、可能播动画）**，等于 4 反而
-                            // 落到 `goto 0046` 同步移除 —— v355 把这条读反了，命名误导过一轮：
+                            // 落到 `goto 0046` 同步移除 —— 把这条读反了，命名误导过一轮：
                             //   immediately == true          → 0x46 同步移除
                             //   mSuggestType == 4            → 0x46 同步移除
                             //   playRevealAnimation == false → 0x42 removeWindowInner(.., true)
@@ -9145,13 +9145,13 @@ class CoSSplashModule : XposedModule() {
                                 )
                             }
 
-                            // v353：记录级兜底看门狗。
+                            // 记录级兜底看门狗。
                             //   这一层补的是「applyExitAnimation 压根没被调用到」的空洞：
                             //   removeIfPossible 入口到 applyExitAnimation 之间若抛异常，
                             //   上面那条视图级看门狗根本不会武装，窗口就没人收了。
                             //   这里只认 record 上的 mRootView —— 到点它还挂在 WM 上，
                             //   就用 immediately=true 把它同步摘掉。
-                            // v517：作用域外 / 身份丢失的应用由系统自行收尾，不武装看门狗。
+                            // 作用域外 / 身份丢失的应用由系统自行收尾，不武装看门狗。
                             if (fnGate(strictEmpty = true) && !splashScopeExcluded()) {
                                 val infoObj = chain.args.getOrNull(0)
                                 val rootView = runCatching {
@@ -9192,7 +9192,7 @@ class CoSSplashModule : XposedModule() {
                                 }
                             }
 
-                            // v347：**必须把异常交给框架**，绝不能在 SystemUI 里抛出去。
+                            // **必须把异常交给框架**，绝不能在 SystemUI 里抛出去。
                             //   双小窗时两个 record 会交替进入移除流程，`removeIfPossible`
                             //   内部（removeWindow / SurfaceControl 释放）极易撞上
                             //   「record 已被另一个窗口的移除流程清掉」的竞态而抛异常。
@@ -9306,8 +9306,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 解析 SplashViewBuilder / StartingWindowViewBuilder。
      *
-     * Android 14 及以前叫 `SplashscreenContentDrawer$SplashViewBuilder`，
-     * Android 15 起 AOSP 改名为 `SplashscreenContentDrawer$StartingWindowViewBuilder`
+     * 类名随 Android 版本不同：Android 14 及以前为 `SplashscreenContentDrawer$SplashViewBuilder`，
+     * Android 15 起为 `SplashscreenContentDrawer$StartingWindowViewBuilder`
      * （参考项目 RestoreSplashScreen 也是这样二选一 fallback）。
      *
      * 只认其中一个名字，会导致定型层（C）与缩小图标（G）在新系统上静默失效。
@@ -9346,7 +9346,7 @@ class CoSSplashModule : XposedModule() {
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
                         refreshConfigSilently()
-                        // v465：类型决策 hook 是启动窗口链路里**最早**执行的 —— 此刻
+                        // 类型决策 hook 是启动窗口链路里**最早**执行的 —— 此刻
                         //   本轮的包名身份还没建立（drawer / builder 的包名提取都在
                         //   其后），fnGate() 只能读到上一轮或进程级的陈旧身份，走
                         //   「无包名 → 一律接管」兜底后，黑名单内 / 白名单外的应用
@@ -9356,19 +9356,19 @@ class CoSSplashModule : XposedModule() {
                         extractCurrentPackageName(chain.args.toTypedArray())
                         val raw = chain.proceed()
                         val original = raw as? Int ?: return@intercept raw
-                        // v469：类型决策是「原生 splash 遮罩是否出现」的唯一开关，
+                        // 类型决策是「原生 splash 遮罩是否出现」的唯一开关，
                         // 把本轮拿到的包名、门控结果与改写结果全部落日志，
                         // 下一轮即可直接确认 F 段有没有把 B 误判成 A。
                         val gatedPkg = currentPkgForGate()
-                        // v469：类型决策是「原生 splash 遮罩是否出现」的开关，
+                        // 类型决策是「原生 splash 遮罩是否出现」的开关，
                         // 必须走严格空兜底（黑名单下拿不到包名就不接管）。
                         val gate = fnGate(strictEmpty = true)
                         // 先算出本轮拟返回的类型，最后统一过一道
                         //   「绝不伪造 SNAPSHOT」不变量再返回（见文件末尾说明）。
                         val proposed: Int = if (!gate) {
-                            // v483：作用域外 = **完全回落系统行为**，窗口类型原样透传。
+                            // 作用域外 = **完全回落系统行为**，窗口类型原样透传。
                             //
-                            //   历史 v470-v481 在这里主动压类型（SNAPSHOT →
+                            //   历史 -在这里主动压类型（SNAPSHOT →
                             //   WINDOWLESS → NONE），再叠加内容层把 SplashScreenView
                             //   设 GONE/alpha=0「熄灭」，本意是消掉「作用域排除应用
                             //   仍弹出原生 splash 遮罩」。但这不是回落，而是模块替系统
@@ -9380,7 +9380,7 @@ class CoSSplashModule : XposedModule() {
                             //       GIF / 视频插进启动窗口 → 「显示我们 hook 过的界面
                             //       的一张截图」。
                             //   正确语义：模块不接管时一个字节都不改，让系统按自己
-                            //   原本的类型、参数、内容走完整个启动窗口流程。
+                            //   自己的类型、参数、内容走完整个启动窗口流程。
                             //   包名未知 / 总开关关闭同样一律透传（最保守，绝不误杀）。
                             cseLog(
                                 Log.INFO, TAG,
@@ -9404,7 +9404,7 @@ class CoSSplashModule : XposedModule() {
                             }
                             mapped
                         }
-                        // 出口不变量（第二道防线）：只要「系统原本不是
+                        // 出口不变量（第二道防线）：只要「系统返回的不是
                         // SNAPSHOT」而本模块的 transform / suppress 却要返回
                         // SNAPSHOT，一律改成 NONE。这样即便以后有人改坏
                         // transform、或系统某条路径又伪造出 SNAPSHOT，也不会再
@@ -9441,7 +9441,7 @@ class CoSSplashModule : XposedModule() {
      *   3) task 级 → 3 参 hookTransitionAnimation（手机恒 false）→
      *      loadDefaultAnimationAttr = **AOSP 系统默认动画**。
      *
-     * v189 语义：AOSP_TRANSITION 开启时**一律返回 null**（第三方与系统应用同权）——
+     * 语义：AOSP_TRANSITION 开启时**一律返回 null**（第三方与系统应用同权）——
      * 6 参版被放弃后，系统应用自然落向第 2/3 层，再由 J2 把第 2 层的系统应用
      * 重定向到第 3 层的 AOSP 默认动画，实现「系统应用打开/关闭二级页面走 AOSP 分支」。
      * 原 proceed()（欺骗语义）已废弃：实测它只产出 ColorOS 定制动画。
@@ -9461,7 +9461,7 @@ class CoSSplashModule : XposedModule() {
                 )
                 return
             }
-            // v174：把接管判定权还给 ColorOS —— 反射 ROM 自己的
+            // 把接管判定权还给 ColorOS —— 反射 ROM 自己的
             // TransitionAnimationUtil.isSystemApp（名单更新自动跟随）
             val isSystemApp = runCatching {
                 cl.loadClass("com.android.wm.shell.transition.TransitionAnimationUtil")
@@ -9469,13 +9469,13 @@ class CoSSplashModule : XposedModule() {
                     .apply { isAccessible = true }
             }.getOrNull()
             val probes = java.util.Collections.synchronizedSet(HashSet<String>())
-            // v242：本开关改回**热重载实时生效**（用户要求：与预返回动画一致）。
+            // 本开关按**热重载实时生效**处理（用户要求：与预返回动画一致）。
             //
-            // v233 曾改为"安装时快照"，理由是它 hook 了 SystemUI / system_server 两段链路，
-            // 担心另一进程读不到新值。但 `refreshConfigSilently()` 每轮 intercept 都会
-            // 从**框架侧共享的远程偏好**重新读取 —— 两个进程读的是同一份数据源，
-            // 不存在"一半生效一半不生效"。真正的问题是快照把值**冻在安装时刻**，
-            // 导致开关切换后必须重启系统界面。现改为每次进入都读实时值
+            // 它 hook 了 SystemUI / system_server 两段链路；`refreshConfigSilently()` 每轮
+            // intercept 都从**框架侧共享的远程偏好**重新读取，两进程读的是同一份数据源，
+            // 不存在"一半生效一半不生效"。
+            // 因此这里每次进入都读实时值，不把值**冻在安装时刻**；
+            // 否则开关切换后必须重启系统界面。
             // （与 pbActive() 的读法一致），切换立即生效。
             methods.forEach { m ->
                 m.isAccessible = true
@@ -9489,7 +9489,7 @@ class CoSSplashModule : XposedModule() {
                         if (!AOSP_TRANSITION) return@intercept chain.proceed()
                         val util = isSystemApp
                         if (util == null) {
-                            // 反射不到判定工具 → 保守回落 block_all（= v173 行为）
+                            // 反射不到判定工具 → 保守回落 block_all（= 行为）
                             if (probes.add("unavailable")) {
                                 cseLog(
                                     Log.INFO, TAG,
@@ -9499,7 +9499,7 @@ class CoSSplashModule : XposedModule() {
                             return@intercept null
                         }
                         if (atTransitionTouchesSystemApp(chain.args, util)) {
-                            // v192（第二步）：系统应用也放弃 ColorOS 动画（不再置
+                            // （第二步）：系统应用也放弃 ColorOS 动画（不置
                             // IsOplusAnimRes），下游落向 AOSP 默认动画——task 级
                             // change 直达 loadDefaultAnimationAttr；activity 级
                             // 经 loadAnimationAttr（由 J2 trans_default_anim 重定向）。
@@ -9536,7 +9536,7 @@ class CoSSplashModule : XposedModule() {
      * J2 / trans_default_anim：系统应用的 loadAnimationAttr 重定向到
      * loadDefaultAnimationAttr（AOSP 跨 activity 默认动画）。
      *
-     * 背景（v192 第二步）：aosp_transition 对系统应用返回 null（放弃 ColorOS
+     * 背景：aosp_transition 对系统应用返回 null（放弃 ColorOS
      * 动画）后，TransitionAnimationHelper#loadAttributeAnimation 的下游走向：
      *   - task 级 change（无 AnimationOptions）→ 3 参 hookTransitionAnimation
      *     （手机上恒 false）→ loadDefaultAnimationAttr(i7, waterfall)
@@ -9580,7 +9580,7 @@ class CoSSplashModule : XposedModule() {
                     it.parameterTypes[1] == java.lang.Boolean.TYPE
             }?.apply { isAccessible = true }
             val probes = java.util.Collections.synchronizedSet(HashSet<String>())
-            // v242：同 J_aosp_transition —— 改为**热重载实时生效**，
+            // 同 J_aosp_transition —— **热重载实时生效**，
             // 每轮 intercept 读实时值（理由见 installAospTransitionHook 顶部注释）。
             methods.forEach { m ->
                 m.isAccessible = true
@@ -9641,7 +9641,7 @@ class CoSSplashModule : XposedModule() {
      *
      * 取包名的顺序：`taskInfo.realActivity` → `change.getPackageName()` →
      * 参数里的 `animationOptions.getPackageName()`。任一命中 isSystemApp 即判定为
-     * 「该过渡涉及系统应用」（v192：aosp_transition 对其放弃 ColorOS 动画）。
+     * 「该过渡涉及系统应用」（aosp_transition 对其放弃 ColorOS 动画）。
      */
     private fun atTransitionTouchesSystemApp(
         args: List<Any?>,
@@ -9664,8 +9664,8 @@ class CoSSplashModule : XposedModule() {
                 change.javaClass.getMethod("getTaskInfo").invoke(change)
             }.getOrNull()
             if (taskInfo != null) {
-                // v189：与 ColorOS getPackageNameFromChange 同源的三级提取
-                // （baseActivity → realActivity），realActivity 为空的转场不再漏判。
+                // 与 ColorOS getPackageNameFromChange 同源的三级提取
+                // （baseActivity → realActivity），realActivity 为空的转场不漏判。
                 for (name in listOf("baseActivity", "realActivity")) {
                     val realActivity = runCatching {
                         runCatching {
@@ -9682,9 +9682,9 @@ class CoSSplashModule : XposedModule() {
                     if (check(pkg)) return true
                 }
             }
-            // 2) v191（v179 同源链）：change.getAnimationOptions().getPackageName() ——
+            // 2) ：change.getAnimationOptions().getPackageName() ——
             //    activity 级 change（taskInfo 为 null，打开二级页的典型形态）的
-            //    包名只挂在这里；此前兜底在 args 里找 getPackageName() 是死链。
+            //    包名只挂在这里；在 args 里找 getPackageName() 是死链。
             val pkgOpt = runCatching {
                 val options = change.javaClass.getMethod("getAnimationOptions").invoke(change)
                 options?.javaClass?.getMethod("getPackageName")?.invoke(options) as? String
@@ -9699,7 +9699,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * stage 安装包裹：stage 名用于「哪一段没装上」的粗定位，`errId` 与 v179 的
+     * stage 安装包裹：stage 名用于「哪一段没装上」的粗定位，`errId` 与 的
      * 内部异常日志 id 对齐（同一个失败在日志里两种写法都留一份，方便拿旧日志对账）。
      */
     private inline fun installStage(stage: String, errId: String = stage, block: () -> Unit) {
@@ -9721,7 +9721,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ==================================================================
-    // 预测返回（predictive back）—— v153 起的主线功能
+    // 预测返回（predictive back）—— 的主线功能
     // ------------------------------------------------------------------
     // 两层分工：
     //   1) system_server（本段）：只做「放行」。ColorOS 有一整条否决链把返回
@@ -9735,30 +9735,30 @@ class CoSSplashModule : XposedModule() {
     //     会写状态位，直接返回会跳过状态迁移。
     //   - system_server 里抛异常 = 手机重启，所有异常一律吞掉。
     //   - 新 hook 必须挂到 onSystemServerStarting：onPackageReady 的兜底分支
-    //     带 `&& !hotStartInstalled` 守卫，永远不执行（v153/v154 因此白测两轮）。
+    //     带 `&& !hotStartInstalled` 守卫，永远不执行。
     // ==================================================================
 
     /**
      * 预测返回是否生效。
      *
-     * v237：**并入 AOSP_TRANSITION 门控** —— 用户要求「还原 AOSP 过渡动画」总闸
+     * **并入 AOSP_TRANSITION 门控** —— 用户要求「还原 AOSP 过渡动画」总闸
      * 须一并管住预返回动画：总闸关闭时，预返回（预测返回/手势返回）动画
      * **完全回到系统原生**（我方所有 pb 渲染 hook 休眠，不建层、不写帧）。
      *
-     * v484：**与 splash 作用域门控彻底拆开**（用户反馈「不接管应用上 AOSP
-     * 预返回动画完全不生效」）。此前判据里带了 `FORCE_NATIVE`，但它自 v338
-     * 起就不再是「模块总开关」，而是 `extractCurrentPackageName` /
-     * `builder_build` 每一轮 splash 按 `splashScopeAllows(pkg)` 实时重写的
+     * **与 splash 作用域门控彻底拆开**（用户反馈「不接管应用上 AOSP
+     * 预返回动画完全不生效」）：判据不带 `FORCE_NATIVE`，因为它是
+     * `extractCurrentPackageName` / `builder_build` 每一轮 splash 按
+     * `splashScopeAllows(pkg)` 实时重写的**按包名作用域决策变量**，而非「模块总开关」：
      * **按包名作用域决策变量**：作用域排除的应用会把它置 false，且这个进程级
      * 值会残留到下一次启动窗口。返回手势发生在 splash 之后，读到的往往是
      * 上一轮遗留值 → 排除应用上 `pbActive()` 恒 false，system_server 放行链
      * 与 SystemUI 渲染链全部早退，连 K5/K6/K2c 的安装期判定也被带偏。
      *
      * 预返回是**全局系统行为**，与「某个应用的 splash 由谁接管」无关：
-     * 现在只认它自己的两个功能开关，任何作用域 / 包名状态下都一致生效。
+     * 只认它自己的两个功能开关，任何作用域 / 包名状态下都一致生效。
      *
      * 判据：`PREDICTIVE_BACK`（预测返回功能开关） && `AOSP_TRANSITION`
-     *      （AOSP 过渡总闸，v237 用户要求联动）。
+     *      （AOSP 过渡总闸，用户要求联动）。
      */
     private fun pbActive(): Boolean = PREDICTIVE_BACK && AOSP_TRANSITION
 
@@ -9772,12 +9772,12 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v256：模糊链路的**按代数**去重日志 —— 同一 `id` 在每个模糊层组代数
+     * 模糊链路的**按代数**去重日志 —— 同一 `id` 在每个模糊层组代数
      * （[PbBlurState.epoch]）内只打一次。
      *
      * 与 [pbLogOnce] 的区别：后者是**进程级**去重，一次启动里只记一条，导致
      * 「第一次手势因半径 0 跳过」之后，用户即便把半径调大、再手势，也永远
-     * 看不到新的原因码 —— 这是 v253/v254 两轮诊断都无法定位 C17 模糊问题的
+     * 看不到新的原因码 —— 这是 /两轮诊断都无法定位 C17 模糊问题的
      * 直接原因。本函数让每次「新一轮动画」都能重新落一条当前原因。
      */
     private fun pbLogPerEpoch(id: String, detail: String) {
@@ -9793,7 +9793,7 @@ class CoSSplashModule : XposedModule() {
      * 为真时才改写，否则原样放行。个别需要**无条件生效**的否决点（如小窗窗口
      * 模式判定）可传 `gateOnPbActive = false` 绕过该门控。
      *
-     * @param paramCount 指定时只匹配该参数个数的重载。这是 v157 的关键修复：
+     * @param paramCount 指定时只匹配该参数个数的重载。这是 的关键修复：
      *   同名方法存在多个参数个数的重载，全钩会把 ColorOS 有意不给的场景也放行。
      * @param gateOnPbActive 是否要求 `pbActive()` 为真才改写。默认 true。
      * @param syncFields 需要同步改写的布尔字段名（Oplus 类内部的缓存标志位）。
@@ -9856,15 +9856,15 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v258：**仅窗口模式**否决预返回动画（小窗 / 分屏 / 自由窗口 / 灵动窗）。
+     * **仅窗口模式**否决预返回动画（小窗 / 分屏 / 自由窗口 / 灵动窗）。
      *
      * 与 [hookBooleanReturning] 的区别：本函数**条件改写** —— 只有在首个参数
      * （`Task`）的 `getWindowingMode()` 属于窗口模式集合时才返回 `true`
      * （强制降级为 CALLBACK = 不走预返回动画）；**全屏场景一律保留原返回值**，
      * 不干扰正常的跨应用 / 跨 Activity 预返回动画。
      *
-     * v257 的教训：直接用 [hookBooleanReturning] 把 3 参重载无条件改写成 `true`，
-     * 等于把所有场景（含全屏）的预返回动画全部打死。这里改为按窗口模式精准判定。
+     * 不能直接用 [hookBooleanReturning] 把 3 参重载无条件改写成 `true`：
+     * 那等于把所有场景（含全屏）的预返回动画全部打死；这里按窗口模式精准判定。
      *
      * @param windowModes 需要否决的 windowingMode 集合。
      */
@@ -9998,18 +9998,18 @@ class CoSSplashModule : XposedModule() {
             cl, CLS_BACK_NAV_CONTROLLER_EXT, "shouldForceChangeTypeToCallBack",
             false, "pb_force_callback", paramCount = 4
         )
-        // v257/v258：3 参版 (Task, ActivityRecord, Context) 才是「窗口模式判定」——
+        // /3 参版 (Task, ActivityRecord, Context) 才是「窗口模式判定」——
         // 方法体依次读 getWindowingMode()（6=多窗口 / 5=分屏 / 120=小窗 /
         // 115=灵动窗）、one_handed_mode_activated、isEmbedded、isTaskCanvas、
         // isFlexibleWindowScenario 等，**任一命中即返回 true**（强制降级为
         // CALLBACK = 不走预返回动画）。
         //
-        // 历史 BUG：旧代码只钩 4 参、注释称「窗口模式不钩，保持原生降级」。
-        // 但小窗/分屏的「不播放预返回动画」判定**恰恰就在这个 3 参方法里**，
+        // 关键：必须钩 3 参重载 —— 只钩 4 参、按「窗口模式不钩，保持原生降级」处理，
+        // 小窗/分屏的「不播放预返回动画」判定**恰恰就在这个 3 参方法里**，
         // 不钩它 → 用户在应用里声明「不启用预返回动画」对小窗完全无效。
         //
-        // v258 修正：v257 用 hookBooleanReturning 无条件写成 true，把**全屏**
-        // 场景的预返回动画也一起打死了（用户实测反馈）。现改为条件否决：
+        // 否决必须按窗口模式条件化：无条件写成 true 会把**全屏**
+        // 场景的预返回动画也一起打死（用户实测反馈）；这里条件否决：
         // 仅当 Task 的 windowingMode 属于「窗口模式」集合时才返回 true。
         //
         // 常量取自本机 ROM `framework.jar` 的 `android.app.WindowConfiguration`：
@@ -10027,7 +10027,7 @@ class CoSSplashModule : XposedModule() {
             cl, CLS_BACK_NAV_CONTROLLER_EXT, "shouldForceChangeTypeToCancel",
             false, "pb_force_cancel"
         )
-        // v156：命中后 startBackNavigation 直接 return null，比类型降级更彻底
+        // 命中后 startBackNavigation 直接 return null，比类型降级更彻底
         hookBooleanReturning(
             cl, CLS_BACK_NAV_CONTROLLER_EXT, "shouldIgnoreBackKeyEventForQuickBack",
             false, "pb_quick_back_ignore"
@@ -10150,7 +10150,7 @@ class CoSSplashModule : XposedModule() {
                                     }.getOrNull()
                                 }
                             }
-                            // 字段顺序与 v179 完全一致，旧日志过滤规则可照搬
+                            // 字段顺序与 完全一致，旧日志过滤规则可照搬
                             cseLog(
                                 Log.INFO, TAG,
                                 "event=predictive_back_diag id=pb_diag_type " +
@@ -10175,7 +10175,7 @@ class CoSSplashModule : XposedModule() {
             logHookFailure("pb_diag_type", t)
         }
 
-        // 以下两个是 v179 实装的纯诊断钩子：只打日志、不改返回值。
+        // 以下两个是 实装的纯诊断钩子：只打日志、不改返回值。
         // 用途是把「放行到底走到哪一步」变成可读证据链：
         //   pb_animatable  → AOSP 最终认定这次返回是否可动画 + 支持的动画类型数组
         //   pb_prepare_anim→ AnimationHandler 是否真的产出了动画 builder
@@ -10300,13 +10300,13 @@ class CoSSplashModule : XposedModule() {
     // ------------------------------------------------------------------
     // ColorOS 把 AOSP 的逐帧渲染换成了自己的 ext 弹簧（CrossBackAnimationExt）。
     // 弹簧由 Choreographer 独立帧回调驱动 —— 若不静音，就会和我们的渲染交替
-    // 写同一个 transaction，表现为拖拽中背景深浅交替闪烁（v162 实锤）。
+    // 写同一个 transaction，表现为拖拽中背景深浅交替闪烁。
     //
-    // 因此架构铁律（v163 定案，此后未变）：
+    // 因此架构铁律：
     //   1. ext 渲染入口一律静音（吞掉），唯一渲染者 = 我们；
     //   2. 但 ext 的**弹簧状态机**不能杀 —— finish 时机由弹簧 EndListener 承载
-    //      （v166），自行 finish 会让系统判定收尾未完成 → 弹回重播；
-    //   3. 收尾/取消的**逐帧链**在 ColorOS 上不可靠（v164），必须自驱 ValueAnimator。
+    //      ，自行 finish 会让系统判定收尾未完成 → 弹回重播；
+    //   3. 收尾/取消的**逐帧链**在 ColorOS 上不可靠，必须自驱 ValueAnimator。
     // ==================================================================
 
     /** ext 实例 → 宿主动画实例（type=2 与 type=3 共用，用于静音判定与宿主反查）。 */
@@ -10382,12 +10382,12 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 渲染一帧（K4 专用，type=2）。对应 v179 的 `L()`。
+     * 渲染一帧（K4 专用，type=2）。对应 的 `L()`。
      *
      * @param closingAlpha  closing 的透明度（跟手恒 1，收尾 1-t 渐隐）
      * @param scrimAlpha    非空时用**独立事务**写 scrim（脱离基类 transaction 复用状态）
      * @param closingFling  非空则覆盖 closing 的 FlingMode（收尾用 FLING_SHRINK）
-     * @param enteringFling 收尾必须传 FLING_BOUNCE（v184）：基类弹簧随 commit 速度
+     * @param enteringFling 收尾必须传 FLING_BOUNCE：基类弹簧随 commit 速度
      *                      下探，BOUNCE 无单调 cap，能跟满"下探→回升→1.0"全程；
      *                      传 SHRINK 会被 lastPostCommitFlingScale 钉死在 dip 低点。
      */
@@ -10406,18 +10406,18 @@ class CoSSplashModule : XposedModule() {
         scrimAlpha: Float?,
         enteringFling: Any?
     ) {
-        // scrim 独立事务：主渲染异常不得殃及遮罩（v169）
-        // v205：① 拖拽帧此前传 null 导致拖拽期无遮罩（已改为传遮罩 alpha）；
+        // scrim 独立事务：主渲染异常不得殃及遮罩
+        // ① 拖拽帧传 null 会导致拖拽期无遮罩，这里传遮罩 alpha；
         //       ② 若自建遮罩层存在则写自建层（父子关系锚定、必定可见），
         //          否则退回原生 scrim 层。
-        // v206：传进来的 scrimAlpha 已经是**绝对 alpha**（时间包络 × 系统
-        //       maxScrimAlpha），这里直接写，不再二次缩放（v205 在此多乘了一
+        // 传进来的 scrimAlpha 已经是**绝对 alpha**（时间包络 × 系统
+        //       maxScrimAlpha），这里直接写，不二次缩放（多乘一
         //       次百分比 → 双重衰减）。
-        // v238：无论本帧是否写 scrim，都先把**原生 scrimLayer** 压回 0。
+        // 无论本帧是否写 scrim，都先把**原生 scrimLayer** 压回 0。
         // 原生在跟手/收尾帧会自行 setAlpha 重新点亮（见 pbScrimNativeSuppress 注释），
         // 只建层时压一次不够 —— 这就是"自建遮罩正常、却另有暗色遮罩盖在上面"的来源。
-        // v307【回归】：压制与写入**不再受门控关闭**——关闭「接管背景」时由我方
-        // 把原生 scrim 按原生包络逐帧驱动（值与纯 AOSP 完全一致），修 v306 门控
+        // 【回归】：压制与写入**不受门控关闭**——关闭「接管背景」时由我方
+        // 把原生 scrim 按原生包络逐帧驱动（值与纯 AOSP 完全一致），修 门控
         // 导致的「原生 scrim 静态不淡出、收尾硬切」。只有**建层**受门控控制。
         // 遮罩：**压制原生 + 写自建必须在同一事务一次提交**（详见 pbScrimWriteFrame）。
         // 拆成两次 apply 时，SurfaceFlinger 会在中间合成一帧"两层都不亮"的画面，
@@ -10427,7 +10427,7 @@ class CoSSplashModule : XposedModule() {
         val enteringTarget = runCatching { fEnteringTarget.get(host) }.getOrNull()
         val leashC = pbLeashOf(closingTarget)
         val leashE = pbLeashOf(enteringTarget)
-        // v224：leash 无效时不仅是 return，还要主动清掉挂在死 leash 上的
+        // leash 无效时不仅是 return，还要主动清掉挂在死 leash 上的
         // 分层模糊容器 —— 否则它会以最后一帧 crop 残留在屏幕上。
         if (closingTarget == null || enteringTarget == null) {
             runCatching { pbBlurRemove("render_targets_missing") }
@@ -10453,7 +10453,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 把 out 矩形设为 start→target 的插值（对应 v179 的 `O()`，逐字段 lerp）。
+     * 把 out 矩形设为 start→target 的插值（对应 的 `O()`，逐字段 lerp）。
      */
     private fun pbLerpRect(out: android.graphics.RectF, start: android.graphics.RectF, target: android.graphics.RectF, f: Float) {
         out.set(
@@ -10465,7 +10465,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v255：**以中心为锚**缩放矩形，与 ROM 的 `CrossActivityBackAnimationKt.scaleCentered`
+     * **以中心为锚**缩放矩形，与 ROM 的 `CrossActivityBackAnimationKt.scaleCentered`
      * 逐指令等价（12 code units）：
      *
      * ```
@@ -10492,12 +10492,12 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v253：解析 entering 的起止矩形（跟手 / 回落共用）。
+     * 解析 entering 的起止矩形（跟手 / 回落共用）。
      *
-     * 【v267 定案：全分支统一一套公式】
+     * 【定案：全分支统一一套公式】
      *
-     * 历史教训（v264→v266 三次返工）：此前 C16/C17 走**两套不同端点**，
-     * 且 v264 引入的 `live` 参数只给**拖拽帧**用、回落帧仍是另一套 ——
+     * C16/C17 不能走**两套不同端点**，
+     * `live` 参数也不能只给**拖拽帧**用、回落帧走另一套 ——
      * 直接后果就是用户实测到的「**回落动画播放时，后面的卡片有明显的突然
      * 缩放**」：拖拽期用 A 端点、切回落瞬间换成 B 端点，几何必然跳变。
      *
@@ -10507,7 +10507,7 @@ class CoSSplashModule : XposedModule() {
      * —— **start == target，pre-commit 完全不动**（系统应用常见），照读即
      * 「位移没了」。
      *
-     * 因此 v267 起：**C16 / C17 / Default / Custom 一律用下面这套现算公式**，
+     * 因此 ：**C16 / C17 / Default / Custom 一律用下面这套现算公式**，
      * 拖拽帧与回落帧同源同参 —— 既不会再跳变，也不会因变体不同而异。
      *
      * ```
@@ -10516,7 +10516,7 @@ class CoSSplashModule : XposedModule() {
      * target = start 内缩 10% （= 0.9 * 0.9 = 0.81）
      * ```
      *
-     * **终态 0.81 是刻意值**（用户 v267 指定）：前台 closing 的官方终态是
+     * **终态 0.81 是刻意值**（用户 指定）：前台 closing 的官方终态是
      * `scaleCentered(0.9)`，后台 entering 取 0.81 —— 后台卡**明显小于**
      * 前台卡，消除用户反馈的「前台窗口比后台窗口小」的尺寸倒挂观感。
      *
@@ -10547,11 +10547,11 @@ class CoSSplashModule : XposedModule() {
     }
 
 
-    /** v253：C16 专用的 Y 补偿开关（C17 走 v266 的 touchY 驱动，见调用点注释）。 */
+    /** C16 专用的 Y 补偿开关（C17 走 的 touchY 驱动，见调用点注释）。 */
     private fun pbEnteringNeedsYSync(): Boolean = !PB_ANDROID_17
 
     /**
-     * v266：读取 ext 当前给 entering leash 施加的 **X 位移量**
+     * 读取 ext 当前给 entering leash 施加的 **X 位移量**
      * （`CrossBackAnimationExt.mCurrentOpenSpringPos`）。
      *
      * 反编译实证（C17 SystemUI）：
@@ -10564,7 +10564,7 @@ class CoSSplashModule : XposedModule() {
      * 非零，叠加后位移就偏了。读回这个值即可在写矩形时抵消掉。
      *
      * 取不到（字段不存在 / 类型不符 / 异常）时返回 0f —— 退化为"不抵消"，
-     * 与 v265 及更早的行为一致，不会引入新的崩溃面。
+     * 与 及更早的行为一致，不会引入新的崩溃面。
      */
     private fun pbExtOpenSpringPos(host: Any): Float {
         return runCatching {
@@ -10574,9 +10574,9 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 延迟 finish 的安全判据：捕获的 target 引用是否已变（v173）。
+     * 延迟 finish 的安全判据：捕获的 target 引用是否已变。
      * 引用一致 = 仍是本轮过渡 → 幂等 finish；已变 = 新过渡接手 → 放弃，
-     * 否则会 release 掉新手势正在用的 leash（v172 SystemUI 崩溃的真因）。
+     * 否则会 release 掉新手势正在用的 leash。
      */
     private fun pbTargetsUnchanged(
         host: Any,
@@ -10601,7 +10601,7 @@ class CoSSplashModule : XposedModule() {
         capEntering: Any?
     ) {
         runCatching {
-            // v223：WM 已直接结束本轮动画（Runner.onAnimationCancelled 里
+            // WM 已直接结束本轮动画（Runner.onAnimationCancelled 里
             // release 过 leash）—— 此时再 finish 会二次 release 并可能踩到
             // 新一轮的 leash（黑屏/崩溃）。自驱动画被取消时其 EndListener 仍会
             // 走到这里，必须拦下。
@@ -10634,7 +10634,7 @@ class CoSSplashModule : XposedModule() {
                     if (!pbActive()) return@intercept chain.proceed()
                     val self = chain.thisObject
                     if (self != null && pbExtHostMap.containsKey(self)) {
-                        // v220 修「回落中重拉 → 窗口静止/黑屏」：静音是给正常
+                        // 修「回落中重拉 → 窗口静止/黑屏」：静音是给正常
                         // 拖拽/收尾用的（避免与我们的渲染抢 transaction）。但在
                         // 回落动画（mIsCancel=true）期间用户**重新拉出**手势时，
                         // 原生 updateGestureBackProgress 是唯一能让窗口重新跟手
@@ -10687,13 +10687,13 @@ class CoSSplashModule : XposedModule() {
     //
     // 注意：CrossTaskBackAnimation 与 CrossActivityBackAnimation 是**平行兄弟
     // 类**（各自 extends ShellBackAnimation），字段集不同（m 前缀 vs 无前缀），
-    // 不能互相套用反射字段名（v176 勘误）。
+    // 不能互相套用反射字段名。
     // ==================================================================
     private fun installCrossTaskNativeHooks(cl: ClassLoader) {
         val taskCls = cl.loadClass(CLS_CROSS_TASK_BACK_ANIM)
         val extCls = cl.loadClass(CLS_CROSS_BACK_EXT)
 
-        // v252【安卓 17 健壮性】同 K4：原实现无保护硬取字段，任一字段缺失即
+        // 【安卓 17 健壮性】同 K4：原实现无保护硬取字段，任一字段缺失即
         // 整条 K3（type=3 预返回 + 模糊）中断。这里对**核心依赖**仍硬校验
         // （缺失则明确报错），其余保持原语义 —— 关键差异是下方把「取字段」
         // 与「取方法」的失败面收敛到日志里，便于 C17 实机定位。
@@ -10757,10 +10757,10 @@ class CoSSplashModule : XposedModule() {
         )
 
         // ── ext 渲染入口静音（6 个） ──
-        // 前三个是 v158 起的跟手/弹簧入口；后三个是 v166 补的收尾弹簧渲染出口
+        // 前三个是 的跟手/弹簧入口；后三个是 补的收尾弹簧渲染出口
         // （弹簧本身要放行 —— 它的 EndListener 承载 finish 时机，只杀画面）。
         //
-        // v537【跨 task 松手后黑屏】注意：这里的「只杀画面」只适用于**窗口卡片**。
+        // 【跨 task 松手后黑屏】注意：这里的「只杀画面」只适用于**窗口卡片**。
         // `applyTransformForCommitOpeningTargetScrimAlpha` 写的不是卡片，而是
         // CrossTaskBackAnimation 的原生 `mScrimLayer` —— 一块黑色 ColorLayer
         // （dex 实证：深色模式 mMaxScrimAlpha=0.8、浅色 0.2，setRelativeLayer
@@ -10797,9 +10797,9 @@ class CoSSplashModule : XposedModule() {
                     if (!pbActive()) return@intercept chain.proceed()
                     val host = chain.thisObject?.let { pbExtHostMap[it] }
                     if (host == null) return@intercept chain.proceed()
-                    // v467：cancel = 手指已松开 → 手势存活标记失效。
+                    // cancel = 手指已松开 → 手势存活标记失效。
                     pbGestureLive = false
-                    // type=2 交给 K4 的自驱回落（v176 主路径换到 Callback#onBackCancelled）
+                    // type=2 交给 K4 的自驱回落
                     if (pbCancelRecoveryArmed && type2Cls?.isInstance(host) == true) {
                         return@intercept chain.proceed()
                     }
@@ -10853,7 +10853,7 @@ class CoSSplashModule : XposedModule() {
                         mPostClosing.invoke(host, f)
                         mPostEntering.invoke(host, f)
                         mApplyTransaction.invoke(host)
-                        // v537【跨 task 松手后黑屏·根修】补回被静音的原生 scrim 淡出。
+                        // 【跨 task 松手后黑屏·根修】补回被静音的原生 scrim 淡出。
                         //
                         // dex 实证（C17 SystemUI 17.99.x）：
                         //  · CrossTaskBackAnimation.ensureScrimLayer 建一块名为
@@ -10872,7 +10872,7 @@ class CoSSplashModule : XposedModule() {
                         // f 为 ValueAnimator.getAnimatedFraction()（0→1，500ms）。
                         // 用**独立事务**并立即 apply：绝不写宿主 mTransaction，
                         // 避免与 applyTransaction 争用 / 把失效层引用塞进原生事务
-                        // （v234 SIGSEGV 同款教训）。
+                        // 。
                         val scrim = pbFieldOf(host, "mScrimLayer")?.get(host) as? android.view.SurfaceControl
                         if (scrim != null && scrim.isValid) {
                             val maxAlpha = (runCatching {
@@ -10883,7 +10883,7 @@ class CoSSplashModule : XposedModule() {
                                 .apply()
                         }
                     }
-                    // v349：跨 task「播放间隔」兜底 —— 对齐 K4 的
+                    // 跨 task「播放间隔」兜底 —— 对齐 K4 的
                     // `pbCommitTimes{启动时刻, 450+50ms}` + `pb_finish_guard` 语义
                     // （详见 PB_T3_COMMIT_INTERVAL_MS 的完整说明）。
                     //
@@ -10892,18 +10892,18 @@ class CoSSplashModule : XposedModule() {
                     // 延迟 finish 只会让画面**冻结**几秒。所以这里只把「播放间隔」
                     // 用在壁纸层/原生色块的对账上 —— 记下本轮层批次戳，间隔走完后
                     // 若层或色块仍在册，说明本轮收尾路径缺失（removeBackground 没
-                    // 来），已是孤儿，立刻补拆（v351：色块是直接拆 + 清字段，
-                    // 不再还原 alpha —— 还原会把纯白孤儿块变成常驻白屏）。
+                    // 来），已是孤儿，立刻补拆（色块是直接拆 + 清字段，
+                    // 不还原 alpha —— 还原会把纯白孤儿块变成常驻白屏）。
                     //
                     // 正常轮次此刻 removeBackground 早已收层 → 缓存为空 → 空转。
                     // 新一轮建层会推进 pbWpLayerEpoch → 迟到兜底自动作废。
                     //
-                    // v537【跨 task 松手后黑屏】这里**不可强拆**色块：本轮 t3
+                    // 【跨 task 松手后黑屏】这里**不可强拆**色块：本轮 t3
                     // 的原生背景色块（浅色模式纯白、深色模式纯黑，z=-1）在收尾
                     // 后仍可能被 WM 的窗口切换事务引用约 2~3s；1s 到点的兜底
                     // 若 force=true 拆掉它，桌面/上一个 task 的透明窗口就会
                     // 短暂露出 SurfaceFlinger 底色 = 用户看到的「黑一下」。
-                    // 改为 force=false：只拆旧批次 / 超龄孤儿色块，本轮活跃块
+                    // 采用 force=false：只拆旧批次 / 超龄孤儿色块，本轮活跃块
                     // 交给原生 removeBackground 收，真漏收的由 8s 看门狗兜底。
                     val myEpoch = pbWpLayerEpoch
                     mainHandlerOf()?.postDelayed({
@@ -10958,7 +10958,7 @@ class CoSSplashModule : XposedModule() {
                     val result = chain.proceed()
                     val host = chain.thisObject
                     if (pbActive() && host != null) {
-                        // v467：手势进行中 → 看门狗续期标记保持置活。
+                        // 手势进行中 → 看门狗续期标记保持置活。
                         pbGestureLive = true
                         if (pbHitLogged.add("progress3")) {
                             cseLog(
@@ -10997,7 +10997,7 @@ class CoSSplashModule : XposedModule() {
     @Volatile
     private var pbCancelRecoveryArmed: Boolean = false
 
-    // ---------- v467：手势存活标记（预返回看门狗续期依据） ----------
+    // ---------- 手势存活标记（预返回看门狗续期依据） ----------
 
     /**
      * 「手指仍在屏上」标记：看门狗触发时若为 true 则顺延强杀。
@@ -11016,7 +11016,7 @@ class CoSSplashModule : XposedModule() {
 
     /**
      * 单轮手势允许看门狗顺延的最大总时长（自 onBackStarted 起算）。
-     * 防止结束事件丢失导致标记卡死 → 无限顺延（v215「打断后帧不停」教训）。
+     * 防止结束事件丢失导致标记卡死 → 无限顺延。
      */
     private val PB_GESTURE_LIVE_MAX_MS = 120_000L
 
@@ -11041,7 +11041,7 @@ class CoSSplashModule : XposedModule() {
     private var pbK4Interpolator: android.view.animation.Interpolator? = null
     private var pbK4DimenId: Int = 0
 
-    // v253【C17 几何】entering 起止矩形。C16/C17 两代 ROM 都在
+    // 【C17 几何】entering 起止矩形。C16/C17 两代 ROM 都在
     // `startBackAnimation()` 内调用 `preparePreCommitEnteringRectMovement()`
     // 时把这两个字段算好（onGestureProgress 必在其后触发），所以直接读原生
     // 字段 = 拿到 ROM 自己算出的 entering 几何，**不需要在模块里复刻公式**。
@@ -11063,17 +11063,17 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 自驱收尾动画（v164 定案的核心；v187 对齐 AOSP Default 原版渲染）。
+     * 自驱收尾动画。
      *
      * 为什么必须自驱：ColorOS 的 ext.onGestureCommitted(3参) 原实现只启动弹簧、
      * **丢弃 fraction 参数**，逐帧转发链（基类 ValueAnimator → onPostCommitProgress
-     * → ext）在 ColorOS 上只见一次调用。依赖它 = 收尾只剩一帧（v163 实测）。
+     * → ext）在 ColorOS 上只见一次调用。依赖它 = 收尾只剩一帧。
      *
-     * v187 几何/曲线全部取自 AOSP 官方源码（libs/WindowManager/Shell/.../back/
+     * 几何/曲线全部取自 AOSP 官方源码（libs/WindowManager/Shell/.../back/
      * DefaultCrossActivityBackAnimation.kt @main，即 ColorOS 反编译类的原型）：
      *  * 几何 = Default 原版：closing 起点=跟手快照 → 终点=全屏矩形平移
      *    (startClosing.left + enteringStartOffset)；entering 起点=跟手快照 → 全屏。
-     *    （v185 的 0.9 inset 终点 / v186 的触点锚定起点均废弃：前者锚点贴顶，
+     *    （的 0.9 inset 终点 / 的触点锚定起点均废弃：前者锚点贴顶，
      *    后者在 ColorOS 上 initialTouchPos 未按 AOSP 维护，pivot 恒 (0,0)，
      *    实机 entering 从左侧长出 = 翻车回退。）
      *  * closing alpha = max(1 − 5·linear, 0)：200ms 快淡（AOSP 同款），
@@ -11085,18 +11085,18 @@ class CoSSplashModule : XposedModule() {
      *    CSE 侧自驱等价弹簧（半隐式欧拉数值积分），逐帧 scaleCentered 乘进
      *    矩形，applyTransform 走 NO_FLING——零宿主字段依赖，基类弹簧照跑无害。
      *  * 轻点保底：commit 时 gestureProgress < 0.1 → startVelocity ≥ 120（AOSP 同款）。
-     * 结束**不主动 finish**，交给弹簧 EndListener（v166）—— 自行 finish 会打乱
+     * 结束**不主动 finish**，交给弹簧 EndListener—— 自行 finish 会打乱
      * 系统返回状态机导致弹回重播。
      */
     private fun pbStartCommitAnim(host: Any, velocity: Float, retry: Int) {
-        // v467：commit = 手指已松开 → 手势存活标记立即失效（看门狗恢复强杀权）。
+        // commit = 手指已松开 → 手势存活标记立即失效（看门狗恢复强杀权）。
         pbGestureLive = false
-        // v223：WM 已直接结束本轮（leash 已 release）→ 绝不再起自驱动画，
-        // 否则在死 leash 上渲染 = 黑屏 + SIGSEGV（v173 tombstone 同款）。
+        // WM 已直接结束本轮（leash 已 release）→ 不起自驱动画，
+        // 否则在死 leash 上渲染 = 黑屏 + SIGSEGV。
         if (pbBlur.wmCancelled) return
-        // v230【致命修复】**先换代、后 cancel**。
+        // 【致命修复】**先换代、后 cancel**。
         //
-        // v226 的写法是 `remove(host)?.also{ it.cancel() }` 再 `gen++` —— 顺序错了：
+        // 的写法是 `remove(host)?.also{ it.cancel() }` 再 `gen++` —— 顺序错了：
         // ValueAnimator.cancel() 会**同步**回调 onAnimationEnd，而此刻 gen 还没
         // ++，旧动画的 stale 判定（pbBlur.gen != myGen）读到的是**旧代数** →
         // 判定"不 stale" → 照样执行 pbFinishIfSameTarget / 恢复写窗口矩形 →
@@ -11125,7 +11125,7 @@ class CoSSplashModule : XposedModule() {
         val mApply = pbK4ApplyTransform ?: return
         val mTrans = pbK4ApplyTransaction ?: return
 
-        // v230：此处原有的 `pbCommitAnims.remove(host)?.cancel()` 已移除（冲突
+        // 此处原有的 `pbCommitAnims.remove(host)?.cancel()` 已移除（冲突
         // 拦截处已完成 remove+gen+++cancel，避免越界重复）。
         pbCommitTimes.putIfAbsent(
             host, longArrayOf(android.os.SystemClock.elapsedRealtime(), 500L)
@@ -11156,7 +11156,7 @@ class CoSSplashModule : XposedModule() {
                 ?.resources?.getDimension(pbK4DimenId)
         }.getOrNull() ?: 0f
 
-        // ── v187 entering 收尾起点：跟手末帧快照（AOSP Default 原版行为）──
+        // ── entering 收尾起点：跟手末帧快照（AOSP Default 原版行为）──
         // AOSP: onGestureCommitted 里 startEnteringRect.set(currentEnteringRect)，
         // 从手势结束时的实际渲染态（0.9 缩放+偏移）展开回全屏，零跳变。
         // 快照为空（极快手势 0 跟手帧）时退化为 canonical 左偏+0.9 几何兜底。
@@ -11175,7 +11175,7 @@ class CoSSplashModule : XposedModule() {
             // AOSP Default: targetClosingRect = backAnimRect.offset(currentClosing.left
             // + enteringStartOffset)——全尺寸矩形平移滑出；closing 的"缩放观感"来自
             // 0.9 起步态 + fling 弹簧下探 + 200ms 快淡的组合，而非终点自带缩放
-            // （v185 的 0.9 inset 终点废弃）。
+            // 。
             offset(startClosing.left + dimen, 0f)
         }
 
@@ -11185,7 +11185,7 @@ class CoSSplashModule : XposedModule() {
         if (duration <= 0) return
         val stampNow = longArrayOf(android.os.SystemClock.elapsedRealtime(), duration + 50)
         pbCommitTimes[host] = stampNow
-        // v213：层组代数快照 —— 结束销毁判据（见 onAnimationEnd）
+        // 层组代数快照 —— 结束销毁判据（见 onAnimationEnd）
         val myEpoch = pbBlur.epoch
 
         // 遮罩峰值 = 系统原生的 maxScrimAlpha（深色 0.8 / 浅色 0.2）；
@@ -11193,7 +11193,7 @@ class CoSSplashModule : XposedModule() {
         val scrimMax = runCatching { pbK4MaxScrimAlpha?.getFloat(host) }.getOrNull() ?: 0.5f
         val interp = pbK4Interpolator
 
-        // ── v187 自驱 fling 弹簧（等价 AOSP FLING_BOUNCE 路径）──
+        // ── 自驱 fling 弹簧（等价 AOSP FLING_BOUNCE 路径）──
         // x'' = −k(x−100) − c·x'；k=200（STIFFNESS_LOW），ζ=0.75（LOW_BOUNCY）
         // → c = 2ζ√k。startVelocity = velocity×100×(1−MAX_SCALE)×edgeFactor(2)，
         // coerce [0,1000]；commit 时 gestureProgress<0.1（轻点）保底 ≥120。
@@ -11245,29 +11245,29 @@ class CoSSplashModule : XposedModule() {
                     // 而非 EMPHASIZED 插值后）；scrim 同按 linear；FlingMode 全 NO_FLING
                     host, maxOf(1f - raw * 5f, 0f), null, scrimMax * (1f - raw), null
                 )
-                // v208 分层模糊：收尾随 closing 一起线性归零（学 type=3，起点 R/2）
+                // 分层模糊：收尾随 closing 一起线性归零（学 type=3，起点 R/2）
                 if (pbLayerBlurOn() && pbBlur.scFront != null) {
                     val rL = pbBlurSettingPx()
                     if (rL > 0) pbLayerBlurFrame(cc, ((rL / 2f) * (1f - raw)).toInt())
                 }
             }
         }
-        // v226：快照当前层组代数 —— 旧周期被新周期接管时 gen 会推进，
-        // 本动画的迟到回调据此判定"我已过期"，不再销毁新周期的层。
+        // 快照当前层组代数 —— 旧周期被新周期接管时 gen 会推进，
+        // 本动画的迟到回调据此判定"我已过期"，不销毁新周期的层。
         val myGen = pbBlur.gen
         anim.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
-                // v211：模糊的确定性销毁点。此前销毁完全依赖系统侧回调链
+                // 模糊的确定性销毁点；不能依赖系统侧回调链
                 // （(d) onPostCommitProgress f>=1 / (h) finishAnimation ← ext
-                // EndListener），实测收尾动画结束后模糊层残留可见 —— 链路任一
-                // 环节缺席（f 不到 1 / finish 走了没 hook 的入口）就永不销毁。
+                // EndListener）：链路任一环节缺席（f 不到 1 / finish 走了没 hook 的入口），
+                // 收尾动画结束后模糊层就会残留可见。
                 // 自驱动画跑完是我们完全掌控的时刻：半径此刻已归零（update 末帧
                 // raw=1 → 0），直接 remove 无视觉跳变。
-                // v213：判据从「未被 cancel」换成层组代数 —— 被系统丢弃/打断
+                // 判据从「未被 cancel」换成层组代数 —— 被系统丢弃/打断
                 // （截屏、强制跳转）的动画也会走到这里且没有新一轮接管，
                 // epoch 未变 → 照删；被新一轮手势接管时 epoch 已变 → 不删。
-                // v226：**再加 gen 判据**。epoch 只在"层组真正重建"时推进，而
-                // v225 的 leash 复用门让层组被复用 → epoch 不动 → 被新周期接管
+                // **再加 gen 判据**。epoch 只在"层组真正重建"时推进，而
+                // 的 leash 复用门让层组被复用 → epoch 不动 → 被新周期接管
                 // 的旧动画照样执行删除（黑屏）；gen 在每次周期交替时都推进，
                 // 因此能可靠拦住它。
                 val stale = pbBlur.gen != myGen
@@ -11290,12 +11290,12 @@ class CoSSplashModule : XposedModule() {
         })
         pbCommitAnims[host] = anim
         anim.start()
-        // watchdog：防 activity 卡死长尾（v171）
+        // watchdog：防 activity 卡死长尾
         val wdStamp = pbCommitTimes[host]
         mainHandlerOf()?.postDelayed({
             if (pbCommitTimes[host] !== wdStamp) return@postDelayed
             runCatching { anim.cancel() }
-            // v211：watchdog 走 cancel，上面回调里不会删，这里显式补
+            // watchdog 走 cancel，上面回调里不会删，这里显式补
             runCatching { pbBlurRemove("t2_commit_watchdog") }
             pbFinishIfSameTarget(host, fCT, fET, ct, et)
         }, duration + 2000L)
@@ -11305,31 +11305,31 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 自驱取消回落（v175/v176）。
+     * 自驱取消回落。
      *
      * 原实现桥接 BackProgressAnimator 的回落弹簧，但**停留后 cancel 需要弹簧
      * start() 重启**，异常被吞掉即无渲染无 finish = 冻结 + 背景层裸露黑屏。
      * 这里彻底绕开弹簧活性依赖：以松手时刻 progress 为起点自驱 220ms 回落。
      */
     private fun pbRunCancelRecovery(host: Any) {
-        // v467：cancel = 手指已松开 → 手势存活标记失效（看门狗恢复强杀权）。
+        // cancel = 手指已松开 → 手势存活标记失效（看门狗恢复强杀权）。
         pbGestureLive = false
-        // v223：同 pbStartCommitAnim —— WM 已结束本轮则不再起自驱动画。
+        // 同 pbStartCommitAnim —— WM 已结束本轮则不起自驱动画。
         if (pbBlur.wmCancelled) return
-        // v226：**跨周期冲突拦截**（用户第 2 个 bug 的核心）。
+        // **跨周期冲突拦截**（用户第 2 个 bug 的核心）。
         //
         // 现场：收尾动画（commit，450ms）还在跑，用户下落回拉手势再次触发预返回。
-        // 这本该是"新周期接管旧周期"，但此前只处理了"旧周期残留动画"这一半：
+        // 这是"新周期接管旧周期"场景；若只处理"旧周期残留动画"这一半：
         //   - 旧 commit 的自驱 ValueAnimator 仍在跑 → 每帧把窗口矩形强行写回
         //     旧周期的插值位置 → 新周期写的位置每帧被覆盖 = **窗口静止**；
         //   - 旧 commit 的 onAnimationEnd 卸载时只判 epoch（见 pbStartCommitAnim），
-        //     而 epoch 在层组复用（v225 leash 复用门）时不推进 → 旧回调照样
+        //     而 epoch 在层组复用时不推进 → 旧回调照样
         //     执行 pbFinishIfSameTarget / pbBlurRemove → **黑屏**。
         //
         // 拦截：进入新周期前，先把同宿主上所有在跑的旧周期动画**摘除并换代**，
-        // 使它们的同步/迟到回调全部失效（v230 修正顺序：**先换代、后 cancel**）。
+        // 使它们的同步/迟到回调全部失效。
         //
-        // v226 原写法 `remove(host)?.also{ it.cancel() }` 再 gen++ 是错的 ——
+        // 原写法 `remove(host)?.also{ it.cancel() }` 再 gen++ 是错的 ——
         // ValueAnimator.cancel() **同步**回调 onAnimationEnd，而当时 gen 尚未 ++，
         // 旧回调的 stale 判定读到旧代数 → 判定"不 stale" → 照走
         // pbFinishIfSameTarget（黑屏）+ 每帧写回旧矩形（窗口静止）。
@@ -11356,13 +11356,13 @@ class CoSSplashModule : XposedModule() {
         val mApply = pbK4ApplyTransform ?: return
         val mTrans = pbK4ApplyTransaction ?: return
 
-        // v230：此处原有的 `pbCancelAnims.remove(host)?.cancel()` 已移除 ——
+        // 此处原有的 `pbCancelAnims.remove(host)?.cancel()` 已移除 ——
         // 上面冲突拦截处已完成 remove+gen+++cancel，这里再 remove 只会是
-        // v226 的冗余残留（且落在 myGen 快照之前，徒增歧义）。
+        // 冗余残留（且落在 myGen 快照之前，徒增歧义）。
 
-        // v213：层组代数快照 —— 回落结束的销毁判据（见 onAnimationEnd）
+        // 层组代数快照 —— 回落结束的销毁判据（见 onAnimationEnd）
         val myEpoch = pbBlur.epoch
-        // v226：周期代数快照（跨周期冲突拦截的判据，见 onAnimationEnd）
+        // 周期代数快照（跨周期冲突拦截的判据，见 onAnimationEnd）
         val myGen = pbBlur.gen
 
         val p0 = runCatching {
@@ -11378,12 +11378,12 @@ class CoSSplashModule : XposedModule() {
         )
         val back = runCatching { fBack.get(host) as? android.graphics.Rect }.getOrNull()
 
-        // 端点缺失：不再 proceed（ext 取消弹簧已静音，proceed 有 NPE 风险），
-        // 降级为无动画幂等 finish（v176）
+        // 端点缺失：不 proceed（ext 取消弹簧已静音，proceed 有 NPE 风险），
+        // 降级为无动画幂等 finish
         if (back == null || back.isEmpty) {
             val c0 = runCatching { fCT.get(host) }.getOrNull()
             val e0 = runCatching { fET.get(host) }.getOrNull()
-            // v211：直通 finish 无动画回调，模糊在此显式销毁（幂等）
+            // 直通 finish 无动画回调，模糊在此显式销毁（幂等）
             runCatching { pbBlurRemove("t2_cancel_fast") }
             mainHandlerOf()?.postDelayed({
                 pbFinishIfSameTarget(host, fCT, fET, c0, e0)
@@ -11399,7 +11399,7 @@ class CoSSplashModule : XposedModule() {
 
         // 轻点即取消（p₀≈0）：跳过动画直接排幂等 finish
         if (p0 < 0.02f) {
-            // v211：直通 finish 无动画回调，模糊在此显式销毁（幂等）
+            // 直通 finish 无动画回调，模糊在此显式销毁（幂等）
             runCatching { pbBlurRemove("t2_cancel_fast") }
             mainHandlerOf()?.postDelayed({
                 pbFinishIfSameTarget(host, fCT, fET, c0, e0)
@@ -11414,7 +11414,7 @@ class CoSSplashModule : XposedModule() {
             (pbK4Context?.get(host) as? android.content.Context)
                 ?.resources?.getDimension(pbK4DimenId)
         }.getOrNull() ?: 0f
-        // entering 端点（v253）：C17 直读原生 startEnteringRect/targetEnteringRect
+        // entering 端点：C17 直读原生 startEnteringRect/targetEnteringRect
         // （ROM 改写过的公式），C16 沿用旧复刻。见 pbEnteringEndpoints 注释。
         val (enteringStart, enteringTarget) = pbEnteringEndpoints(host, back, dimen)
         val insetY = (enteringStart.height() * 0.1f) / 2f
@@ -11430,8 +11430,8 @@ class CoSSplashModule : XposedModule() {
                 val t = (1f - (pbK4Interpolator?.getInterpolation(raw) ?: raw)) * p0
                 val cc = fCC.get(host) as? android.graphics.RectF ?: return@runCatching
                 val ce = fCE.get(host) as? android.graphics.RectF ?: return@runCatching
-                // closing：快照 → 全屏（恢复分数 rec: 0→1，v184 修正——此前误用剩余
-                // 手势进度 t(p0→0) 当 lerp 分数，首帧即跳到"快照→全屏"的 p0 处、
+                // closing：快照 → 全屏（恢复分数 rec: 0→1；不能用剩余
+                // 手势进度 t(p0→0) 当 lerp 分数，否则首帧即跳到"快照→全屏"的 p0 处、
                 // 再反向缩回手势态，且跳大的 closing 首帧就盖住 entering，两个界面
                 // 的缩放动画全部不可见）。t/p0 恒 ∈ (0,1]，p0 ≥ 0.02 已提前返回。
                 // entering 走的是手势参数化（lerp(enteringStart, enteringTarget, t)
@@ -11442,16 +11442,16 @@ class CoSSplashModule : XposedModule() {
                     runCatching { it.invoke(host, cc, touchY) as? Float }.getOrNull()
                 }
                 if (yOffset != null) cc.offset(0f, yOffset)
-                // entering：AOSP 几何（v267：全分支统一现算端点）
+                // entering：AOSP 几何（全分支统一现算端点）
                 pbLerpRect(ce, enteringStart, enteringTarget, t)
-                // v172 同 Y 严格化 —— **仅 C16**：C17 原生 entering 由
+                // 同 Y 严格化 —— **仅 C16**：C17 原生 entering 由
                 // `offset(-x,0)` + `scaleCentered` 构成，Y 不随进度变化；
                 // 再叠加这个以 cc.top 为自变量的 Y 补偿正是 C17 上
-                // 「手指左右移、卡片上下移」的根源（v253 修）。
+                // 「手指左右移、卡片上下移」的根源。
                 if (ySync) ce.offset(0f, (cc.top - backTop) - (insetY * t))
-                // v301【C17 回归 AOSP 标准】回落帧与拖拽帧同参：C17 不做 getXOffset
-                // / 同步偏移那类补偿（v267/v300 的教训）。
-                // v302【Y 跟手恢复·回落帧】与拖拽帧**同一公式**：从 closing 本帧
+                // 【C17 回归 AOSP 标准】回落帧与拖拽帧同参：C17 不做 getXOffset
+                // / 同步偏移那类补偿。
+                // 【Y 跟手恢复·回落帧】与拖拽帧**同一公式**：从 closing 本帧
                 // 几何反推纯跟手 Y 分量（剔除中心缩放的 top 增量）叠加给 entering
                 // —— rec=0 时 cc=跟手末帧快照 → 与拖拽末帧严格连续，无跳变。
                 if (PB_ANDROID_17) {
@@ -11464,7 +11464,7 @@ class CoSSplashModule : XposedModule() {
                     pbK4ScrimLayer, fCT, fET, fCC, fCE, mApply, pbK4NoFling, mTrans,
                     host, 1f, null, (t / p0) * scrimMax, null
                 )
-                // v208 分层模糊：回落按手势进度回卷，窗口退回起点即归零
+                // 分层模糊：回落按手势进度回卷，窗口退回起点即归零
                 if (pbLayerBlurOn() && pbBlur.scFront != null) {
                     if (pbBlur.cancelStartFront <= 0) {
                         pbBlur.cancelStartFront = pbBlur.currentFront
@@ -11476,10 +11476,10 @@ class CoSSplashModule : XposedModule() {
         anim.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
                 if (runCatching { animation is android.animation.ValueAnimator && !anim.isRunning }.getOrDefault(true)) {
-                    // v221 修「打断后模糊不销毁」：回落跑完**不再删层**，只把
+                    // 修「打断后模糊不销毁」：回落跑完**不删层**，只把
                     // 半径归零（视觉上模糊消失）。
                     //
-                    // 根因（v220 干净日志 12:14:38-40 铁证）：
+                    // 根因：
                     //   .078 t2_cancel_end 删层  ← 回落结束
                     //   .081 同 tick 重建        ← 但系统 finish 要 13ms 后才到
                     //   .096 finish 被 skip_fresh 拦（age=13ms）← 保护把真 finish 拦了
@@ -11487,11 +11487,11 @@ class CoSSplashModule : XposedModule() {
                     // 问题本质：**回落结束 ≠ 整个返回动画结束**。系统 finish /
                     // post_commit_end 才是终点；在这里删层会让 setup 误判
                     // "无层"而重建，随后真 finish 又被新鲜度保护拦下 → 残留。
-                    // 改为不删层后：.081 因幂等门跳过（层还在），真 finish 正常
-                    // 销毁（age 从最初创建算 → 远超 100ms，不被拦）。见注释下方
+                    // 不删层后：.081 因幂等门跳过（层还在），真 finish 正常
+                    // 销毁（age 从首次创建算 → 远超 100ms，不被拦）。见注释下方
                     // `pbCancelAnims` 的 watchdog 兜底：极端情况下层由 8s 看门狗清。
-                    // v226：gen 判据 —— 被新周期（新手势/新回落）接管时，
-                    // 本回落的迟到 finish 不再执行（否则会 pbFinishIfSameTarget
+                    // gen 判据 —— 被新周期（新手势/新回落）接管时，
+                    // 本回落的迟到 finish 不执行（否则会 pbFinishIfSameTarget
                     // 杀掉新周期 → 黑屏）。
                     val stale = pbBlur.gen != myGen
                     if (stale) {
@@ -11518,7 +11518,7 @@ class CoSSplashModule : XposedModule() {
         mainHandlerOf()?.postDelayed({
             if (pbCancelAnims[host] !== anim) return@postDelayed
             runCatching { anim.cancel() }
-            // v211：watchdog 走 cancel，回调里不会删，这里显式补
+            // watchdog 走 cancel，回调里不会删，这里显式补
             runCatching { pbBlurRemove("t2_cancel_watchdog") }
             pbFinishIfSameTarget(host, fCT, fET, c0, e0)
             cseLog(Log.INFO, TAG, "event=cancel_recovery_watchdog id=pb_cancel_recovery")
@@ -11537,7 +11537,7 @@ class CoSSplashModule : XposedModule() {
         val extCls = cl.loadClass(CLS_CROSS_BACK_EXT)
         pbK4Base = baseCls
 
-        // v252【安卓 17 健壮性】原实现对本组字段用**无保护的
+        // 【安卓 17 健壮性】原实现对本组字段用**无保护的
         // `getDeclaredField`** —— 任何一代 ROM 改掉其中任意一个字段名，
         // 都会抛 NoSuchFieldException 让整个 K4（type=2 预返回 + 模糊）
         // 安装中断、静默全废。现在把「取字段」的失败面收敛成显式日志
@@ -11561,7 +11561,7 @@ class CoSSplashModule : XposedModule() {
         val fBackAnimRect = fld("backAnimRect")
         val fContext = fld("context")
         val fTriggerBack = fld("triggerBack")
-        // v253：entering 起止矩形（C16/C17 两代都有；C17 公式被改写，直读原生）
+        // entering 起止矩形（C16/C17 两代都有；C17 公式被改写，直读原生）
         val fStartEntering = fld("startEnteringRect")
         val fTargetEntering = fld("targetEnteringRect")
         val fStartClosing = fld("startClosingRect")
@@ -11580,7 +11580,7 @@ class CoSSplashModule : XposedModule() {
         // 弹簧值下探+回升，恰好收在 1.0）。收尾 entering 必须用它——基类
         // onGestureCommitted（proceed 放行）启动的 postCommitFlingScale 弹簧会随
         // commit 速度下探，若 entering 也走 FLING_SHRINK，倍率被 lastPostCommitFlingScale
-        // 钉死在 dip 低点 → 快速滑动时 entering 缩放冻结、finish 瞬间跳全屏（v184 根因）。
+        // 钉死在 dip 低点 → 快速滑动时 entering 缩放冻结、finish 瞬间跳全屏。
         val flingBounce = flingModeCls.enumConstants?.firstOrNull { it.toString() == "FLING_BOUNCE" }
         val mApplyTransform = baseCls.getDeclaredMethod(
             "applyTransform", android.view.SurfaceControl::class.java,
@@ -11628,10 +11628,10 @@ class CoSSplashModule : XposedModule() {
         // ── pb_host_bind2：挂基类构造（C16 5 参 / C17 6 参）→ Default + Custom 全覆盖 ──
         // Custom（app 声明自定义转场）与 Default 同构但不覆写跟手，绑基类才不会漏。
         //
-        // v252【安卓 17 适配】C17 给该构造追加了一个 `java.util.Optional`
-        // （bubbleController），参数个数由 5 变 6。原实现写死 `size == 5`，
-        // 在 C17 上会直接抛 NoSuchMethodException → **整个 K4 type=2 链路
-        // 安装失败**（预返回动画失效的直接原因之一）。现改为按平台自适应：
+        // 【安卓 17 适配】C17 给该构造追加了一个 `java.util.Optional`
+        // （bubbleController），参数个数由 5 变 6；写死 `size == 5`
+        // 会在 C17 上直接抛 NoSuchMethodException → **整个 K4 type=2 链路
+        // 安装失败**（预返回动画失效的直接原因之一）。这里按平台自适应：
         // 优先精确匹配平台期望的个数，取不到再退回「参数最多的那个构造」，
         // 保证任何一代 ROM 都能绑上而不炸。
         val ctor5 = baseCls.declaredConstructors.firstOrNull {
@@ -11666,7 +11666,7 @@ class CoSSplashModule : XposedModule() {
         )
 
         // ── pb_progress_native2：跟手（after 补 AOSP 几何） ──
-        // 几何严格复刻 Default（v170）+ v172 同 Y 修正 + v169 回调分类。
+        // 几何严格复刻 Default+ 同 Y 修正 + 回调分类。
         val progressMethods = baseCls.declaredMethods.filter {
             it.name == "onGestureProgress" &&
                 it.parameterTypes.size == 1 &&
@@ -11682,14 +11682,14 @@ class CoSSplashModule : XposedModule() {
                 .setPriority(XposedInterface.PRIORITY_DEFAULT)
                 .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                 .intercept { chain ->
-                    // v260：逐帧路径走默认节流刷新，保证改完滑块当前这轮手势即生效。
+                    // 逐帧路径走默认节流刷新，保证改完滑块当前这轮手势即生效。
                     refreshConfigSilently()
                     val result = chain.proceed()
                     val host = chain.thisObject
                     if (!pbActive() || host == null || baseCls.isInstance(host).not()) {
                         return@intercept result
                     }
-                    // v467：手势进行中 → 看门狗续期标记保持置活。
+                    // 手势进行中 → 看门狗续期标记保持置活。
                     pbGestureLive = true
                     if (pbHitLogged.add("progress2")) {
                         cseLog(
@@ -11697,7 +11697,7 @@ class CoSSplashModule : XposedModule() {
                             "event=progress_native_hit id=pb_progress_native2 host=type2"
                         )
                     }
-                    // 回调分类（v169）：收尾运行中收到的是乱序尾帧
+                    // 回调分类：收尾运行中收到的是乱序尾帧
                     if (pbCommitAnims.containsKey(host)) {
                         val pNow = runCatching {
                             fGestureProgress.getFloat(host).coerceIn(0f, 1f)
@@ -11722,12 +11722,12 @@ class CoSSplashModule : XposedModule() {
                             // 端点未就绪：只按宿主当前矩形画一帧，不擅自改几何
                             pbRenderFrame(
                                 fScrimLayer, fClosingTarget, fEnteringTarget,
-                                // v183 修复：传参顺序必须是 (currentClosing, currentEntering)——
+                                // 修复：传参顺序必须是 (currentClosing, currentEntering)——
                                 // pbRenderFrame 约定第 4 参矩形→closingTarget leash、第 5 参→enteringTarget
-                                // leash（与 v179 的 L() 一致）。v181 写反成 (entering, closing)，
+                                // leash（与 的 L() 一致）。写反成 (entering, closing)，
                                 // 导致跟手时两个界面几何互换（closing 大幅左偏 = 被画上了 entering 的矩形）。
                                 fCurrentClosing, fCurrentEntering, mApplyTransform,
-                                // v206：端点未就绪的兜底帧也把遮罩写满，避免首帧闪一下透明
+                                // 端点未就绪的兜底帧也把遮罩写满，避免首帧闪一下透明
                                 noFling, mApplyTransaction, host, 1f, null,
                                 runCatching { fMaxScrimAlpha.getFloat(host) }.getOrNull() ?: 0.2f, null
                             )
@@ -11737,8 +11737,8 @@ class CoSSplashModule : XposedModule() {
                             (fContext.get(host) as? android.content.Context)
                                 ?.resources?.getDimension(dimenId)
                         }.getOrNull() ?: 0f
-                        // entering 端点（v267）：全分支统一同一套现算公式。
-                        // **必须与回落帧同源同参** —— v264 曾给拖拽帧单开一套
+                        // entering 端点：全分支统一同一套现算公式。
+                        // **必须与回落帧同源同参** —— 曾给拖拽帧单开一套
                         // （live=true），回落帧仍是另一套，导致切回落瞬间几何
                         // 跳变（用户实测「回落时后面的卡片有明显的突然缩放」）。
                         val (enteringStart, enteringTarget) =
@@ -11749,20 +11749,20 @@ class CoSSplashModule : XposedModule() {
                         val cc = fCurrentClosing.get(host) as? android.graphics.RectF
                         if (ce != null) {
                             pbLerpRect(ce, enteringStart, enteringTarget, p)
-                            // 同 Y 严格化（v172）—— **仅 C16**（见 v253 说明）。
+                            // 同 Y 严格化—— **仅 C16**（见 说明）。
                             // C17 原生 entering 无 Y 分量，此补偿会让卡片横滑竖动。
                             if (ySync && cc != null) {
                                 ce.offset(0f, (cc.top - back.top.toFloat()) - (insetY * p))
                             }
                             // ───────────────────────────────────────────────────
-                            // v301【C17 回归 AOSP 标准】entering **无任何额外
+                            // 【C17 回归 AOSP 标准】entering **无任何额外
                             // 位移补偿**，仅保留上面的 pbLerpRect 插值。
                             //
-                            // 历史教训（v266→v300 三次返工）：
-                            //   · v266 给 entering 补 getYOffset(ce, touchY) ——
+                            // 不采用以下补偿方案：
+                            //   · 给 entering 补 getYOffset(ce, touchY) ——
                             //     该函数以矩形为自变量，ce 与 closing 几何不同，
                             //     返回值异常 → 用户实测「卡片上下高度不正常」；
-                            //   · v300 改成镜像/同向同步 closing 偏移 ——
+                            //   · 改成镜像/同向同步 closing 偏移 ——
                             //     closing 的 top 差值含**缩放位移**（0.9 缩放的
                             //     top 变化）而非纯跟手分量，叠加后 Y 更歪；且
                             //     X 同步让卡片跟手横移（用户实测「明显的左右
@@ -11771,22 +11771,22 @@ class CoSSplashModule : XposedModule() {
                             // 中心缩放」随 progress 插值，**无 X 跟手**。
                             // 故 C17 不做 X 补偿；C16 仍走上面的 ySync 分支。
                             // ───────────────────────────────────────────────────
-                            // v302【C17 Y 跟手恢复】用户复核：v301 修过头 ——
+                            // 【C17 Y 跟手恢复】用户复核：修过头 ——
                             // 后台卡要**保留与前台一致的上下跟手位移**（只有 X
-                            // 不跟手是确定的）。v266 用 getYOffset(ce) 的老毛病
+                            // 不跟手是确定的）。用 getYOffset(ce) 的老毛病
                             // 在于它以矩形为自变量（ce≠cc → 值不同 = 两卡 Y 不
-                            // 一致）；这里改为**从 closing 的实际几何反推纯跟手
+                            // 一致）；这里**从 closing 的实际几何反推纯跟手
                             // 分量**：closing.top 相对起点的偏移中剔除中心缩放
                             // 造成的 top 增量 (back.h − cc.h)/2，剩下的就是两卡
                             // 应当共用的 Y 跟手量 → 叠加给 entering。X 仍纯插值
-                            // （v301 结论保持）。
+                            // 。
                             if (PB_ANDROID_17 && cc != null) {
                                 val yFollow = (cc.top - back.top) -
                                     (back.height() - cc.height()) / 2f
                                 if (yFollow != 0f) ce.offset(0f, yFollow)
                             }
                             // ───────────────────────────────────────────────────
-                            // v266【C17 系统应用位移修正】抵消 ext 的 setPosition。
+                            // 【C17 系统应用位移修正】抵消 ext 的 setPosition。
                             //
                             // 反编译实证（CrossBackAnimationExt#applyTransformFor
                             // OpeningTarget）：ext 对 entering leash 用的是
@@ -11808,13 +11808,13 @@ class CoSSplashModule : XposedModule() {
                             //
                             // 修法：把 ext 当前写入的位移量从 ce 里减掉，
                             // 使 f + (ce.left - f) = ce.left —— 位置完全由我方
-                            // 矩形说了算（与 v179 的 L() 一贯设计一致）。
+                            // 矩形说了算（与 的 L() 一贯设计一致）。
                             if (PB_ANDROID_17) {
                                 val extPos = pbExtOpenSpringPos(host)
                                 if (extPos != 0f) ce.offset(-extPos, 0f)
                             }
                         }
-                        // v205：拖拽帧此前传 scrimAlpha=null（不写遮罩），而
+                        // 拖拽帧若传 scrimAlpha=null（不写遮罩），而
                         // pb_scrim_ensure 又在创建时把原生 scrim 归零 —— 两个
                         // 加起来就是「拖拽期完全没有遮罩、收尾才出现」。
                         // 峰值取系统原生 maxScrimAlpha（拖拽期包络 = 恒定满值）。
@@ -11826,12 +11826,12 @@ class CoSSplashModule : XposedModule() {
                             fCurrentClosing, fCurrentEntering, mApplyTransform,
                             noFling, mApplyTransaction, host, 1f, null, scrimNow, null
                         )
-                        // v208 分层模糊：半径随手势进度抬升，上限 R/2（学 type=3）。
+                        // 分层模糊：半径随手势进度抬升，上限 R/2（学 type=3）。
                         // 背景那条模糊层拖拽期是恒定 R，两者互不影响。
-                        // v253【C17 诊断】此前模糊在 C17 完全不出现，且无日志可查。
+                        // 【C17 诊断】模糊在 C17 可能完全不出现且无日志可查。
                         // 这里在首个进度帧打一条诊断（节流），一眼看出是
                         // 「开关没开 / 层没建起来 / 层已建但 cc 为空」哪一类。
-                        // v256：改为**按代数**打（每次新手势都能重打），并补
+                        // 按**代数**打（每次新手势都能重打），并补
                         // 三层门控的真实取值（force/pb/aosp）与 disp=，用于
                         // 区分「pbActive 为假」与「半径 0」这两类不同病因。
                         pbLogPerEpoch(
@@ -11847,13 +11847,13 @@ class CoSSplashModule : XposedModule() {
                         if (pbLayerBlurOn() && pbBlur.scFront != null) {
                             val r = pbBlurSettingPx()
                             if (r > 0) {
-                                // v259：抬升段用 sqrt 缓动（由快到慢）；收尾归零仍线性。
+                                // 抬升段用 sqrt 缓动（由快到慢）；收尾归零仍线性。
                                 pbLayerBlurFrame(
                                     cc, ((r / 2f) * pbBlurRampEase(p)).toInt()
                                 )
                             }
                         } else if (pbLayerBlurOn() && pbBlur.scFront == null) {
-                            // v253 兜底：开关开着却无层（C17 上 ensureScrimLayer
+                            // 兜底：开关开着却无层（C17 上 ensureScrimLayer
                             // 时序变化时可能出现）→ 借用首帧主动补建一次，并打原因。
                             runCatching {
                                 val ok = pbLayerBlurCreate(
@@ -11897,7 +11897,7 @@ class CoSSplashModule : XposedModule() {
                         if (sc != null) {
                             pbScrimLayerCache[host] = sc
                             pbScrimNative = sc
-                            // v354：回退 v353 的 hide —— 只归零 alpha，原生层保留
+                            // 回退 的 hide —— 只归零 alpha，原生层保留
                             // 在合成中（隐藏它会让遮罩整个消失）。
                             android.view.SurfaceControl.Transaction().setAlpha(sc, 0f).apply()
                         }
@@ -11952,7 +11952,7 @@ class CoSSplashModule : XposedModule() {
                     if (pbActive() && host != null && baseCls.isInstance(host)) {
                         runCatching {
                             if (!pbCommitAnims.containsKey(host)) {
-                                // v187：velocity 直取基类 onGestureCommitted(float) 参数
+                                // velocity 直取基类 onGestureCommitted(float) 参数
                                 // （进度/秒，ColorOS ProgressVelocityTracker 产出），
                                 // 供自驱 fling 弹簧复刻 AOSP startVelocity 公式
                                 val v = (chain.args.getOrNull(0) as? Number)?.toFloat() ?: 0f
@@ -11970,7 +11970,7 @@ class CoSSplashModule : XposedModule() {
         )
 
         // ── pb_commit_native2：ext.onGestureCommitted(3参) ──
-        // v166：放行（弹簧要跑，它的 EndListener 承载 finish 时机），
+        // 放行（弹簧要跑，它的 EndListener 承载 finish 时机），
         // 只在自驱收尾尚未启动时兜底启动一次。
         val extCommitMethods = extCls.declaredMethods.filter {
             it.name == "onGestureCommitted" && it.parameterTypes.size == 3
@@ -12020,11 +12020,11 @@ class CoSSplashModule : XposedModule() {
                 .intercept { chain ->
                     val result = chain.proceed()
                     runCatching {
-                        // v467：新一轮手势开始 → 置活并记录起始时刻。
+                        // 新一轮手势开始 → 置活并记录起始时刻。
                         pbGestureLive = true
                         pbGestureStartedAtMs = android.os.SystemClock.elapsedRealtime()
                         val host = chain.thisObject?.let { pbExtHostMap[it] }
-                        // v230：**先换代、后 cancel**（同 pbStartCommitAnim /
+                        // **先换代、后 cancel**（同 pbStartCommitAnim /
                         // pbRunCancelRecovery 的修正）。cancel() 会同步回调
                         // onAnimationEnd，若 gen 尚未推进，旧回调的 stale 判定
                         // 读到旧代数 → 照走 pbFinishIfSameTarget（黑屏）。
@@ -12036,22 +12036,22 @@ class CoSSplashModule : XposedModule() {
                             hadX?.let { runCatching { it.cancel() } }
                             pbCommitTimes.remove(host)
                             pbScrimAlphaCache.remove(host)
-                            // v238：新手势开始 → 原生 scrim 层大概率已随旧轮销毁并
+                            // 新手势开始 → 原生 scrim 层大概率已随旧轮销毁并
                             // 在本轮 ensureScrimLayer 重建，旧引用作废；由建层 hook
                             // 与新引用重新登记（否则压制会写到一个死层上）。
                             pbScrimNative = null
                         }
-                        // v223：新手势开始 → 复位 WM 取消标记。
+                        // 新手势开始 → 复位 WM 取消标记。
                         pbBlur.wmCancelled = false
                         pbBlur.wmCancelledAt = 0
-                        // v235：新手势开始 → 停掉上一轮的遮罩淡出，交还现有遮罩
+                        // 新手势开始 → 停掉上一轮的遮罩淡出，交还现有遮罩
                         // （由 pb_scrim_ensure 的复用门/重建逻辑接管），避免旧
                         // 淡出动画把新遮罩的 alpha 拉走。
                         pbScrimFadeCancel()
-                        // v225：清空前轮 leash 引用，防止同轮复用门跨手势误判。
+                        // 清空前轮 leash 引用，防止同轮复用门跨手势误判。
                         pbBlur.layerLeash = null
                         pbScrimLeash = null
-                        // v226：新手势开始 → 换代（旧代数的残留层不再受保护）。
+                        // 新手势开始 → 换代（旧代数的残留层不再受保护）。
                         pbBlur.gen++
                         pbBlur.targetDead = false
                     }
@@ -12065,18 +12065,18 @@ class CoSSplashModule : XposedModule() {
         )
 
         // ── pb_finish_guard：收尾进行中拦下 ext 的 finish，等画面播完 ──
-        // 弹簧 settle（~250-400ms）早于画面 450ms，不拦会被截断（v167）。
+        // 弹簧 settle（~250-400ms）早于画面 450ms，不拦会被截断。
         //
-        // v223 修「回落动画执行时再次触发预返回 → 回落动画未被强制结束、
+        // 修「回落动画执行时再次触发预返回 → 回落动画未被强制结束、
         // 动画直接被静音 → 黑屏 + 窗口静止不动」（用户明确指路）：
-        // 原实现把 finish 用 postDelayed(remain) 推迟到 450~500ms 后**无条件**
+        // 若把 finish 用 postDelayed(remain) 推迟到 450~500ms 后**无条件**
         // 执行。而用户在这段时间内重新拉出手势时：
         //   ① 新手势的 pbStartCommitAnim 已建立新的 pbCommitAnims[host] /
         //      pbCommitTimes[host]（后者是新的 stamp），
         //   ② 旧的 postDelayed 却仍拿旧 `m`/`chain.thisObject` 去 invoke ——
         //      在**新手势的 leash** 上执行上一轮的 finishAnimation →
-        //      release 掉新 leash + 归位窗口 → 窗口静止（不再跟手）+ 黑屏。
-        // 这与用户说的"和之前 800ms 杀动画 bug 一模一样"完全对应。
+        //      release 掉新 leash + 归位窗口 → 窗口静止（不跟手）+ 黑屏。
+        // 这与「800ms 杀动画 bug」表现一致。
         //
         // 处置：延迟任务执行前核对 —— 轮次戳必须仍是当初那个（`stamp` 引用
         // 相等），且未发生 WM 直接取消；否则放弃这次迟到 finish（新手势已
@@ -12101,7 +12101,7 @@ class CoSSplashModule : XposedModule() {
                     if (remain <= 0) return@intercept chain.proceed()
                     val thisObj = chain.thisObject
                     mainHandlerOf()?.postDelayed({
-                        // v223：新手势接管 / WM 已取消 → 这记 finish 属于上一轮，
+                        // 新手势接管 / WM 已取消 → 这记 finish 属于上一轮，
                         // 执行它只会杀新 leash（黑屏 + 窗口静止）。放弃。
                         val sameRound = pbCommitTimes[host] === stamp
                         val wmKilled = pbBlur.wmCancelled
@@ -12128,7 +12128,7 @@ class CoSSplashModule : XposedModule() {
 
         // ── pb_base_finish_cleanup：所有 leash release 路径的汇合点 ──
         // 包括 Runner.onAnimationCancelled（WM 取消过渡，不经过 ext，戳检查拦不住）。
-        // 漏了它 → 自驱动画在已 release 的 leash 上继续渲染 → native SIGSEGV（v173）。
+        // 漏了它 → 自驱动画在已 release 的 leash 上继续渲染 → native SIGSEGV。
         val baseFinishMethods = baseCls.declaredMethods.filter {
             it.name == "finishAnimation" && it.parameterTypes.isEmpty()
         }
@@ -12142,7 +12142,7 @@ class CoSSplashModule : XposedModule() {
                     val result = chain.proceed()
                     runCatching {
                         val host = chain.thisObject
-                        // v467：finishAnimation = 本轮动画终结 → 手势存活标记失效。
+                        // finishAnimation = 本轮动画终结 → 手势存活标记失效。
                         pbGestureLive = false
                         if (host != null) {
                             pbCommitAnims.remove(host)?.cancel()
@@ -12151,10 +12151,10 @@ class CoSSplashModule : XposedModule() {
                             pbScrimLayerCache.remove(host)
                             pbScrimAlphaCache.remove(host)
                         }
-                        // v228：**不再在这里清空 layerLeash / pbScrimLeash**。
+                        // **不在这里清空 layerLeash / pbScrimLeash**。
                         //
-                        // v224 加这两行时，假设是"finishAnimation 后本轮结束，后续
-                        // 重入必须重建"。但 v228 的日志铁证表明它与 v225 的复用门
+                        // 若清空，假设是"finishAnimation 后本轮结束，后续
+                        // 重入必须重建"；但日志表明它与复用门
                         // 直接互斥，并制造了残留：
                         //
                         //   14:38:07.914 cancel_recovery_finish
@@ -12181,7 +12181,7 @@ class CoSSplashModule : XposedModule() {
         )
 
         // ── 取消回落主路径：Callback#onBackCancelled ──
-        // v176 的关键修正：K3 的 ext.onBackCancelled 先安装 = 在外层先执行，
+        // 的关键修正：K3 的 ext.onBackCancelled 先安装 = 在外层先执行，
         // 它返回 null 后 K4 的 ext hook 根本收不到调用。改钩 Callback 内部类，
         // 与 K3 是不同方法，零链序依赖。
         val cbCls = runCatching {
@@ -12268,9 +12268,9 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ==================================================================
-    // K5_wallpaper_bg —— 预返回背景：壁纸垫底 + 色块不透明度（v193 共存式）
+    // K5_wallpaper_bg —— 预返回背景：壁纸垫底 + 色块不透明度
     // ------------------------------------------------------------------
-    // 原生背景层是纯色 ColorLayer（layer=-1）。v193 起先放行原生创建色块，
+    // 原生背景层是纯色 ColorLayer（layer=-1）。先放行原生创建色块，
     // 再按设置对色块 setAlpha（100=原生；0=全透只看壁纸），并在其下
     // （layer=-2）垫壁纸 BufferLayer。动态壁纸（getBitmap 返回 null）自动
     // 回退：不垫壁纸、色块保持原生。
@@ -12283,12 +12283,12 @@ class CoSSplashModule : XposedModule() {
         val surface: android.view.SurfaceControl,
         val width: Int,
         val height: Int,
-        /** v349：建层时刻 —— 孤儿年龄判定用（见 PB_WALLPAPER_ORPHAN_AGE_MS）。 */
+        /** 建层时刻 —— 孤儿年龄判定用（见 PB_WALLPAPER_ORPHAN_AGE_MS）。 */
         val createdAt: Long = android.os.SystemClock.elapsedRealtime()
     )
 
     /**
-     * v349：壁纸层「孤儿」判定的最大存活时长（ms）。
+     * 壁纸层「孤儿」判定的最大存活时长（ms）。
      *
      * 正常一轮预返回从 `ensureBackground` 建层到 `removeBackground` 收层不超过
      * ~1.5s（commit 动画 500ms + 系统收尾）。超过 8s 仍挂在册上，只可能是该轮
@@ -12300,7 +12300,7 @@ class CoSSplashModule : XposedModule() {
     private val PB_WALLPAPER_ORPHAN_AGE_MS = 8000L
 
     /**
-     * v349：跨 task 收尾的「播放间隔」（ms）—— 对齐 K4 的
+     * 跨 task 收尾的「播放间隔」（ms）—— 对齐 K4 的
      * `pbCommitTimes{启动时刻, 450+50ms}` + `pb_finish_guard` 语义。
      *
      * K4 之所以不会留孤儿壁纸层：它的收尾是**模块自驱**的定长动画，配合延迟
@@ -12311,13 +12311,13 @@ class CoSSplashModule : XposedModule() {
      *
      * 这里不碰动画时序（绝不延迟 finish，那会让 t3 收尾冻结），只在 commit 时刻
      * 记一笔，间隔走完后若层/色块**仍在册**即判定本轮收尾缺失，立刻补拆
-     * （v351：色块直接拆除并清 mBackgroundSurface 字段，不再还原 alpha）。
+     * （色块直接拆除并清 mBackgroundSurface 字段，不还原 alpha）。
      * 正常轮次此刻 `removeBackground` 早已收层 → 空转，零副作用。
      */
     private val PB_T3_COMMIT_INTERVAL_MS = 1000L
 
     /**
-     * v349：壁纸层「批次戳」—— `pbAttachWallpaper` 每次建层/复用层时自增。
+     * 壁纸层「批次戳」—— `pbAttachWallpaper` 每次建层/复用层时自增。
      * 跨 task 播放间隔兜底靠它识别「这层是不是本轮 commit 时那一层」：
      * 新一轮建层会改戳，迟到的兜底就此作废，绝不误杀新层的背景。
      */
@@ -12325,7 +12325,7 @@ class CoSSplashModule : XposedModule() {
     private var pbWpLayerEpoch = 0L
 
     /**
-     * v249：每个 `BackAnimationBackground` 实例当前被我们"降过不透明度"的原生
+     * 每个 `BackAnimationBackground` 实例当前被我们"降过不透明度"的原生
      * 背景色块（`mBackgroundSurface`）。
      *
      * 白屏根因：用户把背景透明度设为 0 时，原生色块被**完全透明化**，整个预返回
@@ -12337,7 +12337,7 @@ class CoSSplashModule : XposedModule() {
     )
 
     /**
-     * v351：原生背景色块（`mBackgroundSurface`）的跨 hook 记账。
+     * 原生背景色块（`mBackgroundSurface`）的跨 hook 记账。
      *
      * 为什么需要它：浅色模式下 ColorOS 给**跨 task**（`CrossTaskBackAnimation
      * #startBackAnimation`，dex 实证）传的色块颜色是 `#FFFFFFFF`（纯白），
@@ -12348,7 +12348,7 @@ class CoSSplashModule : XposedModule() {
      * 「白屏壁纸」**（应用内窗口不透明，被盖住看不见 —— 所以只在返回
      * 桌面 / 最近任务时复现，应用内显示正常壁纸）。
      *
-     * v349 的 sweep 在这种场景下反而**制造**白屏：它把色块 alpha 还原成
+     * 的 sweep 在这种场景下反而**制造**白屏：它把色块 alpha 还原成
      * 1.0（本意是「别让背景空着」），透明的孤儿色块被还原成不透明白块，
      * 而色块不在任何注册表里，之后谁也清不掉 → 白屏常驻。
      *
@@ -12367,7 +12367,7 @@ class CoSSplashModule : XposedModule() {
     )
 
     /**
-     * v351：`BackAnimationBackground#mBackgroundSurface` 字段（安装期反射获取）。
+     * `BackAnimationBackground#mBackgroundSurface` 字段（安装期反射获取）。
      *
      * 拆除孤儿色块后必须把它清成 null —— dex 实证大重载 ensureBackground
      * （C17 8 参 / C16 7 参）入口守卫就是 `mBackgroundSurface != null → 直接
@@ -12378,9 +12378,9 @@ class CoSSplashModule : XposedModule() {
     @Volatile
     private var pbFBgSurface: java.lang.reflect.Field? = null
 
-    /** v249：无壁纸层时原生背景色块的**不透明下限**（%），防「背景全空 = 白屏」。 */
+    /** 无壁纸层时原生背景色块的**不透明下限**（%），防「背景全空 = 白屏」。 */
 
-    /** v249：把某个 host 的原生背景色块 alpha 还原回不透明（幂等）。 */
+    /** 把某个 host 的原生背景色块 alpha 还原回不透明（幂等）。 */
     private fun pbRestoreNativeBgAlpha(host: Any?) {
         if (host == null) return
         val sc = pbWallpaperNativeAlpha.remove(host) ?: return
@@ -12397,7 +12397,7 @@ class CoSSplashModule : XposedModule() {
     private fun installWallpaperBgHooks(cl: ClassLoader) {
         val bgCls = cl.loadClass(CLS_BACK_ANIM_BG)
         val fBgSurface = bgCls.getDeclaredField("mBackgroundSurface").apply { isAccessible = true }
-        // v351：存一份到类级字段 —— sweep 拆孤儿色块后要清掉它（见 [pbFBgSurface]）。
+        // 存一份到类级字段 —— sweep 拆孤儿色块后要清掉它（见 [pbFBgSurface]）。
         pbFBgSurface = fBgSurface
         val fOrganizer = bgCls.getDeclaredField("mRootTaskDisplayAreaOrganizer").apply { isAccessible = true }
 
@@ -12411,13 +12411,13 @@ class CoSSplashModule : XposedModule() {
             java.lang.Float.TYPE, java.lang.Float.TYPE, java.lang.Float.TYPE, java.lang.Float.TYPE
         )
         val mGetBitmap = android.app.WallpaperManager::class.java.getMethod("getBitmap")
-        // v250：`Transaction#setColor(SC, FloatArray)` 是 hidden API（编译期不可见），
+        // `Transaction#setColor(SC, FloatArray)` 是 hidden API（编译期不可见），
         // 反射获取 —— 主色上色兜底用。
         val mSetColor = android.view.SurfaceControl.Transaction::class.java.getMethod(
             "setColor", android.view.SurfaceControl::class.java, FloatArray::class.java
         )
 
-        // v352：安卓 16/17 的「带 crop/圆角」重载参数个数**不同**（dex 实证，
+        // 安卓 16/17 的「带 crop/圆角」重载参数个数**不同**（dex 实证，
         // 系统界面 16.99.12 / 17.99.02 两个 apk 的 BackAnimationBackground）：
         //   · C16：(Rect, int, Transaction, int, Rect, float, int) —— 7 参，
         //     第 6 参是单个 float（圆角半径）；
@@ -12430,7 +12430,7 @@ class CoSSplashModule : XposedModule() {
         // 参数 0（bounds）与参数 2（Transaction）在两代都在原位，钩子主体
         // 只取这两个，故两平台共用同一段拦截逻辑。
         //
-        // v352 之前写死 `size == 7`：C17 上恒匹配不到 → ensureMethods 为空 →
+        // 写死 `size == 7` 会在 C17 上恒匹配不到 → ensureMethods 为空 →
         // 抛 NoSuchMethodException → K5 每次 SystemUI 启动都安装失败（日志
         // `event=install_hook result=fail stage=K5_wallpaper_bg` +
         // `NoSuchMethodException: BackAnimationBackground#ensureBackground/7`，
@@ -12456,19 +12456,19 @@ class CoSSplashModule : XposedModule() {
                 .setPriority(XposedInterface.PRIORITY_DEFAULT)
                 .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                 .intercept { chain ->
-                    // v260：进门先刷新配置 —— 门控是实时的，必须拿最新值判定。
+                    // 进门先刷新配置 —— 门控是实时的，必须拿最新值判定。
                     // 用 logResult=true **绕过节流**：本 hook 每轮手势只进一次，
                     // 若被 80ms 节流挡住，用户「关掉开关后立刻手势」就会仍按
                     // 旧值接管背景（正是要避免的观感不一致）。
                     refreshConfigSilently(logResult = true)
-                    // v302：原生色块「圆角/颜色」参数（C17 8 参重载第 6 参
+                    // 原生色块「圆角/颜色」参数（C17 8 参重载第 6 参
                     // [F]，index 5），proceed 前取出。
                     val pbColorArg = pbFindColorArg(chain.args)
-                    // 接管预返回背景功能已整体移除（v317）：此处门控恒为「关」，
-                    // 永远走原生背景路径（t2 跨 activity 回归纯白、其余清理上一轮残留）。
+                    // 接管预返回背景功能已整体移除：此处门控恒为「关」，
+                    // 只走原生背景路径（t2 跨 activity 保持纯白、其余清理上一轮残留）。
                     if (true) {
                         val offResult = chain.proceed()
-                        // v355【跨 activity 回归原生纯白背景】t2 一律不碰，
+                        // 【跨 activity 保持原生纯白背景】t2 一律不碰，
                         // 见 [pbIsCrossActivity] 上方的完整说明。
                         if (!pbIsCrossActivity(pbColorArg)) {
                             runCatching {
@@ -12476,7 +12476,7 @@ class CoSSplashModule : XposedModule() {
                                 val s0 = fBgSurface.get(self0) as? android.view.SurfaceControl
                                 if (s0 != null) {
                                     pbFixWhiteBgBlock(s0, pbColorArg)
-                                    // v351：门控关闭路径同样记账 + 起 watchdog ——
+                                    // 门控关闭路径同样记账 + 起 watchdog ——
                                     // 被透明化的色块若成孤儿（收尾路径缺失），sweep
                                     // 要能拆掉它，否则关掉开关后背景仍留着上一轮的
                                     // 透明块（观感「开关没生效」），见 [pbNativeBlocks]。
@@ -12500,21 +12500,21 @@ class CoSSplashModule : XposedModule() {
                     if (runCatching { fBgSurface.get(self) }.getOrNull() != null) {
                         return@intercept chain.proceed()
                     }
-                    // v193 共存式：先放行原生创建色块（保留状态栏外观/crop/圆角等
+                    // 共存式：先放行原生创建色块（保留状态栏外观/crop/圆角等
                     // 原生逻辑），再按设置叠 alpha；壁纸层垫在色块之后（layer=-2）。
-                    // v234【重要】保存并**原样返回** proceed 的结果 —— 此前直接
-                    // `return null`，若原生 ensureBackground 有非 void 返回值，
-                    // 调用方拿到 null 会 NPE（SystemUI 崩溃源之一）。
+                    // 【重要】保存并**原样返回** proceed 的结果 —— 若直接
+                    // `return null`，原生 ensureBackground 有非 void 返回值时
+                    // 调用方拿到 null 就会 NPE（SystemUI 崩溃源之一）。
                     val nativeResult = chain.proceed()
-                    // v355【跨 activity 回归原生纯白背景】
+                    // 【跨 activity 保持原生纯白背景】
                     //   `CrossActivityBackAnimation`（t2）的背后本来就显示的是
                     //   **上一个 activity 自己的窗口**，色块只是装饰层；ColorOS
                     //   在浅色模式下给它的就是 `#FFFFFFFF` 纯白 —— 这正是类原生
-                    //   该有的样子，也是用户要回的「之前的纯白背景」。
-                    //   而 v302 起的 `pbFixWhiteBgBlock` 会把这块近白色块
-                    //   **无条件 alpha 写 0**（本意是透出壁纸回归 AOSP），
+                    //   该有的样子，即原生的纯白背景。
+                    //   而 `pbFixWhiteBgBlock` 会把这块近白色块
+                    //   **无条件 alpha 写 0**（本意是透出壁纸、对齐 AOSP），
                     //   随后又垫壁纸 / 上兜底色 —— 纯白背景就是这么被改没的。
-                    //   现在 t2 这一路**整体放行原生**：不透明化、不垫壁纸、
+                    //   t2 这一路**整体放行原生**：不透明化、不垫壁纸、
                     //   不上兜底色、也不记账（否则 sweep 会反过来把它拆掉）。
                     if (pbIsCrossActivity(pbColorArg)) {
                         if (pbHitLogged.add("bg_native_cross_activity")) {
@@ -12530,17 +12530,17 @@ class CoSSplashModule : XposedModule() {
                         val surface = runCatching {
                             fBgSurface.get(self) as? android.view.SurfaceControl
                         }.getOrNull() ?: return@runCatching
-                        // v302：跨 activity 近白色块 → alpha 0 透出壁纸（无条件，
+                        // 跨 activity 近白色块 → alpha 0 透出壁纸（无条件，
                         // 见 pbFixWhiteBgBlock 注释）。必须在 alpha 调整之前执行。
                         pbFixWhiteBgBlock(surface, pbColorArg)
-                        // v310：「不透明度调节 / 颜色模式 / 自定义颜色 / 强制纯色」
+                        // 「不透明度调节 / 颜色模式 / 自定义颜色 / 强制纯色」
                         // 均已整体移除（t2/t3 实测均不可用，用户要求删除）。
                         // K5 行为固定为二选一：
                         //  · 壁纸垫底成功 → 色块 alpha=0 全透（透出壁纸）；
                         //  · 壁纸取图失败 → 色块染成壁纸主色兜底，保持不透明，
                         //    绝不白屏；主色也取不到 → 保持 ColorOS 主题色原样。
 
-                        // 一律尝试垫壁纸（v239 起默认 hook，取图失败自动回退纯色块）。
+                        // 一律尝试垫壁纸。
                         run {
                             val bounds = chain.args.getOrNull(0) as? android.graphics.Rect
                             val ok = bounds != null && runCatching {
@@ -12548,7 +12548,7 @@ class CoSSplashModule : XposedModule() {
                                     self, t, bounds, fOrganizer, mAttach, mSetMatrix, mShow, mGetBitmap
                                 )
                             }.getOrDefault(false)
-                            // v249【白屏修复】仅当壁纸层**确实有效**时才敢透出色块。
+                            // 【白屏修复】仅当壁纸层**确实有效**时才敢透出色块。
                             // valid 校验兜住「attach 返回 true 但层随后失效」的竞态 ——
                             // 否则 alpha=0 时原生色块被完全透明化、壁纸层又不可见 → 白屏。
                             val layerValid = ok && runCatching {
@@ -12556,11 +12556,11 @@ class CoSSplashModule : XposedModule() {
                             }.getOrDefault(false)
                             if (layerValid) {
                                 // 壁纸垫底成功 → 色块全透（固定行为，无滑块）。
-                                // v234：**不要写进原生事务 t** —— 原生会在 applyTransaction
+                                // **不要写进原生事务 t** —— 原生会在 applyTransaction
                                 // 里提交该事务，若其中混入我方/失效层的操作会导致 SF 侧崩溃
                                 // （见 pb_wallpaper_bg_remove 的完整说明）。用独立事务提交。
                                 runCatching {
-                                    // v249：记下被降过 alpha 的原生色块，供销毁时还原。
+                                    // 记下被降过 alpha 的原生色块，供销毁时还原。
                                     android.view.SurfaceControl.Transaction()
                                         .setAlpha(surface, 0f)
                                         .apply()
@@ -12573,11 +12573,11 @@ class CoSSplashModule : XposedModule() {
                                     )
                                 }
                             } else {
-                                // v250【白屏兜底·上色】壁纸垫层失败（动态壁纸 /
+                                // 【白屏兜底·上色】壁纸垫层失败（动态壁纸 /
                                 // 取图失败 / 层失效）：原生色块是 ColorLayer，天生长不了
                                 // 位图 —— 退而求其次，把它的颜色换成兜底色，绝不白屏。
                                 //
-                                // v354【兜底色改为主题色】v250 起的兜底色是**壁纸主色**，
+                                // 【兜底色采用主题色】兜底色若取**壁纸主色**，
                                 // 实测出两个硬伤：
                                 //  1. 壁纸偏暗（极常见）→ 主色接近纯黑 → 用户反馈
                                 //     「背景纯黑」，而类原生浅色模式下这块本该是**白色**；
@@ -12585,11 +12585,11 @@ class CoSSplashModule : XposedModule() {
                                 //     取的是主题属性 `windowSplashScreenBackground`，
                                 //     framework 默认就是「浅色主题白 / 深色主题黑」，
                                 //     从来没有「跟壁纸取色」这回事（同一条规范我们
-                                //     在 v353 修遮罩颜色时已经确认过：颜色恒定，
+                                //     在 修遮罩颜色时已经确认过：颜色恒定，
                                 //     深浅差异只体现在 alpha，不体现在色相）。
-                                // 故兜底色改为**只读系统深浅主题**，与原生一致。
+                                // 故兜底色取**只读系统深浅主题**，与原生一致。
                                 //
-                                // v349【白屏实锤修复】**上色前必须先把 alpha 还原成
+                                // 【白屏实锤修复】**上色前必须先把 alpha 还原成
                                 // 不透明**。上方 `pbFixWhiteBgBlock`（跨 activity 近白
                                 // 色块修复）已经把色块 setAlpha(0)，而 ColorLayer 的
                                 // 颜色与 alpha 是两个独立属性 —— 只 setColor 不改
@@ -12616,7 +12616,7 @@ class CoSSplashModule : XposedModule() {
                                     )
                                 }
                             }
-                            // v351：记账原生色块（透不透明都记）—— 本轮收尾
+                            // 记账原生色块（透不透明都记）—— 本轮收尾
                             // 路径缺失时它成孤儿：跨 task 浅色模式是纯白块
                             // （dex 实证 #FFFFFFFF），桌面/最近任务窗口透明 →
                             // 白块盖在壁纸上 = 白屏。由 sweep 拆除，见
@@ -12648,12 +12648,12 @@ class CoSSplashModule : XposedModule() {
                     val result = chain.proceed()
                     runCatching {
                         val self = chain.thisObject ?: return@runCatching
-                        // v351：原生已收块（dex 实证：isValid()==false 时跳过
+                        // 原生已收块（dex 实证：isValid()==false 时跳过
                         // remove 但仍清 mBackgroundSurface 字段）→ 色块注册表
                         // 同步注销，否则 sweep 会把一个已不存在的块当孤儿反复
                         // 拆（且拆完清字段反而干扰下一轮）。
                         pbNativeBlocks.remove(self)
-                        // v260【门控关闭时的清理】用户在动画中途关掉开关，或本轮
+                        // 【门控关闭时的清理】用户在动画中途关掉开关，或本轮
                         // 动画开始时开关已是关 —— 都必须把**上一轮可能留下的**
                         // 壁纸层与被降过的色块 alpha 还原，否则关闭开关后背景
                         // 仍是模块改过的样子（甚至残留孤儿层）。
@@ -12662,15 +12662,15 @@ class CoSSplashModule : XposedModule() {
                         // 原生 removeBackground 只认 mBackgroundSurface，不认识我们的壁纸层
                         val layer = pbWallpaperLayers.remove(self)
                         if (layer == null) {
-                            // v249【白屏修复】没有壁纸层（可能本就取图失败），但色块
+                            // 【白屏修复】没有壁纸层（可能本就取图失败），但色块
                             // 如果被我们降过不透明度 → 必须还原，否则动画结束后底色
                             // 残留半透明/全透（白屏观感）。
                             pbRestoreNativeBgAlpha(self)
                             return@runCatching
                         }
-                        // v234【修复「频繁预返回后壁纸变成背景色块遮罩 / SystemUI 崩溃」】：
+                        // 【修复「频繁预返回后壁纸变成背景色块遮罩 / SystemUI 崩溃」】：
                         //
-                        // 旧实现用**原生传入的事务 t** 做 `reparent(layer.surface, null)`，
+                        // 用**原生传入的事务 t** 做 `reparent(layer.surface, null)`
                         // 有两个致命问题：
                         //  ① `reparent(null)` 只是把层从父节点摘下 —— 层**没有被销毁**，
                         //     在 SF 里变成无父的孤儿根层，仍然显示（isValid 依旧为 true），
@@ -12685,7 +12685,7 @@ class CoSSplashModule : XposedModule() {
                         //     「壁纸上的白/黑色块遮罩」。
                         //
                         // 修复：改用**独立事务**、先判 isValid、**真正 remove**（而非
-                        // reparent），并在 remove 后 apply。绝不再往原生事务里塞任何
+                        // reparent），并在 remove 后 apply。绝不往原生事务里塞任何
                         // 我方层的操作。
                         pbTxRemove?.let { mRemove ->
                             val txOwn = android.view.SurfaceControl.Transaction()
@@ -12700,7 +12700,7 @@ class CoSSplashModule : XposedModule() {
                                 "event=pb_wallpaper_bg_destroy removed=$n applied=${n > 0}"
                             )
                         }
-                        // v249【白屏修复】壁纸层已撤 → 立刻把原生色块还原到不透明，
+                        // 【白屏修复】壁纸层已撤 → 立刻把原生色块还原到不透明，
                         // 保证动画收尾后底色一定是实的（不会白屏/透底）。
                         pbRestoreNativeBgAlpha(self)
                     }
@@ -12715,16 +12715,16 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v234：壁纸层全局兜底清理。
+     * 壁纸层全局兜底清理。
      *
      * 把所有缓存的 `CSE-PB-Background` 层**真正 remove**（独立事务 + apply）并清空缓存。
      * 用于每轮手势起点 —— 兜底任何路径漏删的孤儿壁纸层（旧 removeBackground 只
      * `reparent(null)`，层不会消失且失去引用）。上限恒为 0~1 层。
      *
-     * v351：同时负责**拆除孤儿原生色块**（见 [pbNativeBlocks]）—— 这是
-     * 「返回桌面白屏壁纸」的根修：v349 及以前这里只做
+     * 同时负责**拆除孤儿原生色块**（见 [pbNativeBlocks]）—— 这是
+     * 「返回桌面白屏壁纸」的根修：这里只做
      * `hosts.forEach { pbRestoreNativeBgAlpha(it) }`（还原 alpha），会把
-     * 透明化的孤儿色块还原成**不透明白块**，反而制造常驻白屏；现在改为
+     * 透明化的孤儿色块还原成**不透明白块**，反而制造常驻白屏；这里
      * 直接拆块（setAlpha(0) + remove + apply + 清 mBackgroundSurface 字段）。
      *
      * @param forceNativeBlocks true = 无条件拆册内全部色块（调用点已断定
@@ -12738,9 +12738,9 @@ class CoSSplashModule : XposedModule() {
         val snapshot = synchronized(pbWallpaperLayers) {
             pbWallpaperLayers.values.toList().also { pbWallpaperLayers.clear() }
         }
-        // v307：t2 壁纸垫底层同样在此兜底（finish / wm_cancel / 桌面 watchdog）。
+        // t2 壁纸垫底层同样在此兜底（finish / wm_cancel / 桌面 watchdog）。
         pbT2WallpaperRemove()
-        // v351：原生色块注册表快照（条目保留 host 作 key，拆块后要按 host 注销）。
+        // 原生色块注册表快照（条目保留 host 作 key，拆块后要按 host 注销）。
         val nativeEntries = synchronized(pbNativeBlocks) {
             pbNativeBlocks.entries.toList()
         }
@@ -12750,16 +12750,16 @@ class CoSSplashModule : XposedModule() {
         var n = 0
         snapshot.forEach { l ->
             if (runCatching { l.surface.isValid }.getOrDefault(false)) {
-                // v349：remove 之前先打成全透明 —— remove 是正规销毁路径，
+                // remove 之前先打成全透明 —— remove 是正规销毁路径，
                 // 但用户反馈过「孤儿层无法删除」。同一事务里先 setAlpha(0) 再
                 // remove：万一 SF 侧 remove 对该层无效（已脱父成根的极端情况），
-                // 层至少不再参与合成，不会留下白屏/花屏。
+                // 层至少不参与合成，不会留下白屏/花屏。
                 runCatching { tx.setAlpha(l.surface, 0f) }
                 runCatching { mRemove.invoke(tx, l.surface) }
                 n++
             }
         }
-        // v351【白屏修复·核心】见方法注释：直接拆孤儿色块，**绝不还原 alpha**。
+        // 【白屏修复·核心】见方法注释：直接拆孤儿色块，**绝不还原 alpha**。
         var nb = 0
         nativeEntries.forEach { (host, b) ->
             // 「是不是孤儿」三判据：调用点已断定（force）／块属于旧层批次
@@ -12800,14 +12800,14 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ------------------------------------------------------------------
-    // v302【壁纸孤儿层保底】检测到在桌面 → 立刻销毁全部壁纸孤儿层。
+    // 【壁纸孤儿层保底】检测到在桌面 → 立刻销毁全部壁纸孤儿层。
     //
     // 背景（用户持续反馈）：跨 task 预返回有概率壁纸白屏/黑屏 —— 壁纸层
     // 建立后，若该轮动画走了未覆盖 removeBackground 的收尾路径（跨 activity
     // 动画、异常 finish、实例复用等），层残留为孤儿：轻则盖在壁纸上
     // （观感"关闭开关后仍在接管"），重则白/黑屏。
     //
-    // v351：监护对象从「壁纸层」扩展到「壁纸层 + 原生色块」—— 纯白孤儿
+    // 监护对象从「壁纸层」扩展到「壁纸层 + 原生色块」—— 纯白孤儿
     // 色块（跨 task 浅色模式，dex 实证 #FFFFFFFF / z=-1）才是「返回桌面
     // 白屏壁纸」的直接凶手，且它不在壁纸层注册表里，旧 watchdog 根本
     // 看不见它（用户反馈"硬性加 watchdog 没用"的原因）。
@@ -12845,22 +12845,22 @@ class CoSSplashModule : XposedModule() {
                 }
                 if (layers.isNullOrEmpty() && blocks.isNullOrEmpty()) return   // 都清空 → watchdog 停止
                 val now = android.os.SystemClock.elapsedRealtime()
-                // v349：**超龄即清**，不再只等「回桌面」。
+                // **超龄即清**，不只等「回桌面」。
                 //
-                // 旧判据只有 pbOnLauncher() —— 用户在手势被打断后**留在当前应用**
+                // 若只用 pbOnLauncher() 判据，用户在手势被打断后**留在当前应用**
                 // 里（最常见：返回途中又点进另一个界面、下拉通知栏、熄屏），前台
                 // 永远不是桌面，watchdog 空转到层清为止 = 白屏一直挂着。
-                // 现在补一条与前台无关的判据：层/块存活超过 PB_WALLPAPER_ORPHAN_AGE_MS
+                // 这里补一条与前台无关的判据：层/块存活超过 PB_WALLPAPER_ORPHAN_AGE_MS
                 // 即可断定本轮收尾路径缺失（正常一轮 <1.5s 必收），直接清。
                 val oldest = buildList {
                     layers?.forEach { add(now - it.createdAt) }
                     blocks?.forEach { add(now - it.createdAt) }
                 }.minOrNull() ?: Long.MAX_VALUE
                 if (pbOnLauncher()) {
-                    // v351：在桌面 ⇒ 所有跨任务动画都已结束（新手势不可能从
+                    // 在桌面 ⇒ 所有跨任务动画都已结束（新手势不可能从
                     // 桌面发起），册里的色块必是孤儿 —— 含纯白块，强拆。
                     //
-                    // v537【跨 task 松手后 ~2~3s 黑屏·延迟源】但 watchdog 的
+                    // 【跨 task 松手后 ~2~3s 黑屏·延迟源】但 watchdog 的
                     // 2s 到点与 WM 窗口切换事务的收尾并不严格同步：用户松手
                     // 退出到上一个 task 后大约 2~3s 画面才稳定，这段时间本轮
                     // 背景色块（深色主题纯黑 / 浅色纯白，z=-1）仍可能被引用；
@@ -12884,7 +12884,7 @@ class CoSSplashModule : XposedModule() {
                             "oldest_ms=$oldest limit=$PB_WALLPAPER_ORPHAN_AGE_MS " +
                             "layers=${layers?.size ?: 0} native_blocks=${blocks?.size ?: 0}"
                     )
-                    // v351：force=false —— 超龄块按自身年龄必被拆，但进行中
+                    // force=false —— 超龄块按自身年龄必被拆，但进行中
                     // 新一轮的块（刚建、年龄不够）不被误伤。
                     pbWallpaperSweep("orphan_age_exceeded", forceNativeBlocks = false)
                     return
@@ -12895,7 +12895,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ------------------------------------------------------------------
-    // v302【跨 activity 近白色块修复】
+    // 【跨 activity 近白色块修复】
     //
     // 用户反馈：无论"接管预返回动画背景"开关，跨 task 背景都是正常的
     // AOSP 底色，而跨 activity 背景是**纯白**。
@@ -12908,36 +12908,36 @@ class CoSSplashModule : XposedModule() {
     //
     // 修法：ensureBackground 的参数里带一个 float[4]（C17 8 参重载的第 6 参，
     // index 5；C16 7 参重载同位置是单个 float），按「近白判定」（分量 ≥ 0.92）
-    // 用独立事务把色块 alpha 写 0，透出下层壁纸（回归 AOSP 行为）。**无论门控
+    // 用独立事务把色块 alpha 写 0，透出下层壁纸（对齐 AOSP 行为）。**无论门控
     // 开关都执行** —— 这是修 ColorOS 的白块缺陷，不是接管背景。
     //
-    // v351【dex 实证·判定依据修正】该 float[4] **不是颜色**，而是
+    // 【dex 实证·判定依据修正】该 float[4] **不是颜色**，而是
     // CrossActivityBackAnimation 直接调大重载 ensureBackground 时传入的
     // **圆角半径数组**（C17 字节码实证：`array-length == 4` 校验后取 [0] 送
     // `setCornerRadius`；实测值 [28,28,28,28]，px）；跨 task 走的是 5 参
     // 重载，委托时该参数传 null。因此近白判定的实际效果恰好是：
     //   · 跨 activity（t2，有圆角数组且 28 ≥ 0.92）→ 恒 alpha 0 ✓ 修掉白块；
     //   · 跨 task（t3，null）→ 不动，由壁纸垫底/主色兜底路径接管 ✓。
-    // 行为符合预期故保留实现，仅修正注释以免后人误改判定逻辑。
+    // 行为符合预期，判定逻辑照此理解。
     //
-    // v352：C16 同位置是单个 float 而非 float[] → [pbFindColorArg] 在 C16 上
-    // 恒得 null → 本修复在 C16 上不生效（既有行为，非回归）；C16 的跨 activity
+    // C16 同位置是单个 float 而非 float[] → [pbFindColorArg] 在 C16 上
+    // 恒得 null → 本修复在 C16 上不生效（既有行为）；C16 的跨 activity
     // 白块由 K5 壁纸垫底链路（色块 alpha=0 透出壁纸）覆盖。
-    // v394：C16 已同步 —— [pbFindColorArg] 现也识别单个非零 Float（包装成
+    // C16 已同步 —— [pbFindColorArg] 现也识别单个非零 Float（包装成
     // 数组），C16 上的 t2 同样走「保持原生纯白 / 近白块修复」链路。
     // ------------------------------------------------------------------
 
     /**
      * 从 ensureBackground 参数里找 float[3]/float[4]。
      *
-     * v351：C17 上它实际是**圆角半径数组**而非颜色（见上方 v302 注释的
+     * C17 上它实际是**圆角半径数组**而非颜色（见上方 注释的
      * dex 实证）——跨 activity 传 [28,28,28,28]，跨 task 传 null。
      * 找不到 = null。
      *
-     * v394【C16 同步】C16 同位置是单个 float（圆角半径，t2 实测同为
-     * 非零 px 值；t3 走 5 参委托传 0f）。原先恒返回 null → v302/v355 的
+     * 【C16 同步】C16 同位置是单个 float（圆角半径，t2 实测同为
+     * 非零 px 值；t3 走 5 参委托传 0f）。若只认 float 数组会恒返回 null，
      * 白屏补丁（t2 保持原生纯白 + 近白块修复）在 C16 上整体失效。
-     * 现在：float 数组优先（C17），取不到再找**非零 Float**（C16），
+     * 这里：float 数组优先（C17），取不到再找**非零 Float**（C16），
      * 包装成 floatArrayOf(v,v,v,v) —— 近白判定恒真（px 半径 ≥ 0.92），
      * 与 C17 的行为完全对齐；t3 传 0f 仍判为 null，分界不变。
      */
@@ -12955,7 +12955,7 @@ class CoSSplashModule : XposedModule() {
         c != null && c.size >= 3 && c[0] >= 0.92f && c[1] >= 0.92f && c[2] >= 0.92f
 
     /**
-     * v355：本次是不是**跨 activity**（t2）预返回。
+     * 本次是不是**跨 activity**（t2）预返回。
      *
      * dex 实证（C17 SystemUI）：`CrossActivityBackAnimation` 走 8 参大重载
      * `ensureBackground`，第 6 参（index 5）是**圆角半径数组** float[4]
@@ -12968,7 +12968,7 @@ class CoSSplashModule : XposedModule() {
     /**
      * 近白原生色块 → alpha 0（透出壁纸）。幂等；无颜色参数时不动（零回归面）。
      *
-     * v351：t3（跨 task）该参数为 null → 本方法对 t3 恒不生效；t3 的
+     * t3（跨 task）该参数为 null → 本方法对 t3 恒不生效；t3 的
      * 纯白块由壁纸垫底（alpha=0）/ 主色兜底 / 孤儿拆除（[pbNativeBlocks]）
      * 链路处理。
      */
@@ -12993,14 +12993,14 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 建壁纸层并挂到 display area（对应 v179 的 `o0()`）。
+     * 建壁纸层并挂到 display area（对应 的 `o0()`）。
      * 复用缓存时只补 transaction（不重复建层）。
      *
-     * v234：**不再使用原生事务 `t`** —— 全部操作走独立事务并立即 apply。
+     * **不使用原生事务 `t`** —— 全部操作走独立事务并立即 apply。
      * 原生会把它的 `t` 交给 `applyTransaction()` 提交，一旦其中混入我方层操作
      * （或已失效层的引用），SF 侧会直接 SIGSEGV（tombstone 实证，fault addr 0x24，
      * 栈顶 `CrossActivityBackAnimation.finishAnimation → applyTransaction → apply`）。
-     * `t` 参数保留仅为签名兼容，内部不再使用。
+     * `t` 参数保留仅为签名兼容，内部不使用。
      */
     private fun pbAttachWallpaper(
         self: Any,
@@ -13026,9 +13026,9 @@ class CoSSplashModule : XposedModule() {
                     mShow.invoke(tx, cached.surface)
                     tx.apply()
                 }.onFailure { return false }
-                // v302：层在屏上 → 确保孤儿层 watchdog 在值守。
+                // 层在屏上 → 确保孤儿层 watchdog 在值守。
                 pbScheduleOrphanWatch()
-                // v349：复用同样算「本轮的层」—— 推进批次戳，让上一轮迟到的
+                // 复用同样算「本轮的层」—— 推进批次戳，让上一轮迟到的
                 // 播放间隔兜底作废（否则它会拆掉刚复用的层）。
                 pbWpLayerEpoch++
                 return true
@@ -13041,14 +13041,14 @@ class CoSSplashModule : XposedModule() {
             android.app.WallpaperManager.getInstance(ctx)
         }.getOrNull() ?: return false
 
-        // ── v239：静态壁纸 → 动态壁纸 三级取图回退链 ──
+        // ── 静态壁纸 → 动态壁纸 三级取图回退链 ──
         // 1) getBitmap()（hidden，反射）：静态壁纸的标准来源，画质最好；
         // 2) getDrawable()（公开）：**动态壁纸**下 getBitmap 常返回 null/空白，
         //    而 getDrawable 能拿到系统合成的预览帧（LiveWallpaper 的 preview
         //    或当前帧快照），这是本版新支持的路径；
         // 3) getWallpaperFile(FLAG_SYSTEM)（公开）：直接拿壁纸源文件解码，
         //    覆盖前两者都失败但文件存在的边角机型。
-        // 全部失败 → 返回 false，调用方保持原生不透明色块（行为与 v238 一致）。
+        // 全部失败 → 返回 false，调用方保持原生不透明色块（行为与 一致）。
         val bitmap = pbWallpaperBitmap(wm, mGetBitmap) ?: return false
         val hw = runCatching {
             val cfg = bitmap.config
@@ -13060,11 +13060,11 @@ class CoSSplashModule : XposedModule() {
 
         val builder = android.view.SurfaceControl.Builder().setName("CSE-PB-Background")
         val organizer = runCatching { fOrganizer.get(self) }.getOrNull() ?: return false
-        // v256：displayId 现取（C17 原生同源）—— 壁纸层与模糊层挂在同一个
+        // displayId 现取（C17 原生同源）—— 壁纸层与模糊层挂在同一个
         // DisplayArea 上，写死 0 在多显示设备上同样会静默挂错、壁纸层不可见。
         mAttach.invoke(organizer, pbDisplayIdOf(self), builder)
         val surface = builder.build()
-        // v234：独立事务提交（不写原生事务）
+        // 独立事务提交（不写原生事务）
         val tx = android.view.SurfaceControl.Transaction()
         tx.setBuffer(surface, hw)
         tx.setLayer(surface, -2)
@@ -13076,38 +13076,38 @@ class CoSSplashModule : XposedModule() {
         mShow.invoke(tx, surface)
         tx.apply()
         pbWallpaperLayers[self] = PbWallpaperLayer(surface, bitmap.width, bitmap.height)
-        // v349：推进批次戳（见 PB_T3_COMMIT_INTERVAL_MS 说明）。
+        // 推进批次戳（见 PB_T3_COMMIT_INTERVAL_MS 说明）。
         pbWpLayerEpoch++
         cseLog(Log.INFO, TAG, "event=pb_wallpaper_layer_create size=${bounds.width()}x${bounds.height()} src=${pbWallpaperLastSource}")
-        // v302：孤儿层保底 —— 层建立即启动 watchdog，回桌面 2s 内必清。
+        // 孤儿层保底 —— 层建立即启动 watchdog，回桌面 2s 内必清。
         pbScheduleOrphanWatch()
         return true
     }
 
-    /** v239：最近一次壁纸取图来源（诊断用：bitmap / drawable / file / none）。 */
+    /** 最近一次壁纸取图来源（诊断用：bitmap / drawable / file / none）。 */
     @Volatile
     private var pbWallpaperLastSource: String = "none"
 
-    /** v239：壁纸图边长上限（防止个别机型返回超大图上传失败 / OOM）。 */
+    /** 壁纸图边长上限（防止个别机型返回超大图上传失败 / OOM）。 */
     private val PB_WALLPAPER_MAX_SIDE = 4096
 
     /**
-     * v250：壁纸主色缓存（会话级）。壁纸很少换，取到一次就一直用 ——
+     * 壁纸主色缓存（会话级）。壁纸很少换，取到一次就一直用 ——
      * 避免每次手势失败路径都重复取图/采样；取不到则每次手势重试（开销可控）。
      */
     @Volatile
     private var pbWallpaperDominantColorCache: Int? = null
 
     /**
-     * v250：取**壁纸主色**。
+     * 取**壁纸主色**。
      *
      * 复用 [pbWallpaperBitmap] 的三级取图链（bitmap → drawable → file），
      * 缩到 16×16 对非透明像素求均值。
      *
-     * ⚠️ **v354 起不再用于预返回背景兜底**：壁纸偏暗时主色接近纯黑，用户反馈
+     * ⚠️ **不用于预返回背景兜底**：壁纸偏暗时主色接近纯黑，用户反馈
      * 「背景纯黑」（类原生浅色模式下这块本该是白色），且「跟壁纸取色」本身
      * 违反 AOSP 规范（背景色应取主题属性，深浅差异只体现在 alpha）。
-     * 现由 [pbThemeFallbackBackground] 取代。函数保留仅为兼容，暂无调用点。
+     * 由 [pbThemeFallbackBackground] 承担该职责。函数保留仅为兼容，暂无调用点。
      *
      * @return ARGB 主色；取图/采样失败为 null。
      */
@@ -13175,7 +13175,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v239：判定一张位图是否「几乎全空」（全透明 / 纯黑 / 单色）。
+     * 判定一张位图是否「几乎全空」（全透明 / 纯黑 / 单色）。
      *
      * 用途：动态壁纸在部分机型上 `getDrawable()` 会返回系统默认图或全透明帧，
      * 若不校验会垫出一层纯黑/空白 —— 观感比"回退原生不透明色块"更差。这里用
@@ -13211,10 +13211,10 @@ class CoSSplashModule : XposedModule() {
     }.getOrDefault(false)
 
     /**
-     * v239：**三级回退取壁纸图** —— 新增动态壁纸支持。
+     * **三级回退取壁纸图** —— 新增动态壁纸支持。
      *
      * 背景：`WallpaperManager.getBitmap()` 在**动态壁纸**（LiveWallpaper）下
-     * 通常返回 null 或其自绘的空白帧，导致 v238 及以前"动态壁纸自动回退纯色块"。
+     * 通常返回 null 或其自绘的空白帧，导致 "动态壁纸自动回退纯色块"。
      * 但系统对动态壁纸仍持有一帧可用的预览图（设置页/最近任务里看到的那张），
      * `getDrawable()` / `getWallpaperFile()` 都能取到 —— 本函数把它们串成回退链。
      *
@@ -13275,7 +13275,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ==================================================================
-    // K6_pb_blur —— 预返回背景模糊层（v194 首版，v197 挂法定稿，v198 调向）
+    // K6_pb_blur —— 预返回背景模糊层
     // ------------------------------------------------------------------
     // 层级（顶→底，用户规格）：
     //   type=2（同应用）：前台 activity / 模糊层 / 上一级 activity / 色块背景 / 壁纸
@@ -13285,58 +13285,58 @@ class CoSSplashModule : XposedModule() {
     //
     // 模糊层 = 无内容 ColorLayer + setCrop + setBackgroundBlurRadius。
     //
-    // 挂载姿势（v197 定稿 = 原生 scrim 同款，本机唯一长期验证稳定）：
+    // 挂载姿势：
     //   1) organizer.attachToDisplayArea(0, builder) 挂 DisplayArea；
     //   2) setRelativeLayer(blur, closingTarget.leash, offset) 锚 closing：
     //      t2 offset=-1（模糊 closing 之下的上一级 activity）；
-    //      t3 offset=+1（模糊 closing 前台应用卡片 —— v198 修正，v197 的
+    //      t3 offset=+1（模糊 closing 前台应用卡片 —— 修正，的
     //      -1 模糊到了 entering/背景，用户实测「模糊错了地方」）。
     //   三轮实测教训：
-    //   - v195 挂 DTA + relative(entering,+1)：entering leash 与 DTA 的
+    //   - 挂 DTA + relative(entering,+1)：entering leash 与 DTA 的
     //     parent 链不同，relative 排序失效沉底 → 只模糊到壁纸（日志
     //     offset=1 时段），scrim 也被沉底的模糊层吞掉；
-    //   - v196 挂 entering leash 子层 + 屏幕坐标 crop：leash 自带
+    //   - 挂 entering leash 子层 + 屏幕坐标 crop：leash 自带
     //     transform，crop 在子坐标系错位 → 模糊层提交成功（日志
     //     crop=true 全成对）但视觉完全不可见；同版对 closing 做
     //     setLayer(10000) 绝对抬层破坏 WM 排序 → scrim 拖拽期消失、
     //     收尾原生恢复 z 后才回来；
-    //   - 原生 scrim（DTA + relative(closing,-1)）自 v192 起在本机
-    //     始终稳定 → v197 模糊层照抄该姿势，不再碰 closing 的 z；
-    //     v197 实测 t2 效果符合预期（用户确认「模糊生效了」）。
-    //   - v201 实测「糊反了」：t3 的 DTA + relative(closing,+1) 实际沉到
-    //     卡片之下（中心卡片清晰、两侧背景被糊）。根因同 v195：过渡期间
+    //   - 原生 scrim（DTA + relative(closing,-1)）自 在本机
+    //     始终稳定 → 模糊层照抄该姿势，不碰 closing 的 z；
+    //     实测 t2 效果符合预期（用户确认「模糊生效了」）。
+    //   - 实测「糊反了」：t3 的 DTA + relative(closing,+1) 实际沉到
+    //     卡片之下（中心卡片清晰、两侧背景被糊）。根因同 过渡期间
     //     closing leash 会被 Shell/WM 反复 reparent，relative 锚点一旦跨
     //     parent 链即失效沉底。
-    //   - v202 定稿（t3）：模糊层改为 **closing leash 的子层**
+    //   - 定稿（t3）：模糊层是 **closing leash 的子层**
     //     （Builder.setParent(closingLeash) + setLayer 大值压过 leash 内的
     //     task surface）。父子关系保证层级，不依赖 relative；crop 用卡片
     //     局部坐标 (0,0,W,H)，卡片每帧的 setCrop/setPosition 由父层带给
-    //     子层，模糊区域自动跟手 —— v200 空矩形、v201 糊反的根因一并消失。
+    //     子层，模糊区域自动跟手 —— 空矩形、糊反的根因一并消失。
     //     t2 仍走 DTA + relative(closing,-2)（实测稳定，不动）。
-    //   - v203 的坑（重要）：第二层先做成「原生色块的子层」，日志显示层建
+    //   - 的坑（重要）：第二层先做成「原生色块的子层」，日志显示层建
     //     成功（parent=background crop=…）却毫无效果。根因是 **父层 alpha
     //     会被子层继承** —— K5 为了让纯壁纸透出来把色块 alpha 压到 0（用户
     //     色块不透明度=0，日志 wallpaper_bg_hit alpha=0），子层跟着 alpha=0
     //     隐形。教训：模糊层别挂在**会被别人改 alpha / 可能被 remove** 的
     //     层下面，宁可挂 DTA 再 relative 锚定。
-    //   - v204 定稿：背景模糊层 = DTA + setRelativeLayer(K5 壁纸层, +1)
+    //   - 定稿：背景模糊层 = DTA + setRelativeLayer(K5 壁纸层, +1)
     //     （两层同挂 DTA → relative 有效；位置恰在壁纸之上、色块与 leash
     //     之下；不受色块 alpha 影响）。挂载时机挪到拖拽首帧 —— K5 在
     //     ensureBackground 里才建壁纸层且取图耗时（日志：模糊层 create 早于
     //     wallpaper_bg_hit 约 50ms），建早了拿不到壁纸层。
     //
     //   ── t2 复用备忘（用户指定记录）─────────────────────────────
-    //   ①「卡片 leash 子层」姿势（v202）经实证可靠，三个 DTA+relative 给不
+    //   ①「卡片 leash 子层」姿势经实证可靠，三个 DTA+relative 给不
     //     了的保证：层级由父子关系锁死、不依赖 relative 锚点（本机 t3 过渡
     //     期 relative 全部失效沉底，原生 scrim 拖拽期不显示是同病）；子层
     //     继承父层每帧 setCrop/setPosition/setCornerRadius，目标动则模糊
-    //     区域跟着动、无需逐帧维护 crop（v200 空矩形、v201 糊反都栽在这条
+    //     区域跟着动、无需逐帧维护 crop（空矩形、糊反都栽在这条
     //     路径上）；只能糊到「父层子树 + 其下的全局内容」，天然圈定对象。
-    //   ② 反面教训（v203）：**子层会继承父层 alpha** —— 父层被别人压 alpha
+    //   ② 反面教训：**子层会继承父层 alpha** —— 父层被别人压 alpha
     //     （K5 给色块设 0）或会被 remove 时，模糊层直接失效/消失。挂之前
     //     先确认父层 alpha 恒 1、生命周期覆盖整个手势。
     //   ③ 要糊「父层之下、别人之上」的对象（如壁纸）时用 DTA + relative
-    //     (锚点,+1)（v204）：锚点选我们自己建、alpha 恒 1 的层（K5 壁纸
+    //     (锚点,+1)：锚点选我们自己建、alpha 恒 1 的层（K5 壁纸
     //     层），且必须等该层建完再挂（建早了拿不到）。
     //   t2 换姿势时：糊前台 activity → 复用 pbBlurCreateOnLeash（父 =
     //     closingTarget.leash、crop = 局部 bounds）；糊更底层的壁纸 → 复用
@@ -13350,11 +13350,11 @@ class CoSSplashModule : XposedModule() {
     //   type=3：前台应用卡片（卡片子层，crop = 卡片局部 bounds）+ 壁纸
     //     （背景模糊层 DTA + relative 到 K5 壁纸层，全屏 crop）；
     //     entering（左侧露出的上一个应用）在两层 blur 之外 → 保持清晰；
-    //     原生 scrim 在卡片之下，不再被模糊层吞（v199 的 t3 scrim 抬层
-    //     一并删除）。
+    //     原生 scrim 在卡片之下，不被模糊层吞（t3 scrim 抬层
+    //     已移除）。
     //
     // 半径策略（用户设置 R = pb_bg_blur，单位 dp，0 = 关闭；应用时按系统
-    // density 转 px —— v198 起设置值语义为 dp，上限 200）：
+    // density 转 px —— 设置值语义为 dp，上限 200）：
     //   type=2 拖拽：恒定 R；
     //     收尾动画：R*(1-f) → 0（f 是 getAnimatedFraction 时间进度 0→1），
     //     f>=1 销毁；
@@ -13371,13 +13371,13 @@ class CoSSplashModule : XposedModule() {
         /** 模糊层 SurfaceControl（无内容，靠 setBackgroundBlurRadius 生效）。 */
         @Volatile var sc: android.view.SurfaceControl? = null
         /**
-         * t3 背景模糊层（v203）：原生色块 back-animation-background 的子层，
+         * t3 背景模糊层：原生色块 back-animation-background 的子层，
          * 只糊壁纸/色块、不碰 entering 与卡片。t2 无此层（t2 模糊层本身就是
          * 全屏 crop，壁纸已在其 blur behind 内）。
          */
         @Volatile var scBg: android.view.SurfaceControl? = null
         /**
-         * v208 分层模糊（type=2）：盖在**前台 activity** 之上的羽化模糊层组。
+         * 分层模糊（type=2）：盖在**前台 activity** 之上的羽化模糊层组。
          *
          * 为什么是一组而不是一层：SurfaceControl 的 background blur 强度只有
          * 「半径 + 整层 alpha」两个标量，做不到 per-pixel 渐变（AGSL/RenderEffect
@@ -13388,16 +13388,16 @@ class CoSSplashModule : XposedModule() {
          */
         @Volatile var scFront: Array<android.view.SurfaceControl?>? = null
         /**
-         * v211 羽化层组的容器（无内容、不设 crop/alpha，绝对 z 挂 DTA）。
+         * 羽化层组的容器（无内容、不设 crop/alpha，绝对 z 挂 DTA）。
          *
-         * 为什么要有它：v210 把 3 个羽化层直接挂 DTA（绝对 z），实机出现
-         * 「前台糊了、主模糊 sc 却失效」—— v208 同为 4 个 blur 层共存正常
+         * 为什么要有它：把 3 个羽化层直接挂 DTA（绝对 z），实机出现
+         * 「前台糊了、主模糊 sc 却失效」—— 同为 4 个 blur 层共存正常
          * （当时 scFront 是 closing 子层），唯一差异就是 DTA 直接子层的 blur
          * 数量 1 → 4。对照 t3（sc + scBg 共 2 个 DTA 顶层 blur）一直正常，
          * 判定 ColorOS SF 对**同层级的 blur 层数**有限制，超限禁用最底下的
          * blur（正是 sc）。容器化后 DTA 直接子层 blur 回到 2 个（与 t3 持平），
          * 羽化层降为容器子层，blur region 数量不变、视觉效果不变。
-         * 注意 v203/v208 的坑：容器不设 alpha（防子层被继承隐形）、不设 crop
+         * 注意 /的坑：容器不设 alpha（防子层被继承隐形）、不设 crop
          * （防窗口外羽化被裁）。
          */
         @Volatile var scFrontHost: android.view.SurfaceControl? = null
@@ -13416,33 +13416,33 @@ class CoSSplashModule : XposedModule() {
         /** 诊断日志节流时间戳（elapsedRealtime）。 */
         @Volatile var diagAt: Long = 0
         /**
-         * v213 层组代数：主模糊/分层模糊任何一次重建 +1。自驱动画结束销毁前
+         * 层组代数：主模糊/分层模糊任何一次重建 +1。自驱动画结束销毁前
          * 核对代数 —— 匹配才删。覆盖两类防呆场景：
          *  ① 动画被系统丢弃（截屏/强制跳转打断）：cancelled 兜不住（没有
-         *     新一轮接管，v211 的 cancelled 判据反而跳过销毁 → 泄漏），
+         *     新一轮接管，的 cancelled 判据反而跳过销毁 → 泄漏），
          *     epoch 未变 → 照删 ✓；
          *  ② 动画被新一轮手势 cancel 接管：epoch 已变 → 不删（由接管方销毁）。
          */
         @Volatile var epoch: Int = 0
-        /** v213 安全看门狗回调（泄漏兜底，8s 强杀）。 */
+        /** 安全看门狗回调（泄漏兜底，8s 强杀）。 */
         var watchdog: java.lang.Runnable? = null
 
-        /** v217：ext#finishAnimation 最近一次执行时刻（回落型/commit 型都记）。 */
+        /** ext#finishAnimation 最近一次执行时刻（回落型/commit 型都记）。 */
         @Volatile var extFinishAt: Long = 0
 
-        /** v217：ext#finishAnimation 那一次是否 commit 型（mRealInvoked=true）。 */
+        /** ext#finishAnimation 那一次是否 commit 型（mRealInvoked=true）。 */
         @Volatile var extFinishReal: Boolean = true
 
         /**
-         * v218：当前层组的创建时刻（elapsedRealtime）。finish 类销毁用它做
-         * 新鲜度判断 —— 迟到的归位 finishAnimation（v217 日志实测距新层创建
+         * 当前层组的创建时刻（elapsedRealtime）。finish 类销毁用它做
+         * 新鲜度判断 —— 迟到的归位 finishAnimation（日志实测距新层创建
          * 仅 13ms）到达时层组还是"新生儿"，跳过删除保护新动画的层；正常
          * finish（拖拽/弹簧走完）距创建 >100ms，不受影响。
          */
         @Volatile var lastCreateAt: Long = 0
 
         /**
-         * v219：建层时挂载的 closingLeash。系统每一轮返回动画都会新建
+         * 建层时挂载的 closingLeash。系统每一轮返回动画都会新建
          * leash 对象 —— 本轮 setup 时若 leash 与记录的不同，说明旧层属于
          * 上一轮（旧 leash 可能被 release 或即将 release），必须重建。
          * 用引用相等（===）比较，不用 SurfaceControl.equals（语义不保证）。
@@ -13450,21 +13450,21 @@ class CoSSplashModule : XposedModule() {
         @Volatile var setupLeash: android.view.SurfaceControl? = null
 
         /**
-         * v221：当前层组被新鲜度保护跳过的次数。同一组层最多放行 3 次 skip，
+         * 当前层组被新鲜度保护跳过的次数。同一组层最多放行 3 次 skip，
          * 之后强制允许销毁 —— 防止"层刚建就被反复 skip"导致永久残留
-         * （v220 日志 age=12/13ms 连拦 finish+finish_after 即此风险）。
+         * （日志 age=12/13ms 连拦 finish+finish_after 即此风险）。
          */
         @Volatile var freshSkipCount: Int = 0
 
         /**
-         * v222：分层模糊层组挂载时所用的 leash。与 setupLeash 同源判据 ——
+         * 分层模糊层组挂载时所用的 leash。与 setupLeash 同源判据 ——
          * 同一动画轮内 (a)/(b) 重复触发时让 pbLayerBlurCreate 幂等跳过，
          * 不制造"删旧建新"（那会让新层被系统 finish 撞上而残留成偏移模糊）。
          */
         @Volatile var layerLeash: android.view.SurfaceControl? = null
 
         /**
-         * v223：本轮动画是否已被 **WM 侧直接结束**（Runner.onAnimationCancelled）。
+         * 本轮动画是否已被 **WM 侧直接结束**（Runner.onAnimationCancelled）。
          *
          * 这是用户两次点明的关键路径 —— "动画被打断时，这个模糊层所模糊的
          * 窗口是直接被结束的，你要找到结束的逻辑，然后在这个窗口被销毁的
@@ -13480,16 +13480,16 @@ class CoSSplashModule : XposedModule() {
          */
         @Volatile var wmCancelled: Boolean = false
 
-        /** v223：WM 取消发生的时刻（elapsedRealtime），用于豁免窗口判定。 */
+        /** WM 取消发生的时刻（elapsedRealtime），用于豁免窗口判定。 */
         @Volatile var wmCancelledAt: Long = 0
 
         /**
-         * v226：目标窗口代数（generation）。
+         * 目标窗口代数（generation）。
          *
          * 用户指出的根本事实：分层模糊容器挂在 DTA 上、**不是任何 leash 的子层**，
          * 所以"窗口死了但容器还活着"这件事，只能由我方主动探测。
          *
-         * v224/v225 依赖的都是**被动信号**（finished 回调 / leash.isValid 帧检 /
+         * /依赖的都是**被动信号**（finished 回调 / leash.isValid 帧检 /
          * 新鲜度保护），而这三者在同一 tick 内被"删旧建新"全部绕过：
          *
          *   13:28:21.830 cancel_recovery_finish
@@ -13504,39 +13504,39 @@ class CoSSplashModule : XposedModule() {
          */
         @Volatile var gen: Long = 0
 
-        /** v226：当前代数的层组创建时刻（新鲜度保护只在同代内生效）。 */
+        /** 当前代数的层组创建时刻（新鲜度保护只在同代内生效）。 */
         @Volatile var genCreateAt: Long = 0
 
         /**
-         * v226：**停止续命**的时限。目标 leash 一旦失效即置位，此后任何
+         * **停止续命**的时限。目标 leash 一旦失效即置位，此后任何
          * 动画/回调都不允许再对该层组续命；同时立刻销毁。
          */
         @Volatile var targetDead: Boolean = false
 
-        /** v226：残留收割机任务句柄（null = 未运行）。 */
+        /** 残留收割机任务句柄（null = 未运行）。 */
         @Volatile var reaper: Runnable? = null
 
-        /** v226：收割机已跑过的节拍数 / 连续确认干净数。 */
+        /** 收割机已跑过的节拍数 / 连续确认干净数。 */
         @Volatile var reaperTicks: Int = 0
         @Volatile var reaperQuiet: Int = 0
 
-        /** v227：层组唯一序号（创建/销毁配对日志用）。 */
+        /** 层组唯一序号（创建/销毁配对日志用）。 */
         @Volatile var curSeqId: Long = 0
     }
 
-    /** v227：层组序号发生器。 */
+    /** 层组序号发生器。 */
     @Volatile private var pbBlurSeqId: Long = 0
 
-    /** v226：收割机监视的宿主（每轮 ensureScrimLayer 建立时刷新）。 */
+    /** 收割机监视的宿主（每轮 ensureScrimLayer 建立时刷新）。 */
     @Volatile private var pbBlurReaperHost: Any? = null
 
-    /** v226：连续多少次确认无存活层才判定本轮结束。 */
+    /** 连续多少次确认无存活层才判定本轮结束。 */
     private val PB_REAPER_QUIET_TICKS = 5
 
     /**
      * 用户设置模糊半径（dp），0 = 关闭模糊。
      *
-     * v239：**并入总开关** —— `PB_BG_BLUR_ENABLED=false` 时恒返回 0。这样所有
+     * **并入总开关** —— `PB_BG_BLUR_ENABLED=false` 时恒返回 0。这样所有
      * 以 `pbBlurSetting()` / `pbBlurSettingPx()` 为半径判据的调用点（建层、
      * 逐帧半径、`r > 0` 守卫）**自动整体短路**，无需逐个补门控。
      */
@@ -13544,26 +13544,26 @@ class CoSSplashModule : XposedModule() {
         if (!PB_BG_BLUR_ENABLED) 0 else PB_BG_BLUR.coerceIn(0, 200)
 
     /**
-     * v239：分层模糊是否生效 —— 受三层约束。
+     * 分层模糊是否生效 —— 受三层约束。
      *
-     * **v278 修复「关了门控仍出现 t3 白屏」**：此前本函数**漏了 `pbActive()`**
-     * （是全部开关谓词里唯一漏掉的），于是用户关掉总门控（`AOSP_TRANSITION=false`
+     * **修复「关了门控仍出现 t3 白屏」**：本函数必须含 `pbActive()`
+     * （是全部开关谓词里唯一不能漏的）；否则用户关掉总门控（`AOSP_TRANSITION=false`
      * → `pbActive()=false`）后，只要 `PB_BG_BLUR_ENABLED && PB_LAYER_BLUR` 仍为真，
      * 分层模糊层照样被创建并一直挂在 DTA 上 —— 背景被我们的层盖住，表现为
-     * **t3 转场壁纸白屏**。现在统一收敛到「总门控 && 总闸 && 分层模糊」。
+     * **t3 转场壁纸白屏**。故统一收敛到「总门控 && 总闸 && 分层模糊」。
      */
     private fun pbLayerBlurOn(): Boolean =
         pbActive() && PB_BG_BLUR_ENABLED && PB_LAYER_BLUR
 
     /**
-     * v262：把色块染成指定颜色（RGB 三通道）。
+     * 把色块染成指定颜色（RGB 三通道）。
      *
      * `Transaction#setColor(SurfaceControl, FloatArray)` 是 hidden API，只有
-     * **RGB 三个通道**（无 alpha）；v310 起不透明度/颜色自定义已全部移除，
+     * **RGB 三个通道**（无 alpha）；不透明度/颜色自定义已全部移除，
      * 染色即终态（壁纸主色兜底）。
      *
      * 抽成独立函数是为了让「兜底染色」路径共用同一份实现：
-     * 原先这段逻辑内联在兜底分支里，复制第二份必然漂移。
+     * 这段逻辑若内联在兜底分支里，复制第二份必然漂移。
      *
      * 用独立事务并立即 apply —— 绝不能写进原生的事务，原生 `applyTransaction()`
      * 提交时会连带提交我方操作，混入失效层会导致 SF 侧崩溃（详见
@@ -13589,7 +13589,7 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    /** v354：当前系统是否深色模式（供预返回背景兜底色判定，读不到时按浅色处理）。 */
+    /** 当前系统是否深色模式（供预返回背景兜底色判定，读不到时按浅色处理）。 */
     private fun pbThemeFallbackDark(): Boolean = runCatching {
         val cfg = (hostAppContext()?.resources
             ?: android.content.res.Resources.getSystem()).configuration
@@ -13598,17 +13598,17 @@ class CoSSplashModule : XposedModule() {
     }.getOrDefault(false)
 
     /**
-     * v354：预返回背景的**兜底色** —— 壁纸垫层失败时给原生 ColorLayer 染色。
+     * 预返回背景的**兜底色** —— 壁纸垫层失败时给原生 ColorLayer 染色。
      *
      * 严格遵守 AOSP 规范：splash / 预返回背景色取自主题属性
      * `windowSplashScreenBackground`，framework 默认即
      * **「浅色主题 = 白 #FFFFFFFF / 深色主题 = 黑 #FF000000」**（dex 实证：
      * 跨 task 浅色模式原生色块正是 `#FFFFFFFF`），颜色恒定、**不随壁纸取色**。
      *
-     * v250 起的「壁纸主色」兜底有两个硬伤，故 v354 改为只读系统深浅主题：
+     * 「壁纸主色」兜底有两个硬伤，故取只读系统深浅主题：
      *  1. 壁纸偏暗时主色接近纯黑 → 用户反馈「背景纯黑」，而类原生浅色模式下
      *     这块本该是白色；
-     *  2. 与 AOSP 规范不符（与 v353 遮罩颜色修复同一条规范：颜色恒定，
+     *  2. 与 AOSP 规范不符（与 遮罩颜色修复同一条规范：颜色恒定，
      *     深浅差异只体现在 alpha，不体现在色相）。
      */
     private fun pbThemeFallbackBackground(): Int =
@@ -13652,7 +13652,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v227：Transaction 能力自检（一次性）。把模糊链路所有 hidden API 的解析
+     * Transaction 能力自检（一次性）。把模糊链路所有 hidden API 的解析
      * 结果一次性打出来 —— 任何一个为 null，对应的功能就是静默失效的。
      * 这是"改了却没效果"最容易被忽略的一层（我们的日志会照常打印，但操作是空操作）。
      */
@@ -13680,11 +13680,11 @@ class CoSSplashModule : XposedModule() {
     }
 
     //
-    // v354【已回退】这里原本是 `Transaction#hide(SurfaceControl)` 的反射取法
-    // （v353 引入，意图：把原生 scrim 层隐藏而非只把 alpha 写 0，消除拖拽期闪烁）。
-    // 实测副作用不可接受 —— **整个黑色遮罩直接消失**（用户 v354 反馈第 1 条），
-    // 因为 hide 之后原生那套「跟手逐帧写 alpha」的链路也一起失效，遮罩再也亮不起来。
-    // 现已全部回退为「仅 setAlpha(0f)」，这段反射随之删除。
+    // 不用 `Transaction#hide(SurfaceControl)` 隐藏原生 scrim，只把 alpha 写 0
+    // （hide 的意图是消除拖拽期闪烁，但）
+    // hide 之后原生「跟手逐帧写 alpha」的链路一起失效，
+    // **整个黑色遮罩直接消失**，再也亮不起来。
+    // 这里仅 setAlpha(0f)，不引入 hide 反射。
     //
     private val pbTxSetRelativeLayer: java.lang.reflect.Method? by lazy {
         runCatching {
@@ -13755,14 +13755,14 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 建 t3 模糊层 = **前台卡片 leash 的子层**（v202 主路径）。
+     * 建 t3 模糊层 = **前台卡片 leash 的子层**。
      *
      * 与 pbBlurCreate（DTA + relative）的区别：
      *  - 直接 setParent(closingLeash) 建在卡片窗口之上，层级由父子关系保证，
-     *    不再依赖 relative 锚点（过渡期 leash 被 reparent 会让它失效）；
+     *    不依赖 relative 锚点（过渡期 leash 被 reparent 会让它失效）；
      *  - crop 用 **leash 局部坐标**（= 卡片自身 bounds，(0,0,W,H)），卡片
      *    每帧的 setCrop/setPosition/setCornerRadius 变换由父层带给子层，
-     *    模糊区域自动跟手，无需逐帧维护（v200 空矩形 / v201 糊反的根因都不
+     *    模糊区域自动跟手，无需逐帧维护（空矩形 / 糊反的根因都不
      *    再存在）。
      * 兜底：setParent 不可用时退化为「先挂 DTA 再 reparent 进 leash」。
      */
@@ -13799,7 +13799,7 @@ class CoSSplashModule : XposedModule() {
                 }
                 val b2 = android.view.SurfaceControl.Builder()
                     .setName("CSE-PB-Blur-T3")
-                // v256：displayId 现取（C17 原生同源），不再写死 0
+                // displayId 现取（C17 原生同源），不写死 0
                 runCatching { attach.invoke(host, displayId, b2) }
                 sc = runCatching { b2.build() }.getOrNull()
                 val mRep = pbTxReparent
@@ -13827,9 +13827,9 @@ class CoSSplashModule : XposedModule() {
             pbBlur.mode = 2
             pbBlur.current = radius.coerceAtLeast(0)
             pbBlur.cancelStart = 0
-            pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // v218 新鲜度基准
+            pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // 新鲜度基准
             pbBlur.freshSkipCount = 0
-            pbBlur.setupLeash = closingLeash   // v219：记录本轮 leash（幂等门判据②）
+            pbBlur.setupLeash = closingLeash   // 记录本轮 leash（幂等门判据②）
             true
         }.getOrDefault(false)
         if (ok) {
@@ -13845,34 +13845,34 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ------------------------------------------------------------------
-    // K6_pb_layer_blur —— type=2 分层模糊（v208）
+    // K6_pb_layer_blur —— type=2 分层模糊
     // ------------------------------------------------------------------
     // 现状：t2 的模糊层挂 DTA + relative(closing,−2)，在**前台 activity 之下**，
     //   所以被糊的是「上一级 activity + 色块 + 壁纸」，前台那个 activity 清晰。
     // 需求：给前台 activity 单独再来一层，且只糊它、不糊别处。
     //
-    // 挂载：**挂 DTA + 绝对 z = PB_BLUR_T3_Z（100000）**（v210 定稿，v211 加容器）。
+    // 挂载：**挂 DTA + 绝对 z = PB_BLUR_T3_Z（100000）**。
     //   - crop 每帧按 closing 的屏幕坐标重给（跟手 + 羽化外扩），blur behind
     //     的第一个不透明内容就是前台 activity → 视觉上等于只糊它；
     //   - 绝对 z 让它压过 DTA 子树里的一切窗口内容（entering ≤ 0 < closing），
     //     且**我们的层永远不挪窝**，closing leash 怎么 reparent 都不影响。
     //
     //   【踩坑史，为什么走到绝对 z + 容器】
-    //   - v208 closing leash 子层：层级最稳，但 **parent 的 crop 会裁剪整个
+    //   - closing leash 子层：层级最稳，但 **parent 的 crop 会裁剪整个
     //     子树**，而 closing leash 的 crop 每帧被 applyTransform 设成当前缩放
     //     矩形 → 窗口外的模糊被硬切成一条直边（用户实测）。
-    //   - v209 DTA + relative(closing,+1)：能逃出父层 crop，但 t2 拖拽期
-    //     closing leash 会被 reparent **离开 DTA**（v205 scrim 沉底的同一个
+    //   - DTA + relative(closing,+1)：能逃出父层 crop，但 t2 拖拽期
+    //     closing leash 会被 reparent **离开 DTA**（scrim 沉底的同一个
     //     根因）→ 与我们的层不同 parent → relative 每帧重设也无效 → 层沉底
     //     被盖，模糊整个消失（用户实测）。
-    //   - v210 绝对 z：不依赖与锚点的 parent 关系，谁动都不怕。动的是自己的
-    //     层，不碰 closing/WM 管的任何层（v196 的教训是"别抬别人的 z"）。
+    //   - 绝对 z：不依赖与锚点的 parent 关系，谁动都不怕。动的是自己的
+    //     层，不碰 closing/WM 管的任何层。
     //     但 3 个羽化层直接挂 DTA 后，与主模糊 sc 共 4 个 DTA 顶层 blur，
-    //     实机出现「前台糊了、主模糊失效」（v208 同为 4 个 blur 层却正常，
+    //     实机出现「前台糊了、主模糊失效」（同为 4 个 blur 层却正常，
     //     当时羽化层是 closing 子层不算 DTA 顶层）→ 判定 ColorOS SF 对
     //     同级 blur 层数有限制，超限禁用最底下的 blur（正是 sc）。
-    //   - v211 容器化：羽化层挂进一个无内容容器（容器占绝对 z、不设 alpha/
-    //     crop，规避 v203 alpha 继承 / v208 父 crop 裁子树），DTA 顶层 blur
+    //   - 容器化：羽化层挂进一个无内容容器（容器占绝对 z、不设 alpha/
+    //     crop，规避 alpha 继承 / 父 crop 裁子树），DTA 顶层 blur
     //     数量回到 2（与 t3 的 sc+scBg 实证安全值持平）。
     //
     // 羽化：SurfaceControl 的 background blur 强度只有「半径 + 整层 alpha」两个
@@ -13882,7 +13882,7 @@ class CoSSplashModule : XposedModule() {
     //   alpha 越低，最外圈的像素只被最弱的一层糊到，越往里被越多层叠加 → 强度
     //   由外向内递增，边界没有硬切线。层数/羽化宽度见下面两个常量。
     //
-    // v212 —— t3 分层模糊（糊 entering task，与 t2 共用 pb_layer_blur 开关）：
+    // —— t3 分层模糊（糊 entering task，与 t2 共用 pb_layer_blur 开关）：
     //   t3 的主模糊（卡片子层）糊的是 closing task，**entering task（返回目标）
     //   清晰** —— 与 t2「前台清晰」正好互补。给 entering task 加同款羽化层组：
     //   容器 + 绝对 z 挂 DTA（t3 卡片 z 已被原生 setLayer(0)，100000 稳压），
@@ -13903,7 +13903,7 @@ class CoSSplashModule : XposedModule() {
     private val PB_LAYER_BLUR_FEATHER_DP = 12
 
     /**
-     * v259【色块修复】：大半径降为**单层**的阈值（px）。
+     * 【色块修复】：大半径降为**单层**的阈值（px）。
      *
      * 根因：羽化靠「N 层同心矩形 + 递减 alpha + 同款满半径」近似梯度。
      * 但 SurfaceControl 的 background blur 是**整层标量**（半径+alpha），
@@ -13920,7 +13920,7 @@ class CoSSplashModule : XposedModule() {
     private val PB_LAYER_BLUR_SINGLE_THRESHOLD_PX = 40
 
     /**
-     * v259：按当前半径决定实际羽化层数。
+     * 按当前半径决定实际羽化层数。
      *
      * - 半径 < [PB_LAYER_BLUR_SINGLE_THRESHOLD_PX] → 保留 3 层羽化（小半径下
      *   单层软边偏窄，多层叠加能补出更自然的过渡）；
@@ -13935,7 +13935,7 @@ class CoSSplashModule : XposedModule() {
         else (1f - index.toFloat() / steps).coerceIn(0.15f, 1f)
 
     /**
-     * v259【渐变曲线】：拖拽抬升段的「由快到慢」非线性映射。
+     * 【渐变曲线】：拖拽抬升段的「由快到慢」非线性映射。
      *
      * 用户要求：模糊渐入应是**先快后慢**，而非线性均匀。
      * 采用 sqrt（= p^0.5）：起手迅速拉起、后段渐缓，观感自然。
@@ -13951,7 +13951,7 @@ class CoSSplashModule : XposedModule() {
     /**
      * 建分层模糊层组（容器 + N 层羽化）。成功返回 true。
      *
-     * v212 泛化出 t3 用法：
+     * 泛化出 t3 用法：
      *  - t2（默认）：糊前台 activity —— target=closingTarget，创建即半径 0
      *    （拖拽帧逐帧抬升），crop 用 closing 的窗口 bounds；
      *  - t3：糊没被主模糊覆盖的 entering task —— target=mEnteringTarget，
@@ -13979,18 +13979,18 @@ class CoSSplashModule : XposedModule() {
             val tgt = pbFieldOf(self, targetField)?.get(self) ?: return@runCatching null
             pbFieldOf(tgt, "leash")?.get(tgt) as? android.view.SurfaceControl
         }.getOrNull()
-        // v225/v228：leash 状态复用门 —— 分层模糊容器挂在 DTA 上，不是任何
+        // /leash 状态复用门 —— 分层模糊容器挂在 DTA 上，不是任何
         // leash 的子层。同轮 ensureScrimLayer 重入时，若旧容器还活着且其
         // **创建时记录的 leash 仍然有效**，直接复用而不是"删旧建新"；后者会让
-        // 旧组失联（v228 日志：同周期 2 次 layer_create / 仅 1 次 destroy）。
+        // 旧组失联。
         //
-        // v228 修正：判据从「cachedLeash === layerLeashNow」放宽为
+        // 修正：判据从「cachedLeash === layerLeashNow」放宽为
         // 「cachedLeash 仍有效」。原因：`layerLeashNow` 是每次现场反射取出的
         // **新对象**，而 cachedLeash 是创建时存下的旧对象；二者即使指向同一个
         // 窗口，`===`（引用相等）也常常为 false（WM 会 reparent/重建 SurfaceControl）。
-        // 之前还有 pb_base_finish_cleanup 把 cachedLeash 清成 null，复用门在
-        // 关键时序下 100% 不命中 —— 这是残留的直接成因。
-        // 现在只要旧容器的 leash 还活着，就说明它模糊的窗口还在，复用即可；
+        // 若用 pb_base_finish_cleanup 把 cachedLeash 清成 null，复用门会
+        // 在关键时序下 100% 不命中 —— 这是残留的直接成因。
+        // 只要旧容器的 leash 还活着，就说明它模糊的窗口还在，复用即可；
         // 若 leash 已死（窗口真的没了），pbLayerBlurFrame 的每帧检查 +
         // 收割机会立刻销毁它，不会残留。
         val cachedLayerLeash = pbBlur.layerLeash
@@ -14021,11 +14021,11 @@ class CoSSplashModule : XposedModule() {
             )
             return true
         }
-        // v213 防呆：重入自清理。快速连续手势下 (a)/(b) hook 会再次触发，
+        // 防呆：重入自清理。快速连续手势下 (a)/(b) hook 会再次触发，
         // 而 pbBlurSetup 可能幂等跳过（旧 sc 还在）—— 直接覆盖 scFront 引用
         // 会把旧层组泄漏在合成树上（没人引用、半径停在旧值 → 屏幕常糊）。
         //
-        // v228 修正删除顺序：**先 remove、后 forget**。此前先 pbRegistryForget
+        // 删除顺序固定为 **先 remove、后 forget**，即先 pbRegistryForget
         // 再 remove，一旦 remove 因任何原因失败（层已挂到死 leash / SF 异步
         // 拒绝），该层就同时失去引用与注册表两条踪迹 —— 变成永远抓不到的野层。
         // 这正是"日志说删干净了、屏幕却还有模糊块"的机制。
@@ -14061,12 +14061,12 @@ class CoSSplashModule : XposedModule() {
                 )
             }
         }
-        // v218：注册表清场 —— 引用已丢失但 SF 层还挂着的残留（无论从哪条
+        // 注册表清场 —— 引用已丢失但 SF 层还挂着的残留（无论从哪条
         // 泄漏路径来的），在新层组诞生前一律强杀。上限=1 组（用户方案）。
         pbRegistrySweep("layer_create")
-        // v212 修复：DTA organizer 字段按宿主类型给 —— t2 是
+        // 修复：DTA organizer 字段按宿主类型给 —— t2 是
         // rootTaskDisplayAreaOrganizer，t3 藏在 mBackground（getTDAOrganizer），
-        // 写死 t2 字段会让 t3 在这里静默失败（v212 分层模糊无效果的根因）。
+        // 写死 t2 字段会让 t3 在这里静默失败。
         val attach = pbDtaAttachOf(self, dtaField) ?: run {
             pbLogPerEpoch("blur_fail_layer", "reason=no_dta_organizer field=$dtaField")
             return false
@@ -14082,7 +14082,7 @@ class CoSSplashModule : XposedModule() {
         // 屏幕坐标（DTA 坐标系）。currentRectField 非空时优先用宿主维护的
         // 当前矩形（t3 entering 的实时位置），否则用窗口 bounds。
         //
-        // v264【C17 完整模糊覆盖扩大】用户反馈：C17 上前台窗口的模糊覆盖范围
+        // 【C17 完整模糊覆盖扩大】用户反馈：C17 上前台窗口的模糊覆盖范围
         // 太小，能明显看到「模糊返回」的边界。根因 —— C17（Android 17）的
         // entering（后台 activity）卡片在大半径动画下会抬升并放大到接近全屏，
         // 而 t2 路径此处取的是 `pbTargetBounds(target)`（**窗口 bounds**，仅
@@ -14090,7 +14090,7 @@ class CoSSplashModule : XposedModule() {
         // 远小于实际模糊需要覆盖的区域，边缘露出硬边。
         // 处置：C17 分支直接把 base 锁定为**全屏 displayMetrics**，配合下方
         // 的 `extraGrow = startRadius` 外扩，过渡带整体推出屏幕外，覆盖整个
-        // 可视区。C16 维持原逻辑（v393 曾错误同步全屏 base，v394 回滚）。
+        // 可视区。C16 维持原逻辑。
         val base = if (PB_ANDROID_17) {
             android.graphics.Rect(0, 0, dm.widthPixels, dm.heightPixels)
         } else {
@@ -14105,11 +14105,11 @@ class CoSSplashModule : XposedModule() {
             } ?: android.graphics.Rect(0, 0, dm.widthPixels, dm.heightPixels)
         }
         val feather = (PB_LAYER_BLUR_FEATHER_DP * dm.density).toInt()
-        // v259：按半径自适应层数 —— 大半径降为单层，消除多层 crop 阶差色块。
+        // 按半径自适应层数 —— 大半径降为单层，消除多层 crop 阶差色块。
         val steps = pbLayerStepsFor(startRadius)
         val arr = arrayOfNulls<android.view.SurfaceControl>(steps)
         var ok = 0
-        // v211：容器层 —— 3 个羽化层不再直接挂 DTA（scFront 4 个顶层 blur 超
+        // 容器层 —— 3 个羽化层不直接挂 DTA（scFront 4 个顶层 blur 超
         // ColorOS SF 同级 blur 数限制，最底下的主模糊 sc 被禁用，见 PbBlurState
         // 注释），改挂进这个无内容容器；容器的绝对 z 决定整组的位置。
         val mSetParent = pbBuilderSetParent
@@ -14120,19 +14120,19 @@ class CoSSplashModule : XposedModule() {
         val hostSc = runCatching {
             val hb = android.view.SurfaceControl.Builder()
                 .setName("CSE-PB-Blur-FrontHost")
-            // v256：displayId 现取（C17 原生同源），不再写死 0
+            // displayId 取自 C17 原生同源值，不写死 0
             attach.second.invoke(attach.first, displayId, hb)
             val h = hb.build()
             val htx = android.view.SurfaceControl.Transaction()
-            // v214：t3 分层模糊的层级改为 relative 锚系统背景色块 +1。
+            // t3 分层模糊的层级用 relative 锚系统背景色块 +1。
             // 用户反馈：绝对 z=100000（PB_BLUR_T3_Z）把整组压到 entering 卡片
             // 之上，重叠区把卡片内容也糊了 —— 视觉上「前台 task 的 blur 是
             // 单独的一个」。正确位置 = 卡片之下、背景色块之上：系统色块
             // back-animation-background 挂 DTA 且 z=-1（BackAnimationBackground
-            // 81 行 setLayer(-1)），锚它 +1 即落在 task 层之下（v203 的坑是
+            // 81 行 setLayer(-1)），锚它 +1 即落在 task 层之下（的坑是
             // 做成色块*子层*被 alpha 继承，这里是同 DTA 的 relative 兄弟层，
             // 无继承问题；同 DTA relative 已由 blur_t3_bg 锚壁纸 +1 验证可靠）。
-            // t2 不传锚点 → 维持绝对 z（v211 已认可的视觉）。
+            // t2 不传锚点 → 维持绝对 z。
             val anchor = anchorHostField?.let { ah ->
                 pbFieldOf(self, ah)?.get(self)
             }?.let { host ->
@@ -14153,11 +14153,11 @@ class CoSSplashModule : XposedModule() {
             pbLogPerEpoch("blur_fail_layer", "reason=create_host_exception")
             return false
         }
-        // v213 边缘轮廓修复：blur 在 crop 边缘有宽度≈半径的过渡带（采样窗口
+        // 边缘轮廓修复：blur 在 crop 边缘有宽度≈半径的过渡带（采样窗口
         // 越界被截断），只外扩羽化带（12dp）时半径一大过渡带就落在屏幕内，
         // 可见硬边轮廓（用户截图）。全屏 crop 追加整个半径即把过渡带整体推出
         // 屏幕外。
-        // v233：判据从 `mode == 1`（t2）放宽为**一律外扩** —— t3 分层模糊已改为
+        // 判据统一为**一律外扩** —— t3 分层模糊采用
         // 与 t2 同款的全屏 crop（见 pb_blur_t3_drag），同样需要推过渡带；
         // 仅当 crop 取自屏幕内局部矩形（旧 t3 entering 方案，已废弃）时不能外扩。
         // 分层模糊的 crop 现在无一例外都是全屏 → 恒外扩安全。
@@ -14170,7 +14170,7 @@ class CoSSplashModule : XposedModule() {
             arr[i] = runCatching {
                 val builder = android.view.SurfaceControl.Builder()
                     .setName("CSE-PB-Blur-Layer$i")
-                mSetParent.invoke(builder, hostSc)   // v211：挂容器，不直接挂 DTA
+                mSetParent.invoke(builder, hostSc)   // 挂容器，不直接挂 DTA
                 val s = builder.build()
                 val tx = android.view.SurfaceControl.Transaction()
                 // 同 parent（容器）内的相对排序：0..steps-1 即可
@@ -14187,7 +14187,7 @@ class CoSSplashModule : XposedModule() {
         }
         if (ok == 0) {
             // 全军覆没：容器也一并清掉，不留空壳
-            // v230：remove 必须 apply 才送达 SF，否则这个半成品容器永远留在屏幕上。
+            // remove 必须 apply 才送达 SF，否则这个半成品容器永远留在屏幕上。
             val m = pbTxRemove
             if (m != null) {
                 val tx = android.view.SurfaceControl.Transaction()
@@ -14199,28 +14199,28 @@ class CoSSplashModule : XposedModule() {
         }
         pbBlur.scFront = arr
         pbBlur.scFrontHost = hostSc
-        // v227：**层组指纹** —— 唯一 ID，创建/销毁成对打印。若有 ID 只出现在
-        // 创建日志、从未出现在销毁日志，那一组就是残留的真身（此前所有"删了
+        // **层组指纹** —— 唯一 ID，创建/销毁成对打印。若有 ID 只出现在
+        // 创建日志、从未出现在销毁日志，那一组就是残留的真身（所有"删了
         // 却没消失"的困惑都源于无法回答"到底哪一组没被回收"）。
         pbBlurSeqId++
         pbBlur.curSeqId = pbBlurSeqId
-        // v218：新层组在册（容器 + 每个羽化层），下次创建前 sweep 的淘汰依据
+        // 新层组在册（容器 + 每个羽化层），下次创建前 sweep 的淘汰依据
         pbRegistryAdd(hostSc)
         arr.forEach { pbRegistryAdd(it) }
-        pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // v218 新鲜度基准
+        pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // 新鲜度基准
         pbBlur.freshSkipCount = 0
-        pbBlur.layerLeash = layerLeashNow   // v222：分层幂等判据
+        pbBlur.layerLeash = layerLeashNow   // 分层幂等判据
         pbBlur.currentFront = startRadius
         pbBlur.cancelStartFront = 0
-        pbBlur.epoch++               // v213：层组重建 → 代数推进
-        // v226：新一轮层组诞生 → 换代。旧代数的层从此不再享受新鲜度保护。
+        pbBlur.epoch++               // 层组重建 → 代数推进
+        // 新一轮层组诞生 → 换代。旧代数的层不享受新鲜度保护。
         pbBlur.gen++
         pbBlur.genCreateAt = pbBlur.lastCreateAt
         pbBlur.targetDead = false
         pbBlurReaperHost = self
-        pbBlurArmWatchdog()          // v213：泄漏兜底
-        pbStartReaper("layer_create")   // v226：残留收割机（自驱，不依赖帧/回调）
-        // v215：把锚定结果打进日志 —— 用户反馈「层级没修好」时，看这条就
+        pbBlurArmWatchdog()          // 泄漏兜底
+        pbStartReaper("layer_create")   // 残留收割机（自驱，不依赖帧/回调）
+        // 把锚定结果打进日志 —— 用户反馈「层级没修好」时，看这条就
         // 能区分是 relative 锚没生效（fallback）还是生效了但视觉不符预期。
         val anchorState = if (anchorHostField != null) {
             val a = anchorHostField?.let { ah -> pbFieldOf(self, ah)?.get(self) }?.let { host ->
@@ -14240,16 +14240,16 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v226：**残留收割机**（reaper）。
+     * **残留收割机**（reaper）。
      *
-     * 为什么必须有它：v224 的"每帧检查 leash.isValid"看起来是确定性信号，其实
+     * 为什么必须有它：的"每帧检查 leash.isValid"看起来是确定性信号，其实
      * 有两个致命缺口 ——
      *   ① 它是**无记忆**的：帧循环一旦停（窗口被杀后宿主不再驱动 update/cancel
      *      帧），检查本身也就不再执行了，孤儿层反而永久逃逸；
      *   ② 它是**只看自己那一层**的：同 tick 内"删旧建新"后，被检查的是新层，
      *      而真正残留的旧层已经不在引用里。
      *
-     * 收割机改为**定时自驱**（不依赖任何帧/回调），每 100ms 检查一次，直到
+     * 收割机采用**定时自驱**（不依赖任何帧/回调），每 100ms 检查一次，直到
      * 连续 [REAPER_QUIET_TICKS] 次确认"无我方层存活"才自我终止。每次检查：
      *   - 用【独立于 pbBlur 引用】的 SF 层名前缀扫描，找出所有 CSE-PB-Blur*
      *     的存活层 —— 即使引用已被覆盖/丢失，孤儿也逃不掉；
@@ -14263,7 +14263,7 @@ class CoSSplashModule : XposedModule() {
         pbBlur.reaperQuiet = 0
         val step = object : Runnable {
             override fun run() {
-                // v278：**门控关闭时不能让收割机直接退出** —— 否则「先开总闸
+                // **门控关闭时不能让收割机直接退出** —— 否则「先开总闸
                 // （建了层）→ 再关总闸」这个顺序下，已存在的层永远没人清理，
                 // 背景被野层盖死 = t3 白屏。正确语义：门控只决定「要不要建新层」，
                 // **清理必须照跑**，直到确认无我方层存活（收敛）才终止。
@@ -14288,11 +14288,11 @@ class CoSSplashModule : XposedModule() {
                         runCatching { pbBlurRemove("reaper_leash_dead") }
                         runCatching { pbScrimRemove("reaper_leash_dead") }
                         pbBlur.lastCreateAt = keep
-                        // v218 注册表兜底：引用已丢但 SF 层还挂着的残留
+                        // 注册表兜底：引用已丢但 SF 层还挂着的残留
                         runCatching { pbRegistrySweep("reaper_leash_dead") }
                         runCatching { pbForceKillOrphans("reaper_leash_dead") }
                     }
-                    // v229：台账收割 —— **每拍都跑**（不只在 leash 死时）。
+                    // 台账收割 —— **每拍都跑**（不只在 leash 死时）。
                     // 它按"层是否还活着"清理，与窗口生死无关，因此能兜住
                     // 任何漏网的野层。这是防残留的最后一道闸。
                     runCatching { pbLedgerReap("reaper_tick") }
@@ -14330,7 +14330,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v226：目标 leash 是否已死。t2 用 closingTarget/enteringTarget 的 leash，
+     * 目标 leash 是否已死。t2 用 closingTarget/enteringTarget 的 leash，
      * t3 用 mClosingTarget/mEnteringTarget。两者都没有有效 leash 即视为该死。
      */
     private fun pbTargetLeashDead(): Boolean {
@@ -14351,7 +14351,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v226：SF 层名扫描 —— 用前缀找出所有仍在合成链上的我方层（引用丢了也能找到）。
+     * SF 层名扫描 —— 用前缀找出所有仍在合成链上的我方层（引用丢了也能找到）。
      * 依赖 SurfaceControl 的层名在 SF 侧可枚举；若不可用则静默降级为 false，
      * 不影响主链路（引用通道仍生效）。
      */
@@ -14364,18 +14364,18 @@ class CoSSplashModule : XposedModule() {
         }.getOrDefault(false)
     }
 
-    /** v229：台账里是否还有存活层（收割机的"是否干净"判据）。 */
+    /** 台账里是否还有存活层（收割机的"是否干净"判据）。 */
     private fun pbLedgerAnyAlive(): Boolean =
         pbBlurLedger.any { runCatching { it.isValid }.getOrDefault(false) }
 
     /**
-     * v226：强杀孤儿 —— 遍历注册表，把所有名字带 CSE-PB 前缀、且目标已死的层
+     * 强杀孤儿 —— 遍历注册表，把所有名字带 CSE-PB 前缀、且目标已死的层
      * 一次清光。这是"引用已丢失"场景的唯一出路。
      */
     private fun pbForceKillOrphans(reason: String) {
         runCatching {
             val scs = pbRegistryAliveWithPrefix("CSE-PB-")
-            // v230【致命修复】：remove 必须落在**同一个 Transaction 上并 apply()**，
+            // 【致命修复】：remove 必须落在**同一个 Transaction 上并 apply()**，
             // 否则指令不会提交给 SF —— 这才是"层删了却还在屏幕上"的真凶。
             val m = pbTxRemove
             if (m != null && scs.isNotEmpty()) {
@@ -14402,13 +14402,13 @@ class CoSSplashModule : XposedModule() {
     private fun pbLayerBlurFrame(screen: android.graphics.RectF?, radius: Int) {
         val arr = pbBlur.scFront ?: return
         val mSet = pbTxSetBlurRadius ?: return
-        // v226：保留 leash 检查作为**快速路径**（能立刻发现就立刻删），但不再
+        // 保留 leash 检查作为**快速路径**（能立刻发现就立刻删），但不
         // 把它当唯一防线 —— 它是无记忆的（帧停即失效）且只看当前引用（同 tick
         // 重建后检查的是新层、残留的旧层已逃逸）。真正的兜底是 pbStartReaper：
         // 定时自驱、按"目标窗口是否已死"判定、且跨引用扫描。
-        // v230【修复 bug③「回落打断时窗口不再同步模糊」】：
+        // 【修复 bug③「回落打断时窗口不再同步模糊」】：
         //
-        // v226 的快速路径用**单个** `pbBlur.layerLeash.isValid` 判死 —— 太激进。
+        // 的快速路径用**单个** `pbBlur.layerLeash.isValid` 判死 —— 太激进。
         // t2 回落（cancel）期间 closing 窗口正在被系统归位，其 leash 经常已被
         // reparent/release（isValid==false），但**窗口并没有消失**（它正在动画
         // 回到原位）。此时每帧判定"leash 死了" → 立刻 pbBlurRemove 删掉分层层
@@ -14428,13 +14428,13 @@ class CoSSplashModule : XposedModule() {
             pbStartReaper("leash_dead")   // 确保后续也不复活
             return
         }
-        // v226：目标已死则**拒绝续命** —— 任何迟到的帧都不许再给孤儿层写 crop。
+        // 目标已死则**拒绝续命** —— 任何迟到的帧都不许再给孤儿层写 crop。
         if (pbBlur.targetDead) return
-        // v215：撤销 v214 的「帧活跃续期」。实测（用户对照：关分层防呆完好、
-        // 开分层立即失效）+ v213 日志（09:27:15-23 打断后系统仍以 ~1.5s 心跳
+        // 撤销 的「帧活跃续期」。实测（用户对照：关分层防呆完好、
+        // 开分层立即失效）+ 日志（09:27:15-23 打断后系统仍以 ~1.5s 心跳
         // 驱动 updateGestureBackProgress/cancel 帧）——打断后帧不会停，每帧
         // re-arm 把看门狗 deadline 无限顺延 = 永不触发 = 泄漏层永远删不掉。
-        // 回归 v213 固定 8s（日志验证过 safety_timeout 可正常清理）。
+        // 回归 固定 8s（日志验证过 safety_timeout 可正常清理）。
         val r = radius.coerceAtLeast(0)
         pbBlur.currentFront = r
         // v264b【C17 模糊覆盖】拖拽帧同样要把 crop 撑到**全屏** —— 创建时
@@ -14442,7 +14442,7 @@ class CoSSplashModule : XposedModule() {
         // 传来的 `screen`（= fCurrentClosing，**closing 窗口矩形**）做 base 覆盖
         // 回去，导致创建时的全屏设置被逐帧撤销 → 用户看到的"模糊区还是太小"。
         // C17 分支强制忽略 screen、一律取全屏；C16 维持原逻辑
-        //（v393 曾错误同步，v394 回滚 —— 该同步会使 C16 动画失效）。
+        //。
         val base = if (PB_ANDROID_17) {
             android.graphics.Rect(
                 0, 0,
@@ -14459,10 +14459,10 @@ class CoSSplashModule : XposedModule() {
             android.content.res.Resources.getSystem().displayMetrics.density).toInt()
         runCatching {
             val tx = android.view.SurfaceControl.Transaction()
-            // v213：与创建时同款 —— 全屏 crop 追加当前半径（过渡带推出屏幕外）。
-            // v233：判据放宽为恒外扩（t3 分层已改全屏 crop，同 t2）。
+            // 与创建时同款 —— 全屏 crop 追加当前半径（过渡带推出屏幕外）。
+            // 判据放宽为恒外扩（t3 分层已改全屏 crop，同 t2）。
             val extraGrow = r
-            // v259：层数取实际数组长度（大半径时已降为 1 层，羽化步长同源）。
+            // 层数取实际数组长度（大半径时已降为 1 层，羽化步长同源）。
             val steps = arr.size
             for (i in arr.indices) {
                 val sc = arr[i] ?: continue
@@ -14483,14 +14483,14 @@ class CoSSplashModule : XposedModule() {
     private fun pbLayerBlurApply(radius: Int) = pbLayerBlurFrame(null, radius)
 
     /**
-     * v221：把主模糊半径归零但**不删层**。用于回落结束 —— 视觉上模糊消失，
+     * 把主模糊半径归零但**不删层**。用于回落结束 —— 视觉上模糊消失，
      * 层保留给系统的 finish/post_commit_end 统一销毁（避免"删了又建"交错）。
      */
     private fun pbBlurApply0() {
         val sc = pbBlur.sc ?: return
         if (!sc.isValid) return
         pbBlur.current = 0
-        // v230：半径归零必须落在事务上并 apply，否则"视觉上模糊消失"并不成立。
+        // 半径归零必须落在事务上并 apply，否则"视觉上模糊消失"并不成立。
         pbTxSetBlurRadius?.let { m ->
             val tx = android.view.SurfaceControl.Transaction()
             runCatching { m.invoke(tx, sc, 0) }
@@ -14499,7 +14499,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v213 安全看门狗：层组创建后武装，8s 内任何销毁路径失灵（动画被系统
+     * 安全看门狗：层组创建后武装，8s 内任何销毁路径失灵（动画被系统
      * 丢弃、快速连续手势时序丢失、截屏/强制跳转打断）都会在此强杀 —— 屏幕最多糊 8s。
      * 正常销毁（pbBlurRemove）第一时间拆除。
      */
@@ -14508,11 +14508,11 @@ class CoSSplashModule : XposedModule() {
         val r = object : Runnable {
             override fun run() {
                 runCatching {
-                    // v467：手指仍按在屏上（拉出返回指示器不松手停留）→ 不杀层，
+                    // 手指仍按在屏上（拉出返回指示器不松手停留）→ 不杀层，
                     // 顺延一轮再查。层此刻是用户正盯着的活动画的一部分，强杀 =
                     // 用户反馈的「停留超 10s 模糊和背景层被销毁」。顺延有总上限
                     // （自 onBackStarted 起算），结束事件丢失时最多多糊 2 分钟，
-                    // 不会重演 v215 的无限顺延泄漏。
+                    // 不会重演 的无限顺延泄漏。
                     if (pbGestureLive &&
                         pbGestureStartedAtMs > 0 &&
                         android.os.SystemClock.elapsedRealtime() - pbGestureStartedAtMs <
@@ -14540,21 +14540,21 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v218 blur 层注册表（用户方案：blur 上限=1 组，生成新的就把旧的强制
+     * blur 层注册表（用户方案：blur 上限=1 组，生成新的就把旧的强制
      * 销毁）。所有自建 SC（主模糊/背景/分层/容器/遮罩）都在册；任何一次
      * 新的创建动作之前先 sweep —— 把注册表里**不属于当前活跃引用**的旧层
      * 全部 tx.remove。
      *
      * 为什么需要：泄漏的本质是"引用丢失但 SF 层还在"——时序竞态（迟到的
      * finishAnimation、跨线程的归位 runnable、被系统丢弃的回调链）防不胜
-     * 防（v213-v217 四版守卫+看门狗仍未根绝），但**无论哪条路径泄漏，残留
+     * 防，但**无论哪条路径泄漏，残留
      * 层都会留在注册表里**；下一次创建时无条件清场 → 连续预返回不再积累
      * 模糊层，最坏情况 = 残留存活到下一次手势开始。
      */
     private val pbBlurRegistry = java.util.concurrent.CopyOnWriteArrayList<android.view.SurfaceControl>()
 
     /**
-     * v229：永久台账 —— 与 pbBlurRegistry 不同，它**只为排查与兜底存在**：
+     * 永久台账 —— 与 pbBlurRegistry 不同，它**只为排查与兜底存在**：
      * 创建即入册，只在层已死或明确强杀后剔除，不参与常规 sweep 的 keep/remove
      * 判定。用于兜住"引用和注册表两条线都断了"的野层。
      */
@@ -14563,7 +14563,7 @@ class CoSSplashModule : XposedModule() {
     private fun pbRegistryAdd(sc: android.view.SurfaceControl?) {
         if (sc != null && sc.isValid) {
             pbBlurRegistry.add(sc)
-            // v229：**永久台账** —— 一经创建就永不主动移除，只在到期清理时
+            // **永久台账** —— 一经创建就永不主动移除，只在到期清理时
             // 逐条核查 isValid 并剔除。它是我方层的最后一条踪迹：即使引用被
             // 覆盖、注册表被 sweep 出册，只要层还活着，这里就一定找得到。
             pbBlurLedger.add(sc)
@@ -14571,7 +14571,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v229：台账收割 —— 遍历永久台账，把所有**仍然存活**的层强制删除。
+     * 台账收割 —— 遍历永久台账，把所有**仍然存活**的层强制删除。
      * 这是"删了却没消失"的终极兜底：无论层从哪条路径逃逸（引用丢失 /
      * 出册过早 / SF 异步拒绝），只要它还在合成链上，这里都能清掉。
      */
@@ -14609,11 +14609,11 @@ class CoSSplashModule : XposedModule() {
         if (sc != null) pbBlurRegistry.remove(sc)
     }
 
-    /** v226：注册表里是否还有任意存活层（引用丢失场景的兜底存活判定）。 */
+    /** 注册表里是否还有任意存活层（引用丢失场景的兜底存活判定）。 */
     private fun pbRegistryAnyAlive(prefix: String): Boolean =
         pbBlurRegistry.any { it.isValid }
 
-    /** v226：取出注册表里所有仍存活的层（供孤儿强杀）。 */
+    /** 取出注册表里所有仍存活的层（供孤儿强杀）。 */
     private fun pbRegistryAliveWithPrefix(prefix: String): List<android.view.SurfaceControl> =
         pbBlurRegistry.filter { it.isValid }
 
@@ -14627,7 +14627,7 @@ class CoSSplashModule : XposedModule() {
         pbScrimSc?.let { keep.add(it) }
         val it = pbBlurRegistry.iterator()
         var removed = 0
-        // v230：remove 统一落在同一事务并 apply（原先 new 完即丢 = 空操作）。
+        // remove 统一落在同一事务并 apply（new 完即丢会成空操作）。
         val m = pbTxRemove
         val tx = android.view.SurfaceControl.Transaction()
         while (it.hasNext()) {
@@ -14649,13 +14649,13 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v217 回落复用守卫：回落动画尚未结束（mIsCancel=true 或回落弹簧还在跑）
+     * 回落复用守卫：回落动画尚未结束（mIsCancel=true 或回落弹簧还在跑）
      * 时用户重新拉出手势 —— 新动画的 ensureScrimLayer/onBackStarted 到来，
      * 而回落弹簧 EndListener（ext lambda$3，以 mIsCancel 为闸门）即将：
      *   ① 同步触发 finishAnimation()（闸门未开时），或
      *   ② post 出宿主 mFinishAnimation runnable（Handler 队列里排队）。
      * 任一到达都会 release 新动画的 leashes/targets + 归位窗口 —— 实测
-     * （v216 日志 10:52:15）新层组建立 15ms 后即被强杀：闪一下模糊、窗口
+     * 新层组建立 15ms 后即被强杀：闪一下模糊、窗口
      * 不动、遮罩/色块残留成黑屏。
      * 处置：复位闸门 → cancel 回落弹簧 → removeCallbacks 排队中的归位
      * runnable —— 迟到的 finish 被彻底解除，新手势从干净状态接管。
@@ -14669,10 +14669,10 @@ class CoSSplashModule : XposedModule() {
         val springRunning = spring?.let {
             runCatching { it.javaClass.getMethod("isRunning").invoke(it) as? Boolean }.getOrNull()
         } ?: false
-        // 条件 B（v217 实测主路径）：回落**刚结束**的窗口内重拉 —— 弹簧已
+        // 条件 B：回落**刚结束**的窗口内重拉 —— 弹簧已
         // End、ext#finishAnimation 也已跑完（方法体把 mIsCancel 复位了，
         // 条件 A 的两个信号全是 false），但宿主归位 runnable 还在队列里
-        // （v216 日志 10:52:15：新层组建立 15ms 后被它杀掉）。回落型的归位
+        // 。回落型的归位
         // 必须让路；commit 型（mRealInvoked=true）的归位承担 finishCallback
         // 回调，绝不能移除。
         val recentFallBack = !pbBlur.extFinishReal &&
@@ -14700,16 +14700,16 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v227：**SF 视角探针** —— 直接问 SurfaceControl 要层名，验证"我方引用已清空"
+     * **SF 视角探针** —— 直接问 SurfaceControl 要层名，验证"我方引用已清空"
      * 与"SF 里层是否真的没了"是否一致。
      *
      * 用户反馈"层还在"，而 stillAlive=0；二者只能有一个是真的。用 getName()
      * 把注册表里每个层的实际名字逐个打出来，配合 seq 就能定位到底哪一组活着。
      */
     /**
-     * v232：**诊断日志归口** —— pbProbeLayers 是纯探针（v227 加的自检输出），
+     * **诊断日志归口** —— pbProbeLayers 是纯探针，
      * 其失败分支改回 INFO，使它与成功分支一样受「详细日志」开关（detailed_log）
-     * 控制。此前的 WARN 会绕过开关、在关闭详细日志时仍然刷屏。
+     * 控制。用 WARN 会绕过开关、在关闭详细日志时仍然刷屏。
      */
     private fun pbProbeLayers(tag: String) {
         runCatching {
@@ -14733,34 +14733,34 @@ class CoSSplashModule : XposedModule() {
 
     /** 销毁模糊控件：取消进行中动画 + transaction.remove + 复位状态。 */
     private fun pbBlurRemove(reason: String) {
-        // v227：**自检**。八小时未能修复的第一个可疑点：pbTxRemove 是反射
+        // **自检**。八小时未能修复的第一个可疑点：pbTxRemove 是反射
         // 解析的 hidden API，若在 ColorOS 16 上签名变化/被改名，解析会静默
         // 失败（getOrNull），于是所有"销毁"都是空操作 —— 日志里能看到
         // pb_blur_destroy 正常打印（那只是我们自己的日志），但 SF 层纹丝不动。
         // 这条一次性日志直接把真相摆出来。
         pbLogTxCapability()
-        // v218 新鲜度保护：finish 类销毁若发生在层组创建后 100ms 内，判定为
-        // "迟到的归位 finish 杀了新动画的层"（闪模糊根因：v217 日志 11:09:05
-        // create 后 13ms 被 reason=finish 强杀、v216 是 15ms；而正常 finish
+        // 新鲜度保护：finish 类销毁若发生在层组创建后 100ms 内，判定为
+        // "迟到的归位 finish 杀了新动画的层"（闪模糊根因：日志 11:09:05
+        // create 后 13ms 被 reason=finish 强杀、是 15ms；而正常 finish
         // 前必有拖拽/弹簧过程，距创建 >100ms）。跳过删除、保留引用 —— 新动画
         // 继续用这层，后续正常路径（commit_end/cancel_end/看门狗/下次 sweep）
         // 负责销毁。非 finish 类（safety_timeout/sweep/recreate/自驱 end）
         // 是明确意图的清理，不受限。
         //
-        // v219 扩展：cancel 类销毁同样纳入保护。v218 日志铁证（11:40:13.470
+        // 扩展：cancel 类销毁同样纳入保护。日志铁证（11:40:13.470
         // → .472）：回落动画被新手势打断的瞬间，cancel 回调里 pbBlur.current
         // 已衰到 0 → 误判"回落结束"删层；而同一个 tick 里 pbBlurSetup 又建了
         // 新层组 —— 删/建同 tick 交错 = 新层组挂的 leash 已被系统 release →
         // 孤儿层（黑屏）+ pbBlur.sc 残留非空 → 幂等门永久锁死（之后再也不建）。
         if (reason.startsWith("finish") || reason.startsWith("cancel")) {
             val age = android.os.SystemClock.elapsedRealtime() - pbBlur.lastCreateAt
-            // v223：WM 已直接结束本轮动画（Runner.onAnimationCancelled）——
+            // WM 已直接结束本轮动画（Runner.onAnimationCancelled）——
             // 窗口已死/leash 已 release，此刻的层必然是孤儿，**必须立刻删**。
             // 新鲜度保护的本意是"别杀新动画刚建的层"，但 WM 取消意味着
             // 已经被杀的窗口，其上的层没有存活意义（用户：残留模糊块的成因）。
             val wmJustCancelled = pbBlur.wmCancelled &&
                 android.os.SystemClock.elapsedRealtime() - pbBlur.wmCancelledAt in 0..600L
-            // v226：**目标窗口已死 → 新鲜度保护一律不适用**。
+            // **目标窗口已死 → 新鲜度保护一律不适用**。
             // 13:28:21 铁证：同 tick 删旧建新把 lastCreateAt 刷成新值（age=12ms），
             // 紧接着本应杀掉残留的 finish 类销毁被 skip_fresh 拦下 → 孤儿层留活。
             // targetDead 由收割机/leash 检查置位，与创建时刻无关，因此拦不住。
@@ -14795,10 +14795,10 @@ class CoSSplashModule : XposedModule() {
         pbBlur.cancelStartFront = 0
         pbBlur.freshSkipCount = 0
         pbBlur.layerLeash = null
-        // v224：本轮已结束，后续任何重入都不再被旧的幂等判据拦住。
+        // 本轮已结束，后续任何重入都不再被旧的幂等判据拦住。
         pbScrimLeash = null
         val hadFront = scFront?.any { it != null } ?: false
-        // v230【致命修复】：此前三处 remove 各自 new 一个 Transaction() 且**从不
+        // 【致命修复】：三处 remove 共用事务，各自 new Transaction() 则**从不
         // apply()** —— 指令只写进了临时对象，随对象一起被 GC，从未提交给 SF。
         // 客户端 SurfaceControl 随后因引用丢失 isValid→false，于是日志打出
         // "front=true host=true removeM=true stillAlive=0" 的"一切正常"假象，
@@ -14813,7 +14813,7 @@ class CoSSplashModule : XposedModule() {
                 rmCount++
             }
         }
-        // v211：容器层随子层一起 remove（幂等）
+        // 容器层随子层一起 remove（幂等）
         if (scFrontHost != null && mRemove != null) {
             runCatching { mRemove.invoke(txRm, scFrontHost) }
             rmCount++
@@ -14832,8 +14832,8 @@ class CoSSplashModule : XposedModule() {
             pbRegistryForget(scBg)
             pbRegistryForget(scFrontHost)
             scFront?.forEach { pbRegistryForget(it) }
-            // v227：**销毁后复核** —— remove 已 apply 提交 SF；客户端 isValid 会
-            // 在 release 后立即翻 false，故 isValid 不足以证明 SF 已删。v230 起
+            // **销毁后复核** —— remove 已 apply 提交 SF；客户端 isValid 会
+            // 在 release 后立即翻 false，故 isValid 不足以证明 SF 已删。
             // remove 一定随事务送达（rmCount 即送达条数），保留 stillAlive 仅作
             // "客户端对象是否仍被引用"的旁证。
             val stillAlive = runCatching {
@@ -14851,41 +14851,41 @@ class CoSSplashModule : XposedModule() {
                     "removeM=${pbTxRemove != null} removed=$rmCount applied=${rmCount > 0} " +
                     "stillAlive=$stillAlive"
             )
-            // v227：销毁后立刻把注册表里剩余层的真实名字打出来 —— 若这里仍有
+            // 销毁后立刻把注册表里剩余层的真实名字打出来 —— 若这里仍有
             // "CSE-PB-*" 条目且 isValid=true，那它就是残留的真身。
-            // v230：改成**每次都打**（此前仅 stillAlive>0 才打，而 isValid 在
+            // **每次都打**（仅 stillAlive>0 才打会漏，而 isValid 在
             // release 后立即翻 false → 探针几乎从不触发，"看不见真相"）。
             pbProbeLayers("after_destroy_$reason")
         }
     }
 
     // ------------------------------------------------------------------
-    // K6_pb_scrim —— 自建黑色遮罩（v205）
+    // K6_pb_scrim —— 自建黑色遮罩
     // ------------------------------------------------------------------
     // 现象：type=2 预返回拖拽全程看不到原生 scrim，收尾动画才冒出来。
-    // 根因与 t3 的 v201「糊反了」同源：原生 scrim 用
+    // 根因与 t3 的 「糊反了」同源：原生 scrim 用
     //   setRelativeLayer(scrimLayer, closingTarget.leash, -1)
     // 锚在任务 leash 上，而本机过渡期间 leash 会被 Shell/WM 反复 reparent，
     // relative 锚点跨 parent 链即失效 → scrim 沉到 display area 底部，被
     // 上一级 activity（全屏不透明）整个盖住；收尾阶段层级重排才重新露出。
     // （同一个病也解释了原生 scrim 在 t3 拖拽期不显示。）
     //
-    // 修复：不修原生那层，改为**自建一层遮罩挂在 entering leash 子层**：
+    // 不修原生那层，而是**自建一层遮罩挂在 entering leash 子层**：
     //  - 子层必然在父层（上一级 activity）内容之上 → 拖拽期就能看见；
     //  - entering leash 整体在 closing（前台卡片）之下 → 卡片不被遮住；
-    //  - 层级由父子关系锁死，不再依赖 relative（v202 已验证这套最可靠）；
+    //  - 层级由父子关系锁死，不依赖 relative；
     //  - 位置天然在模糊层之上（模糊层若沉底则在 entering 之下）→ 遮罩本身
     //    不参与模糊，符合规格「scrim 在模糊层上、不参与模糊」。
     // 自建后把原生 scrim 的 alpha 压 0，避免两层叠加发黑；自建失败则不压
     // （宁可维持现状也不要把遮罩弄丢）。
     // crop 用 entering 局部坐标 (0,0,W,H)，继承 entering 逐帧变换自动跟随。
     //
-    // v207（回退）：v206 加的「scrim 不透明度自定义」整体删除 —— 实机上仍有问题，
+    // （回退）：加的「scrim 不透明度自定义」整体删除 —— 实机上仍有问题，
     //   且这点收益不抵它带来的复杂度：设置项 / 常量 / ConfigStore / UI / 两套
     //   字符串全部移除，遮罩浓度回到**系统原生值**（maxScrimAlpha，深色 0.8、
     //   浅色 0.2）。type=3 那一整套也一并回退（自建层、Ext#applyTransaction
     //   收口、收尾/回落驱动），它本来只是为自定义服务的，t3 原生没报错。
-    //   保留的只有 v205 的 bug 修复本身：t2 拖拽期遮罩不可见。
+    //   保留的只有 的 bug 修复本身：t2 拖拽期遮罩不可见。
     // ------------------------------------------------------------------
 
     /** 自建遮罩层（同一时刻至多一条手势，故单例足够）。 */
@@ -14896,42 +14896,42 @@ class CoSSplashModule : XposedModule() {
     @Volatile
     private var pbScrimNative: android.view.SurfaceControl? = null
 
-    /** v218：自建遮罩创建时刻（elapsedRealtime）—— finish 类销毁的新鲜度基准。 */
+    /** 自建遮罩创建时刻（elapsedRealtime）—— finish 类销毁的新鲜度基准。 */
     @Volatile
     private var pbScrimCreateAt: Long = 0
 
-    /** v233：自建遮罩最近一次被写入的 alpha（诊断"scrim 硬切"用）。 */
+    /** 自建遮罩最近一次被写入的 alpha（诊断"scrim 硬切"用）。 */
     @Volatile
     private var pbScrimLastAlpha: Float = -1f
 
-    /** v222：自建遮罩挂载的 entering leash（同轮重建的幂等判据）。 */
+    /** 自建遮罩挂载的 entering leash（同轮重建的幂等判据）。 */
     @Volatile
     private var pbScrimLeash: android.view.SurfaceControl? = null
 
     /**
-     * v235：自建遮罩的**独立淡出自驱动画**。
+     * 自建遮罩的**独立淡出自驱动画**。
      *
-     * 为什么必须独立：此前遮罩的淡出完全搭在「自驱收尾动画」的 pbRenderFrame
+     * 为什么必须独立：遮罩的淡出不能搭在「自驱收尾动画」的 pbRenderFrame
      * 逐帧包络上；而"所有模糊都关闭"时（PB_BG_BLUR=0）收尾链路上多个以
      * `pbBlur.mode`/`pbBlur.sc` 为门控的 hook 会早退，加上 ColorOS 上
      * Runner.onAnimationCancelled（wm_cancel）在快速连续预返回时高频触发 ——
      * 遮罩在 alpha 仍为满值时被 pbScrimRemove **直删** = 用户看到的"硬切"。
      *
-     * 修法：销毁遮罩时若剩余 alpha 仍显著（> 0.02），不再直删，而是跑一段
+     * 销毁遮罩时若剩余 alpha 仍显著（> 0.02），不直删，而是跑一段
      * 短促的 alpha→0 自驱动画（独立事务写层），动画结束再真正 remove。
      * 全程只依赖遮罩自身的存在，与模糊层是否建立**彻底解耦**。
      */
     @Volatile
     private var pbScrimFadeAnim: android.animation.ValueAnimator? = null
 
-    /** v235：遮罩淡出时长（ms）—— 短促到不拖慢返回，又足够消除硬切。 */
+    /** 遮罩淡出时长（ms）—— 短促到不拖慢返回，又足够消除硬切。 */
     private val PB_SCRIM_FADE_MS = 160L
 
     /**
      * 系统的遮罩峰值（maxScrimAlpha：深色 0.8 / 浅色 0.2）。
      *
-     * v237：改为**带回退缓存** —— 读得到就用实读值并记入缓存；读不到（字段
-     * 缺失/时序未就绪，v234 日志里有 7 例退到 0.5 的"遮罩突然变深"）优先
+     * 采用**带回退缓存** —— 读得到就用实读值并记入缓存；读不到（字段
+     * 缺失/时序未就绪，日志里有 7 例退到 0.5 的"遮罩突然变深"）优先
      * 沿用上一次成功的实读值，仍无则退 0.5f（宁可给中间值，也不要 0）。
      */
     @Volatile
@@ -14950,7 +14950,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v238：**逐帧压制原生 scrim 层** —— 修「scrim 之上还盖着一层暗色遮罩」。
+     * **逐帧压制原生 scrim 层** —— 修「scrim 之上还盖着一层暗色遮罩」。
      *
      * 根因：ColorOS 的原生 `CrossActivityBackAnimation.scrimLayer`（黑、opaque=false、
      * 挂在 closingLeash 之下 -1 层）**不只是建层时写一次 alpha**：
@@ -14962,7 +14962,7 @@ class CoSSplashModule : XposedModule() {
      *     → `mTransaction.setAlpha(scrimLayer, ...)`；
      *   - `ensureScrimLayer()` 内部本身也 `setAlpha(scrimLayer, maxScrimAlpha)`。
      *
-     * 我方 v206 起只在 `pbScrimCreate` **建层那一刻**压过一次 alpha=0（`pbScrimNative`），
+     * 我方 只在 `pbScrimCreate` **建层那一刻**压过一次 alpha=0（`pbScrimNative`），
      * 之后原生每次 `applyTransaction()` 都会把这层重新点亮 —— 于是屏幕上同时存在
      * 「自建 CSE-PB-Scrim（按我们的包络淡入淡出）」+「原生 scrimLayer（按原生包络
      * 常驻发暗）」，观感就是"我们的 scrim 正常，但另外有层暗色遮罩压在上面"。
@@ -15028,25 +15028,25 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    /** v238：原生 scrim 层逐帧压制日志去重（每宿主一次）。 */
+    /** 原生 scrim 层逐帧压制日志去重（每宿主一次）。 */
     private val pbScrimNativeMuteLogged =
         java.util.Collections.synchronizedSet(HashSet<Int>())
 
     // ------------------------------------------------------------------
-    // v302【跨 activity 背景垫底】照跨 task（K5）同款语义给 t2 动画铺背景。
+    // 【跨 activity 背景垫底】照跨 task（K5）同款语义给 t2 动画铺背景。
 
     /**
      * 建自建遮罩（仅 type=2）。成功返回 true。
      * entering leash 拿不到 / 层创建失败 → false（静默，日志去重）。
      *
-     * v306【挂载重构】：
-     *  - 挂 **TDA（DisplayArea）**，不随 entering leash 的 0.9 缩放（v303 沉沙）；
+     * 【挂载重构】：
+     *  - 挂 **TDA（DisplayArea）**，不随 entering leash 的 0.9 缩放；
      *  - `setRelativeLayer(closingLeash, +1)` —— closing 与 DTA 同 parent，
-     *    relative 合法有效（v307 修正：锚 entering 会跨 parent 沉底，v195 实测）；
+     *    relative 合法有效；
      *    位置在 closing 之上一级 = 压过 entering 卡片与其余一切，全屏 crop，
      *    与 AOSP「整个屏幕渐暗」的预返回观感一致；
      *  - 颜色由「颜色模式」驱动（自定义色 / 壁纸主色，回落黑）；
-     *  - 初始 alpha = 0（v308 防建层瞬间闪烁），后续每帧由 pbRenderFrame
+     *  - 初始 alpha = 0，后续每帧由 pbRenderFrame
      *    写原生包络（拖拽恒满 / 收尾渐隐 / 回落回卷；不透明度调节已移除，
      *    alpha 曲线与纯 AOSP 一致）。
      *  - 建成功后原生 scrim 层（字段 scrimLayer）压 alpha=0，避免两层叠加。
@@ -15058,13 +15058,13 @@ class CoSSplashModule : XposedModule() {
             pbLogOnce("scrim_fail_$tag", "reason=no_color_or_show_method")
             return false
         }
-        // v235：新建遮罩前停掉可能仍在跑的旧遮罩淡出，避免它回删新层。
+        // 新建遮罩前停掉可能仍在跑的旧遮罩淡出，避免它回删新层。
         pbScrimFadeCancel()
         val leashNow = runCatching {
             val entering = pbFieldOf(self, "enteringTarget")?.get(self) ?: return@runCatching null
             pbFieldOf(entering, "leash")?.get(entering) as? android.view.SurfaceControl
         }.getOrNull()
-        // v225：leash 状态复用门 —— 同轮 ensureScrimLayer 重入时，若旧遮罩
+        // leash 状态复用门 —— 同轮 ensureScrimLayer 重入时，若旧遮罩
         // 还活且锚定的 entering leash 仍有效，直接复用，避免"删旧建新"。
         // pbScrimLeash 在 finishAnimation / 新手势开始时会被清空，不会跨轮误复用。
         val cachedScrimLeash = pbScrimLeash
@@ -15084,7 +15084,7 @@ class CoSSplashModule : XposedModule() {
             pbLogOnce("scrim_fail_$tag", "reason=no_entering_leash")
             return false
         }
-        // v307：closing leash —— relative 锚点（entering 跨 parent 会沉底，见下）
+        // closing leash —— relative 锚点（entering 跨 parent 会沉底，见下）
         val closing = pbFieldOf(self, "closingTarget")?.get(self)
         val closingLeash = closing?.let { pbFieldOf(it, "leash")?.get(it) }
             as? android.view.SurfaceControl
@@ -15092,7 +15092,7 @@ class CoSSplashModule : XposedModule() {
             pbLogOnce("scrim_fail_$tag", "reason=no_closing_leash")
             return false
         }
-        // v308：初始 alpha = 0 —— 建层时机（ensureScrimLayer，手势刚触发、
+        // 初始 alpha = 0 —— 建层时机（ensureScrimLayer，手势刚触发、
         // progress=0）原生 scrim 尚为 0，若此刻就给峰值会「莫名闪一下」；
         // 随后每个拖拽/收尾帧都会把包络值写进来，观感零差异。
         val alpha = 0f
@@ -15102,7 +15102,7 @@ class CoSSplashModule : XposedModule() {
             val builder = android.view.SurfaceControl.Builder()
                 .setName("CSE-PB-Scrim")
             pbBuilderSetColorLayer?.let { m -> runCatching { m.invoke(builder) } }
-            // v306：挂 TDA（照 K5 壁纸 / pbBlurSetup 同源取法）
+            // 挂 TDA（照 K5 壁纸 / pbBlurSetup 同源取法）
             val (organizer, mAttach) = pbDtaAttachOf(self, "rootTaskDisplayAreaOrganizer")
                 ?: run {
                     pbLogOnce("scrim_fail_$tag", "reason=no_dta_organizer")
@@ -15113,7 +15113,7 @@ class CoSSplashModule : XposedModule() {
             val sc = builder.build()
             val tx = android.view.SurfaceControl.Transaction()
             tx.setCrop(sc, crop)
-            // v353：遮罩颜色**严格遵守 AOSP 源码规范 —— 恒定纯黑**。
+            // 遮罩颜色**严格遵守 AOSP 源码规范 —— 恒定纯黑**。
             //
             // AOSP `CrossActivityBackAnimation#ensureScrimLayer()` 的事实：
             //     mScrimLayer = new SurfaceControl.Builder()
@@ -15126,15 +15126,15 @@ class CoSSplashModule : XposedModule() {
             //   即：颜色恒为 RGB(0,0,0)，**深浅模式的差异只体现在 alpha 峰值**
             //   （`maxScrimAlpha`：深色主题 0.8 / 浅色主题 0.2），不体现在颜色上。
             //
-            //   v310 曾改成「壁纸主色 → 取不到回退纯黑」，与 AOSP 规范不符，且
+            //   曾改成「壁纸主色 → 取不到回退纯黑」，与 AOSP 规范不符，且
             //   壁纸取色失败/壁纸本身偏暗时整层就是纯黑不透明 —— 这正是用户反馈
             //   「遮罩完全变成黑色（无论是否开启深色模式）」的来源。现按用户要求
             //   回归 AOSP：颜色固定黑，深浅交给原生 maxScrimAlpha 的 alpha 包络。
             runCatching { mSetColor.invoke(tx, sc, floatArrayOf(0f, 0f, 0f)) }
             tx.setAlpha(sc, alpha)
             mShow.invoke(tx, sc)
-            // v307【锚点修正】：relative 必须锚 **closing leash**（+1）。
-            // v306 曾锚 entering leash —— v195 实测结论：entering 的 parent 链
+            // 【锚点修正】：relative 必须锚 **closing leash**（+1）。
+            // 曾锚 entering leash —— 实测结论：entering 的 parent 链
             // 与 DTA 不同，跨 parent 的 relative 会静默失效沉底 → 我方 scrim
             // 全程不可见（用户看到的一直是没被压住的原生 scrim）。closing 才是
             // 与 DTA 同 parent 的合法锚点（pbBlurCreate 同款长期验证稳定）。
@@ -15148,7 +15148,7 @@ class CoSSplashModule : XposedModule() {
                 // 兜底：绝对高层（取不到 relative API 时尽量压过默认层）
                 runCatching { tx.setLayer(sc, PB_SCRIM_Z) }
             }
-            // 原生层压 0，避免两层叠加（v354：回退 v353 的 hide，仅 alpha=0）
+            // 原生层压 0，避免两层叠加（回退 的 hide，仅 alpha=0）
             val nat = pbFieldOf(self, "scrimLayer")?.get(self)
                 as? android.view.SurfaceControl
             if (nat != null && nat.isValid) {
@@ -15156,8 +15156,8 @@ class CoSSplashModule : XposedModule() {
                 pbScrimNative = nat
             }
             tx.apply()
-            // v218：即将覆盖引用 → 旧遮罩拆除并出册（覆盖即淘汰，上限=1 层）
-            // v230：remove 必须 apply 才送达 SF（原先 new 完就丢 = 旧遮罩永远
+            // 即将覆盖引用 → 旧遮罩拆除并出册（覆盖即淘汰，上限=1 层）
+            // remove 必须 apply 才送达 SF（new 完就丢会让旧遮罩永远
             // 留在屏幕上，每次都叠加一层，最终整屏泛黑）。
             pbScrimSc?.let { old ->
                 pbTxRemove?.let { m ->
@@ -15169,8 +15169,8 @@ class CoSSplashModule : XposedModule() {
             pbRegistryForget(pbScrimSc)
             pbScrimSc = sc
             pbRegistryAdd(sc)
-            pbScrimLeash = leashNow   // v222：幂等判据
-            pbScrimCreateAt = android.os.SystemClock.elapsedRealtime()   // v218 新鲜度基准
+            pbScrimLeash = leashNow   // 幂等判据
+            pbScrimCreateAt = android.os.SystemClock.elapsedRealtime()   // 新鲜度基准
             true
         }.getOrDefault(false)
         if (ok) {
@@ -15187,14 +15187,14 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v308：t2 专用壁纸垫底层（挂 TDA，**绝对 Z=-2**）。
+     * t2 专用壁纸垫底层（挂 TDA，**绝对 Z=-2**）。
      *
-     * 为什么需要：v306 把 t2 背景收缩成"一层全屏 scrim"后，scrim 之下
+     * 为什么需要：把 t2 背景收缩成"一层全屏 scrim"后，scrim 之下
      * 只有不透明的 entering 活动窗口 → 卡片四周露出的是黑/主题色。这层
      * 补在 TDA 绝对 Z=-2（K5 壁纸层同款层位，恒在一切任务 leash 之下），
      * 只填卡片缩小时四周露出的区域，绝不遮挡 entering 卡片本身。
      *
-     * v307 教训：曾用 relative(closing, -2) —— 该层位与 entering 活动
+     * 教训：不用 relative(closing, -2) —— 该层位与 entering 活动
      * 同级，同 relative 位的两层顺序不确定 → 壁纸层盖住 entering 卡片，
      * 用户实测「后台卡片全程不可见、动画结束才弹出」。绝对 Z=-2 低于
      * 所有任务，从根上消除遮挡可能。
@@ -15234,7 +15234,7 @@ class CoSSplashModule : XposedModule() {
                 dm.widthPixels.toFloat() / maxOf(1, bmp.width), 0f, 0f,
                 dm.heightPixels.toFloat() / maxOf(1, bmp.height)
             )
-            // v308：绝对 Z=-2（K5 壁纸层同款）—— 低于一切任务 leash，
+            // 绝对 Z=-2（K5 壁纸层同款）—— 低于一切任务 leash，
             // 不可能遮挡 entering 卡片；crop 全屏，只露在卡片四周。
             tx.setLayer(sc, -2)
             tx.setCrop(sc, android.graphics.Rect(0, 0, dm.widthPixels, dm.heightPixels))
@@ -15273,9 +15273,9 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 销毁自建遮罩（v235：**带淡出**）。
+     * 销毁自建遮罩（**带淡出**）。
      *
-     * 关键改动：当遮罩当前 alpha 仍显著（> 0.02）时，**不再直删**，而是跑一段
+     * 当遮罩当前 alpha 仍显著（> 0.02）时，**不直删**，而是跑一段
      * 短促的 alpha→0 自驱动画后再真正 remove —— 消除"所有模糊关闭时 scrim
      * 硬切"的观感。淡出只依赖遮罩自身，与模糊层是否存在完全无关。
      *
@@ -15284,11 +15284,11 @@ class CoSSplashModule : XposedModule() {
      *  ② leash 已失效（层已随父层销毁，动画无对象可写）。
      */
     private fun pbScrimRemove(reason: String) {
-        // v219 新鲜度保护（与 pbBlurRemove 同款，含 cancel 类）：
+        // 新鲜度保护（与 pbBlurRemove 同款，含 cancel 类）：
         // 拦迟到的 finish / 被打断瞬间误判的 cancel —— 不杀新遮罩。
         if (reason.startsWith("finish") || reason.startsWith("cancel")) {
             val age = android.os.SystemClock.elapsedRealtime() - pbScrimCreateAt
-            // v223：WM 直接结束（同 pbBlurRemove）—— 遮罩同样必须立刻跟死。
+            // WM 直接结束（同 pbBlurRemove）—— 遮罩同样必须立刻跟死。
             val wmJustCancelled = pbBlur.wmCancelled &&
                 android.os.SystemClock.elapsedRealtime() - pbBlur.wmCancelledAt in 0..600L
             if (!wmJustCancelled && pbScrimCreateAt > 0 && age in 0..100L) {
@@ -15300,12 +15300,12 @@ class CoSSplashModule : XposedModule() {
             }
         }
         val sc = pbScrimSc ?: return
-        // v233：记录删除瞬间的 alpha（诊断"scrim 硬切"——若这里 alpha 仍高，
+        // 记录删除瞬间的 alpha（诊断"scrim 硬切"——若这里 alpha 仍高，
         // 说明删除发生在渐隐完成之前 = 直删 = 视觉硬切；正常路径应接近 0）。
         val alphaAtKill = runCatching { pbScrimLastAlpha }.getOrDefault(-1f)
         val leashOk = runCatching { pbScrimLeash?.isValid == true }.getOrDefault(false)
         val scOk = runCatching { sc.isValid }.getOrDefault(false)
-        // v235：alpha 仍显著且层仍可写 → 走淡出，不直删（消除硬切）。
+        // alpha 仍显著且层仍可写 → 走淡出，不直删（消除硬切）。
         if (alphaAtKill > 0.02f && leashOk && scOk && pbStartScrimFade(sc, alphaAtKill, reason)) {
             return
         }
@@ -15314,7 +15314,7 @@ class CoSSplashModule : XposedModule() {
 
     /** 真正移除遮罩层（独立事务 + apply），并清空全部记账。 */
     private fun pbScrimHardRemove(reason: String, alphaAtKill: Float) {
-        // v307：t2 壁纸垫底层随遮罩体系一并拆除（幂等）。
+        // t2 壁纸垫底层随遮罩体系一并拆除（幂等）。
         pbT2WallpaperRemove()
         val sc = pbScrimSc ?: return
         pbScrimSc = null
@@ -15323,7 +15323,7 @@ class CoSSplashModule : XposedModule() {
         pbScrimLeash = null
         pbScrimLastAlpha = 0f
         pbScrimFadeAnim = null
-        // v230：remove 必须 apply 才送达 SF（原先每次自建遮罩的"销毁"都是空操作
+        // remove 必须 apply 才送达 SF（否则自建遮罩的"销毁"是空操作
         // → 遮罩层在屏幕上不断累积，残留黑色/压暗块）。
         pbTxRemove?.let { m ->
             val tx = android.view.SurfaceControl.Transaction()
@@ -15338,14 +15338,14 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v235：启动遮罩淡出自驱动画（独立事务写层 alpha 至 0，结束即硬删）。
+     * 启动遮罩淡出自驱动画（独立事务写层 alpha 至 0，结束即硬删）。
      *
      * **为什么必须先 reparent 到根**：自建遮罩是 entering leash 的**子层**
      * （见 pbScrimCreate），而 wm_cancel / finish 路径紧随其后就会 release
      * 该 leash —— 子层随父层一起被销毁，此时无论怎么改 alpha 都来不及显示。
      * 故淡出前用独立事务把它 reparent 到根（传 null 父层 = 顶层），脱离 leash
      * 生命周期；淡出结束由我们**显式 remove**（注册表 + 台账双保险），绝不
-     * 留孤儿层（v234 血泪教训）。
+     * 留孤儿层。
      *
      * @return 是否成功接管（true = 调用方不得再直删）。
      */
@@ -15367,7 +15367,7 @@ class CoSSplashModule : XposedModule() {
                 val tx = android.view.SurfaceControl.Transaction()
                 m.invoke(tx, sc, null)
                 runCatching { tx.setPosition(sc, 0f, 0f) }
-                // v308：reparent 到根后层级归零，可能被任务层盖住 → 补一个
+                // reparent 到根后层级归零，可能被任务层盖住 → 补一个
                 // 绝对高层，保证淡出全程可见（修「遮罩莫名闪一下」）。
                 runCatching { tx.setLayer(sc, PB_SCRIM_Z) }
                 tx.apply()
@@ -15409,7 +15409,7 @@ class CoSSplashModule : XposedModule() {
         }.getOrDefault(false)
     }
 
-    /** v235：立即取消正在跑的遮罩淡出（新手势开始 / WM 强杀时调用）。 */
+    /** 立即取消正在跑的遮罩淡出（新手势开始 / WM 强杀时调用）。 */
     private fun pbScrimFadeCancel() {
         runCatching { pbScrimFadeAnim?.cancel() }
         pbScrimFadeAnim = null
@@ -15424,9 +15424,9 @@ class CoSSplashModule : XposedModule() {
      * 3) setCrop 设模糊区域（DTA/屏幕坐标系）；
      * 4) setBackgroundBlurRadius + show。
      * 层用 setColorLayer + 半透明（scrim 同款），与系统模糊用法一致。
-     * 不用 entering leash 子层（v196 实测：子坐标系下 crop 错位不可见），
-     * 不用 relative entering（v195 实测：跨 parent 链 relative 失效沉底），
-     * 不碰 closing 的 z（v196 实测：绝对抬层破坏 WM 排序导致 scrim 异常）。
+     * 不用 entering leash 子层，
+     * 不用 relative entering，
+     * 不碰 closing 的 z。
      */
     private fun pbBlurCreate(
         attachTo: Pair<Any, java.lang.reflect.Method>,
@@ -15441,7 +15441,7 @@ class CoSSplashModule : XposedModule() {
     ): Boolean {
         // 防御：残留层先清掉（正常流程上个手势结束时已销毁，此处静默无日志）
         pbBlurRemove("recreate")
-        // v218：注册表清场 —— 不在当前引用里的旧层全部强杀（创建即淘汰）
+        // 注册表清场 —— 不在当前引用里的旧层全部强杀（创建即淘汰）
         pbRegistrySweep("blur_create")
         val mBlur = pbTxSetBlurRadius
         if (mBlur == null) {
@@ -15456,13 +15456,13 @@ class CoSSplashModule : XposedModule() {
         val mShow = pbTxShow
         val (host, attach) = attachTo
         val ok = runCatching {
-            // v198 教训：ColorLayer 默认是不透明纯黑（原生 scrim 建完立刻
+            // 教训：ColorLayer 默认是不透明纯黑（原生 scrim 建完立刻
             // setColor+setAlpha，模糊层没有）→ 整个背景被黑色盖死；
             // 而把 alpha 压到接近 0 会让 SF 判定层不可见、模糊失效。
-            // 回退 v197 实证可用的默认无内容层。
+            // 回退 实证可用的默认无内容层。
             val builder = android.view.SurfaceControl.Builder()
                 .setName("CSE-PB-Blur")
-            // v256：displayId 现取（C17 原生同源），不再写死 0
+            // displayId 取自 C17 原生同源值，不写死 0
             attach.invoke(host, displayId, builder)
             val sc = builder.build()
             if (bounds != null) t.setCrop(sc, bounds)
@@ -15475,12 +15475,12 @@ class CoSSplashModule : XposedModule() {
             pbBlur.mode = mode
             pbBlur.current = radius.coerceAtLeast(0)
             pbBlur.cancelStart = 0
-            pbBlur.epoch++               // v213：层组重建 → 代数推进
-            pbBlurArmWatchdog()          // v213：泄漏兜底
-            pbRegistryAdd(sc)            // v218：在册，供下次创建前淘汰
-            pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // v218 新鲜度基准
+            pbBlur.epoch++               // 层组重建 → 代数推进
+            pbBlurArmWatchdog()          // 泄漏兜底
+            pbRegistryAdd(sc)            // 在册，供下次创建前淘汰
+            pbBlur.lastCreateAt = android.os.SystemClock.elapsedRealtime()   // 新鲜度基准
             pbBlur.freshSkipCount = 0
-            pbBlur.setupLeash = closingLeash   // v219：记录本轮 leash（幂等门判据②）
+            pbBlur.setupLeash = closingLeash   // 记录本轮 leash（幂等门判据②）
             true
         }.getOrDefault(false)
         if (ok) {
@@ -15496,15 +15496,15 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 建 t3 背景模糊层 = **DTA + setRelativeLayer(K5 壁纸层, +1)**（v204）。
+     * 建 t3 背景模糊层 = **DTA + setRelativeLayer(K5 壁纸层, +1)**。
      *
-     * v202 实测：卡片糊了，卡片四周露出的壁纸没糊 —— 卡片子层被 crop 锁在
+     * 实测：卡片糊了，卡片四周露出的壁纸没糊 —— 卡片子层被 crop 锁在
      * 卡片区域内，够不着外面的背景 → 需要第二层。
-     * v203 踩坑：第二层建成「原生色块（back-animation-background）的子层」，
+     * 踩坑：第二层建成「原生色块（back-animation-background）的子层」，
      * 日志显示层建成功了却毫无效果。根因 = **父层 alpha 会继承给子层**：
      * K5 为了让纯壁纸透出来把色块 alpha 压到 0（用户色块不透明度=0，
      * 日志 wallpaper_bg_hit alpha=0），子层跟着 alpha=0 直接隐形。
-     * → v204 不再挂在别人下面，改挂 DTA 并 relative 到**我们自己的 K5
+     * → 挂 DTA 并 relative 到**我们自己的 K5
      *   壁纸层（CSE-PB-Background，z=-2）+1**：
      *  - 同 parent（两层都由 attachToDisplayArea 挂 DTA）→ relative 有效；
      *  - 位置恰在壁纸之上、色块与所有任务 leash 之下 → 只糊壁纸，entering
@@ -15532,7 +15532,7 @@ class CoSSplashModule : XposedModule() {
             val builder = android.view.SurfaceControl.Builder()
                 .setName("CSE-PB-Blur-T3-Bg")
             val (host, attach) = attachTo
-            // v256：displayId 现取（C17 原生同源），不再写死 0
+            // displayId 取自 C17 原生同源值，不写死 0
             attach.invoke(host, displayId, builder)
             val fin = runCatching { builder.build() }.getOrNull()
                 ?: return@runCatching false
@@ -15542,8 +15542,8 @@ class CoSSplashModule : XposedModule() {
             mRel.invoke(tx, fin, anchor, 1)     // 紧贴壁纸层之上（同 parent）
             pbTxShow?.invoke(tx, fin)
             tx.apply()
-            // v218：即将覆盖引用 → 旧背景层出册并拆除（覆盖即淘汰，上限=1 层）
-            // v230：remove 必须 apply 才送达 SF。
+            // 即将覆盖引用 → 旧背景层出册并拆除（覆盖即淘汰，上限=1 层）
+            // remove 必须 apply 才送达 SF。
             pbBlur.scBg?.let { old ->
                 pbTxRemove?.let { m ->
                     val txOld = android.view.SurfaceControl.Transaction()
@@ -15569,11 +15569,11 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 拖拽首帧补齐背景模糊层（v204）。锚点 = K5 壁纸层（我们自建、alpha 恒 1）。
+     * 拖拽首帧补齐背景模糊层。锚点 = K5 壁纸层（我们自建、alpha 恒 1）。
      * 找不到壁纸层就跳过（纯色块背景糊了也看不出来，不值得冒险抬层）。
      */
     private fun pbBlurEnsureBg(self: Any) {
-        if (!pbLayerBlurOn()) return   // v278：门控关闭时绝不建背景模糊层
+        if (!pbLayerBlurOn()) return   // 门控关闭时绝不建背景模糊层
         if (pbBlur.scBg != null) return
         if (pbBlur.mode != 2) return
         if (pbBlurSetting() <= 0) return
@@ -15637,8 +15637,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 取动画宿主所在显示器的 displayId（用于 `attachToDisplayArea(displayId, builder)`）。
      *
-     * v256【C17 修复】：C16 原生 `ensureScrimLayer` 把 displayId **硬编码为 0**
-     * （`const/4 v2, #int 0`）；C17 改为从 `closingTarget.taskInfo.getDisplayId()`
+     * 【C17 修复】：C16 原生 `ensureScrimLayer` 把 displayId **硬编码为 0**
+     * （`const/4 v2, #int 0`）；C17 从 `closingTarget.taskInfo.getDisplayId()`
      * 现取。若我们仍写死 0，在 displayId != 0 的显示设备/虚拟屏上，
      * `attachToDisplayArea(0, builder)` 会**静默挂错 DisplayArea**（层建出来
      * 但不在可见显示上），表现为「模糊层建好了却完全看不见」。
@@ -15668,10 +15668,10 @@ class CoSSplashModule : XposedModule() {
      * （幂等：同 mode 已建则跳过）。模糊层与原生 scrim 同挂 DTA、同锚
      * closing leash（offset 决定模糊对象）：
      * t2 offset=-2 模糊上一级 activity 及其下的色块/壁纸 —— 比 scrim 的
-     *   closing-1 再低一级，scrim 保持在模糊层之上（v197/v198 实测：scrim
+     *   closing-1 再低一级，scrim 保持在模糊层之上（/实测：scrim
      *   落在 blur behind 范围内会被吞掉，拖拽期不显示、收尾才回来）；
-     * t3 offset=+1 模糊前台应用卡片及其下的色块/壁纸（v201 之前的实现）；
-     *   v202 起 t3 走 childOfClosing=true 的子层方案（见 pbBlurCreateOnLeash
+     * t3 offset=+1 模糊前台应用卡片及其下的色块/壁纸；
+     *   t3 走 childOfClosing=true 的子层方案（见 pbBlurCreateOnLeash
      *   注释）：层级由父子关系保证，crop 用卡片局部坐标、自动跟手。此时模糊
      *   层在卡片之上，原生 scrim（closing-1）在卡片之下 → scrim 不再被吞，
      *   无需再做任何 scrim 抬层。
@@ -15692,14 +15692,14 @@ class CoSSplashModule : XposedModule() {
             pbLogPerEpoch("blur_skip_$tag", "reason=setting_0")
             return false
         }
-        // v219 幂等门自愈（双重判据）：
+        // 幂等门自愈（双重判据）：
         //  ① SC 已失效（leash 被 release）→ 上轮是删/建同 tick 交错留下的
-        //     半死状态，必须重建，否则幂等门把残废引用永久锁死 —— v218 日志
+        //     半死状态，必须重建，否则幂等门把残废引用永久锁死 —— 日志
         //     11:40:13 之后 600ms+ 再无任何 create，正是这个锁死的后果。
         //  ② 本轮 leash 与建层时记录的 leash 不同 → 系统已开新一轮动画，
         //     旧层是上一轮的（可能同 tick 建、随后被 release），必须重建。
-        // 判据 ② 是 v219 新增的关键：旧 leash 在被打断瞬间 isValid 仍可能为
-        // true，单靠 ① 漏判（v218 日志 .472 建层挂的是新一轮 leash，而引用
+        // 判据 ② 是 的关键：旧 leash 在被打断瞬间 isValid 仍可能为
+        // true，单靠 ① 漏判（日志 .472 建层挂的是新一轮 leash，而引用
         // 里是上一轮的）。
         val setupLeashNow = runCatching {
             val tgt = pbFieldOf(self, closingField)?.get(self) ?: return@runCatching null
@@ -15803,16 +15803,16 @@ class CoSSplashModule : XposedModule() {
             .setPriority(XposedInterface.PRIORITY_DEFAULT)
             .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
             .intercept { chain ->
-                // v260【C17 半径调不动 ①】：模糊链路必须自己拉配置。
+                // 【C17 半径调不动 ①】：模糊链路必须自己拉配置。
                 //
-                // 此前这里只靠 `pbActive()` 顺带刷新，而 pb_blur_* 系列 hook 的
+                // 这里不能只靠 `pbActive()` 顺带刷新，而 pb_blur_* 系列 hook 的
                 // 调用频率低（每次手势才几次），叠加 refreshConfigSilently 的
                 // 80ms 节流 → 用户改完滑块的**当前这一轮手势**极可能仍读到旧
                 // 半径（表现为「半径很大且怎么调都不变」）。这里进门先强制
                 // 刷新一次（logResult=true 绕过节流），保证每轮动画都用最新值。
                 refreshConfigSilently(logResult = true)
                 if (!pbActive()) return@intercept chain.proceed()
-                // v217：回落中重拉 —— 新动画必经 ensureScrimLayer，先解除
+                // 回落中重拉 —— 新动画必经 ensureScrimLayer，先解除
                 // 迟到的 finish（实测 onBackStarted 在此场景根本不调）。
                 runCatching {
                     val self0 = chain.thisObject
@@ -15825,14 +15825,14 @@ class CoSSplashModule : XposedModule() {
                         self, "closingTarget", "rootTaskDisplayAreaOrganizer",
                         "transaction", "", 1, pbBlurSettingPx(), -2, "blur_t2"
                     )
-                    // v208 分层模糊：前台 activity 之上再来一层（必须在 pbBlurSetup
+                    // 分层模糊：前台 activity 之上再来一层（必须在 pbBlurSetup
                     // 之后 —— 它内部可能 recreate 掉旧的层组）。
                     val layerOk = pbLayerBlurCreate(self, displayId = pbDisplayIdOf(self))
-                    // v253【C17 诊断】建层结果落日志：模糊不出现时一眼看出
+                    // 【C17 诊断】建层结果落日志：模糊不出现时一眼看出
                     // 是主层失败、分层失败、还是都成功（后者则问题在逐帧帧驱动）。
-                    // v255：补 tot= / R= —— 区分「开关没开」与「开关开了但半径 0」
-                    // 这两类曾使用户困惑的场景（后者是 v239 交互陷阱的根因）。
-                    // v256：补 disp= / 反射可用性 —— C17 上 attachToDisplayArea 的
+                    // 补 tot= / R= —— 区分「开关没开」与「开关开了但半径 0」
+                    // 这两类曾使用户困惑的场景（后者是 交互陷阱的根因）。
+                    // 补 disp= / 反射可用性 —— C17 上 attachToDisplayArea 的
                     // displayId 由 closingTarget.taskInfo 现取，写死 0 会静默挂错
                     // DisplayArea（层建了但看不见）。
                     if (pbHitLogged.add("t2_create_diag#${pbBlur.epoch}")) {
@@ -15848,13 +15848,13 @@ class CoSSplashModule : XposedModule() {
                                 "relApi=${pbTxSetRelativeLayer != null}"
                         )
                     }
-                    // v205：自建遮罩（v306：挂 TDA + relative closing+1 全屏，压暗一切）。
+                    // 自建遮罩（挂 TDA + relative closing+1 全屏，压暗一切）。
                     // 建层时原生那层已在 pbScrimCreate 内部压 0，这里不再重复。
-                    // v306：整体受「接管预返回背景」门控 —— 该项已整体移除（v317），
+                    // 整体受「接管预返回背景」门控 —— 该项已整体移除，
                     // 门控恒为「关」，永远走 else 清理上一轮残留（不放行自建遮罩/壁纸）。
                     if (false) {
                         pbScrimCreate(self, "scrim_t2")
-                        // v307：壁纸垫底层（不透明度 <100% 时透出壁纸的关键）
+                        // 壁纸垫底层（不透明度 <100% 时透出壁纸的关键）
                         runCatching {
                             val ct = pbFieldOf(self, "closingTarget")?.get(self)
                             val cl = ct?.let { pbFieldOf(it, "leash")?.get(it) }
@@ -15862,7 +15862,7 @@ class CoSSplashModule : XposedModule() {
                             pbT2WallpaperEnsure(self, cl)
                         }
                     } else {
-                        // v306：关门控时清掉可能残留的上一轮自建遮罩（开关热切换）。
+                        // 关门控时清掉可能残留的上一轮自建遮罩（开关热切换）。
                         if (pbScrimSc != null) pbScrimRemove("bg_takeover_off")
                         pbT2WallpaperRemove()
                     }
@@ -15871,10 +15871,10 @@ class CoSSplashModule : XposedModule() {
             }
 
         // (b) type=3 创建：CrossTaskBackAnimation#ensureScrimLayer（public）之后，
-        //     v202 改为 **前台卡片 leash 的子层**（childOfClosing=true）：模糊层
+        //     用 **前台卡片 leash 的子层**（childOfClosing=true）：模糊层
         //     在卡片窗口之上，crop = 卡片局部 bounds，自动跟随卡片位移。
-        //     实测 v201 的「糊反了」源于 DTA + relative(closing,+1) 沉底，子层
-        //     方案把层级交给父子关系，不再依赖 relative 锚点。
+        //     实测 的「糊反了」源于 DTA + relative(closing,+1) 沉底，子层
+        //     方案把层级交给父子关系，不依赖 relative 锚点。
         //     初始半径 0（拖拽逐帧抬升，上限 R/2）。
         val t3Scrim = t3Cls.declaredMethods.firstOrNull {
             it.name == "ensureScrimLayer" && it.parameterTypes.isEmpty()
@@ -15885,10 +15885,10 @@ class CoSSplashModule : XposedModule() {
             .setPriority(XposedInterface.PRIORITY_DEFAULT)
             .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
             .intercept { chain ->
-                // v260：同 (a) —— 强制刷新，避免读到上一轮手势的旧半径。
+                // 同 (a) —— 强制刷新，避免读到上一轮手势的旧半径。
                 refreshConfigSilently(logResult = true)
                 if (!pbActive()) return@intercept chain.proceed()
-                // v217：回落中重拉 —— 同 (a)，新动画必经 ensureScrimLayer。
+                // 回落中重拉 —— 同 (a)，新动画必经 ensureScrimLayer。
                 runCatching {
                     val self0 = chain.thisObject
                     pbCancelReuseGuard(self0?.let { pbFieldOf(it, "mBackAnimationExt")?.get(it) })
@@ -15900,27 +15900,27 @@ class CoSSplashModule : XposedModule() {
                         self, "mClosingTarget", "mBackground",
                         "mTransaction", "", 2, 0, 1, "blur_t3", childOfClosing = true
                     )
-                    // v212：t3 分层模糊 —— 糊没被主模糊覆盖的 entering task。
+                    // t3 分层模糊 —— 糊没被主模糊覆盖的 entering task。
                     // 与 t2 分层模糊共用 pb_layer_blur 开关；半径判定学 t2 背景
                     // 模糊：创建即满值（拖拽期恒定，与主模糊的 R/2 跟手不同），
                     // crop 优先取宿主 mEnteringCurrentRect（entering 在移动）。
-                    // v213：DTA organizer 字段给 t3 的 mBackground（写死 t2 的
+                    // DTA organizer 字段给 t3 的 mBackground（写死 t2 的
                     // rootTaskDisplayAreaOrganizer 会让这里静默失败）。
-                    // v214：创建时机后移（lazy）—— ensureScrimLayer 时刻
+                    // 创建时机后移（lazy）—— ensureScrimLayer 时刻
                     // mEnteringCurrentRect 还没被宿主写入（空 RectF，首次赋值
                     // 在拖拽帧 updateGestureBackProgress 335 行），此处建层 base
                     // 只能兜底全屏，快速滑动（无拖拽帧）时整屏糊。改到 (c) 首个
                     // 有效矩形帧创建，fast flick 由 (f) 收尾兜底。
-                    // v214：层级 anchor（mBackground.mBackgroundSurface，垫卡片下）。
+                    // 层级 anchor（mBackground.mBackgroundSurface，垫卡片下）。
                 }
                 null
             }
 
         // (c) type=3 拖拽：updateGestureBackProgress(f, BackEvent) 每帧，
         //     半径 = (R/2)*f（f=插值进度 0→1，拉到限定距离恰为 R/2）。
-        //     v202：模糊区域不再逐帧维护 —— 模糊层是卡片 leash 的子层，
+        //     模糊区域不逐帧维护 —— 模糊层是卡片 leash 的子层，
         //     卡片每帧的 setCrop/setPosition 变换由父层带给子层，模糊区域
-        //     自动跟着手指走（v200 空矩形 / v201 糊反都是 crop 路径的锅）。
+        //     自动跟着手指走。
         //     这里只保留一条节流诊断日志，用来核对卡片实际屏幕矩形。
         val t3Drag = t3Cls.declaredMethods.firstOrNull {
             it.name == "updateGestureBackProgress" && it.parameterTypes.size == 2
@@ -15931,7 +15931,7 @@ class CoSSplashModule : XposedModule() {
             .setPriority(XposedInterface.PRIORITY_DEFAULT)
             .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
             .intercept { chain ->
-                // v260：逐帧路径走默认节流刷新（80ms），兼顾实时性与开销。
+                // 逐帧路径走默认节流刷新（80ms），兼顾实时性与开销。
                 refreshConfigSilently()
                 if (!pbActive()) return@intercept chain.proceed()
                 chain.proceed()
@@ -15940,18 +15940,18 @@ class CoSSplashModule : XposedModule() {
                     val r = pbBlurSettingPx()
                     if (r <= 0) return@runCatching
                     val f = (chain.args.getOrNull(0) as? Float)?.toFloat() ?: return@runCatching
-                    // v204：首帧补齐背景模糊层（贴 K5 壁纸层之上，糊壁纸）
+                    // 首帧补齐背景模糊层（贴 K5 壁纸层之上，糊壁纸）
                     // —— 必须等 K5 建完壁纸层（取图有耗时），故放在拖拽帧里建
                     val self = chain.thisObject
                     if (self != null) pbBlurEnsureBg(self)
-                    // v259：抬升段 sqrt 缓动（由快到慢）；收尾归零仍线性。
+                    // 抬升段 sqrt 缓动（由快到慢）；收尾归零仍线性。
                     pbBlurApply(((r / 2f) * pbBlurRampEase(f)).toInt())
-                    // v233：t3 分层模糊**完全对齐 t2 形态**（用户要求「学 t2 分层的
+                    // t3 分层模糊**完全对齐 t2 形态**（用户要求「学 t2 分层的
                     // 样子做」）。
                     //
-                    // v212-v232 用的是 entering 的**局部矩形**（mEnteringCurrentRect）
+                    // -用的是 entering 的**局部矩形**（mEnteringCurrentRect）
                     // 做 crop → 只把 entering 抠出来单独糊，观感上"卡片清晰、四周
-                    // 一圈糊"（v232 截图实证：'16' 卡片本身清晰、周围反而糊）。
+                    // 一圈糊"。
                     // 用户要求：「'16' 应放进主模糊里一起糊，而不是单独拎出来」。
                     //
                     // t2 分层 = pbLayerBlurCreate(self)（targetField 默认 closingTarget、
@@ -15976,9 +15976,9 @@ class CoSSplashModule : XposedModule() {
                         }
                     }
                     // 诊断（节流）：卡片当前屏幕矩形 + 进度，用于对账「糊的是不是卡片」。
-                    // v233：宿主 CrossTaskBackAnimation 的正确字段是 mClosingCurrentRect
-                    //（此前误读 ext 的 mCurrentClosingRect，该字段恒为空 → 诊断始终
-                    // 打 card=[0,0,0,0]，是 v228 "t3 分层假活"误判的根源）。
+                    // 宿主 CrossTaskBackAnimation 的正确字段是 mClosingCurrentRect
+                    //（ext 的 mCurrentClosingRect 恒为空，不可读 → 诊断始终
+                    // 打 card=[0,0,0,0]，是 "t3 分层假活"误判的根源）。
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - pbBlur.diagAt > 1500) {
                         pbBlur.diagAt = now
@@ -16027,7 +16027,7 @@ class CoSSplashModule : XposedModule() {
                             pbBlurRemove("post_commit_end")
                         } else {
                             pbBlurApply((r * (1f - f.coerceIn(0f, 1f))).toInt())
-                            // v208：分层模糊同步归零（原生收尾路径）
+                            // 分层模糊同步归零（原生收尾路径）
                             if (pbLayerBlurOn() && pbBlur.scFront != null) {
                                 pbLayerBlurApply(((r / 2f) * (1f - f.coerceIn(0f, 1f))).toInt())
                             }
@@ -16049,7 +16049,7 @@ class CoSSplashModule : XposedModule() {
             .setPriority(XposedInterface.PRIORITY_DEFAULT)
             .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
             .intercept { chain ->
-                // v260：收尾动画同样按最新半径定 rMax，先刷新一次。
+                // 收尾动画同样按最新半径定 rMax，先刷新一次。
                 refreshConfigSilently(logResult = true)
                 if (!pbActive()) return@intercept chain.proceed()
                 chain.proceed()
@@ -16059,7 +16059,7 @@ class CoSSplashModule : XposedModule() {
                     if (r <= 0) return@runCatching
                     val self = chain.thisObject
                     val rMax = r.toFloat()
-                    val myEpoch = pbBlur.epoch   // v213：销毁判据（见 onAnimationEnd）
+                    val myEpoch = pbBlur.epoch   // 销毁判据（见 onAnimationEnd）
                     pbBlur.animator?.cancel()
                     val anim = android.animation.ValueAnimator.ofFloat(1f, 0f)
                     anim.duration = 500L
@@ -16068,7 +16068,7 @@ class CoSSplashModule : XposedModule() {
                         runCatching {
                             val frac = a.animatedValue as? Float ?: return@runCatching
                             pbBlurApply(((rMax / 2f) * frac.coerceIn(0f, 1f)).toInt())
-                            // v233：t3 分层模糊随收尾线性归零 —— 与 t2 分层完全
+                            // t3 分层模糊随收尾线性归零 —— 与 t2 分层完全
                             // 同款（crop 固定全屏、只改半径）。fast flick（无拖拽帧）
                             // 时 (c) 没机会建层，这里兜底创建。
                             if (pbLayerBlurOn() && self != null) {
@@ -16089,16 +16089,16 @@ class CoSSplashModule : XposedModule() {
                     anim.addListener(object : android.animation.Animator.AnimatorListener {
                         override fun onAnimationStart(animation: android.animation.Animator) {}
                         override fun onAnimationEnd(animation: android.animation.Animator) {
-                            // v213：epoch 匹配才删（防误删新一轮的层）
+                            // epoch 匹配才删（防误删新一轮的层）
                             if (pbBlur.epoch == myEpoch) pbBlurRemove("post_commit_end")
-                            // v349：t3 的「遮罩→壁纸层」耦合补齐。
+                            // t3 的「遮罩→壁纸层」耦合补齐。
                             // t2 的壁纸垫底层（pbT2WpSc）挂在自建遮罩上，
                             // pbScrimHardRemove 会一并拆掉，于是继承遮罩的十来个
                             // 销毁触发点；t3 没有遮罩，壁纸层只认 removeBackground，
                             // 触发点少一大截 —— 这就是「跨 task 容易留孤儿层」的
                             // 结构性原因。这里把模糊收尾（500ms 播放间隔的自然
                             // 终点）也变成壁纸层的销毁点。
-                            // v537：同 t3_commit_interval —— 这里只收壁纸层，
+                            // 同 t3_commit_interval —— 这里只收壁纸层，
                             // 本轮色块仍可能被 WM 窗口切换事务引用，交给原生
                             // removeBackground 收；force=false 只拆旧批次/超龄孤儿。
                             if (pbBlur.epoch == myEpoch) {
@@ -16132,7 +16132,7 @@ class CoSSplashModule : XposedModule() {
                     val self = chain.thisObject ?: return@runCatching
                     if (pbBlur.sc == null || pbBlur.mode == 0) return@runCatching
                     if (pbBlurSetting() <= 0) return@runCatching
-                    // v221：回落路径一律**不删层**（只归零半径）—— 见 t2 回落
+                    // 回落路径一律**不删层**（只归零半径）—— 见 t2 回落
                     // EndListener 处的完整说明：回落结束 ≠ 动画结束，系统 finish
                     // / post_commit_end 才是终点；在此删层会让 ensureScrimLayer
                     // 误判"无层"而重建，随后真 finish 被新鲜度保护拦下 → 残留。
@@ -16150,12 +16150,12 @@ class CoSSplashModule : XposedModule() {
                         ?.getFloat(self) ?: 0f
                     val ratio = if (startX > 0f) (curX / startX).coerceIn(0f, 1f) else 1f
                     if (ratio <= 0f) {
-                        // v221：归零不删层（同上述理由）
+                        // 归零不删层（同上述理由）
                         pbBlurApply0()
                         if (pbLayerBlurOn()) pbLayerBlurApply(0)
                     } else {
                         pbBlurApply((pbBlur.cancelStart * ratio).toInt())
-                        // v208：分层模糊同步衰减（Ext cancel 路径）
+                        // 分层模糊同步衰减（Ext cancel 路径）
                         if (pbLayerBlurOn() && pbBlur.scFront != null) {
                             if (pbBlur.cancelStartFront <= 0) {
                                 pbBlur.cancelStartFront = pbBlur.currentFront
@@ -16182,9 +16182,9 @@ class CoSSplashModule : XposedModule() {
                 .intercept { chain ->
                     chain.proceed()
                     runCatching { pbScrimRemove("native_remove") }
-                    // v219：removeScrimLayer 是系统本轮动画的收尾动作 —— 它一
+                    // removeScrimLayer 是系统本轮动画的收尾动作 —— 它一
                     // 执行，entering/closing 侧的呈现链就走完了。此时若我们的
-                    // 主模糊/分层容器还挂在已被 release 的 leash 上（v218 日志
+                    // 主模糊/分层容器还挂在已被 release 的 leash 上（日志
                     // 11:40:13.490 的孤儿层 = 黑屏源），一并清掉。
                     // 注意用独立 reason，不受新鲜度保护拦截（这是收尾而非迟到）。
                     runCatching {
@@ -16201,7 +16201,7 @@ class CoSSplashModule : XposedModule() {
         }
 
 
-        // (h0) v223 —— **用户两次点明的关键入口**：`Runner.onAnimationCancelled()`。
+        // (h0) —— **用户两次点明的关键入口**：`Runner.onAnimationCancelled()`。
         //
         // 反编译实证（/tmp/sysui-back/sources/.../CrossActivityBackAnimation.java:157）：
         //   final class Runner extends IRemoteAnimationRunner.Default {
@@ -16209,17 +16209,17 @@ class CoSSplashModule : XposedModule() {
         //   }
         // CrossTaskBackAnimation.java:127 同款。**由 WM 直接调用**（调用源不在
         // 反编译范围），是"窗口被直接结束"的原始入口 —— 用户描述的场景：
-        // 「我在返回上一级的同时，打开了另外一个 activity，那么原先动画的模糊
+        // 「我在返回上一级的同时，打开了另外一个 activity，那么该动画的模糊
         //   就没被销毁，但是动画正常结束了」。
         //
-        // 为什么此前所有守卫都漏掉它：
-        //   * v216 的 pb_base_finish_cleanup 用 `baseCls.declaredMethods` 取
+        // 为什么所有守卫都漏掉它：
+        //   * 的 pb_base_finish_cleanup 用 `baseCls.declaredMethods` 取
         //     finishAnimation —— Runner 是**内部类**，declaredMethods 拿不到；
         //   * (h) 的 pb_blur_finish_t2 钩的是外层类 finishAnimation，链序上
         //     Runner.onAnimationCancelled 先到，且它调 finishAnimation 时
         //     我们挂在 relative(closing,-2) 的**非子层**层组不会被 release 带走
         //     （leash release 只影响子层/blur behind），于是 finishAnimation
-        //     内部即使删了也会被随后的重入重建 —— 这正是 v221/222 日志里
+        //     内部即使删了也会被随后的重入重建 —— 这正是 /222 日志里
         //     "finish skip_fresh age=13ms" 的现场。
         //
         // 处置：在两个 Runner 内部类上钩 onAnimationCancelled，**在 WM 执行
@@ -16244,7 +16244,7 @@ class CoSSplashModule : XposedModule() {
                         runCatching {
                             pbBlur.wmCancelled = true
                             pbBlur.wmCancelledAt = android.os.SystemClock.elapsedRealtime()
-                            // v230：先换代、后停自驱动画（cancel() 会同步回调
+                            // 先换代、后停自驱动画（cancel() 会同步回调
                             // onAnimationEnd，换代在前才能让迟到回调失效）。
                             pbBlur.gen++
                             // 先停自驱动画（commit/cancel 自驱 ValueAnimator），
@@ -16256,19 +16256,19 @@ class CoSSplashModule : XposedModule() {
                             pbCommitTimes.clear()
                             // 强杀（豁免新鲜度保护，见 pbBlurRemove 内 wmJustCancelled）
                             pbBlurRemove("wm_cancel")
-                            // v235：WM 直接结束 —— 遮罩同样不直删：先停旧淡出，
+                            // WM 直接结束 —— 遮罩同样不直删：先停旧淡出，
                             // 再用剩余 alpha 起一段短淡出（此时 leash 未 release，
                             // 层仍可写），消除"关模糊时 scrim 硬切"。
                             pbScrimFadeCancel()
                             pbScrimRemove("wm_cancel")
                             // 注册表兜底：任何引用已丢但 SF 层还挂着的残留
                             pbRegistrySweep("wm_cancel")
-                            // v264【白屏修复·主战场】打断路径必须清 K5 壁纸层
+                            // 【白屏修复·主战场】打断路径必须清 K5 壁纸层
                             // 并还原原生色块 alpha。onAnimationCancelled 由 WM
                             // 直接调用并会 release closing/entering leash，随后
                             // `BackAnimationBackground#removeBackground` 常常不再
                             // 被调用（t3 尤甚）——壁纸层成孤儿、原生色块残留
-                            // 半透明/全透，视觉上就是"壁纸白屏"。此前只有下一轮
+                            // 半透明/全透，视觉上就是"壁纸白屏"。下一轮
                             // 手势起点的 pbWallpaperSweep("gesture_start") 兜底，
                             // 所以是"下一次滑动才恢复"。这里把壁纸清理前置到
                             // 打断当帧，与模糊/遮罩同步跟死。
@@ -16287,7 +16287,7 @@ class CoSSplashModule : XposedModule() {
                             pbBlurRemove("wm_cancel_after")
                             pbScrimRemove("wm_cancel_after")
                             pbRegistrySweep("wm_cancel_after")
-                            // v264：proceed 期间宿主 finishAnimation 可能又触发
+                            // proceed 期间宿主 finishAnimation 可能又触发
                             // 一次壁纸层重建（ensureBackground 重入），补扫。
                             pbWallpaperSweep("wm_cancel_after")
                         }
@@ -16307,11 +16307,11 @@ class CoSSplashModule : XposedModule() {
 
         // (h) 兜底销毁：两个动画类的 finishAnimation()（收尾/异常路径的
         //     汇合点），只要它被调用，模糊层必须跟着消失。
-        //     v216：从 after 改为 **before** —— 打断路径（Runner.onAnimation
+        //     时机为 **before** —— 打断路径（Runner.onAnimation
         //     Cancelled → finishAnimation）会 release closing/entering leash，
         //     after 时挂在其下的子层（t3 主模糊 childOfClosing、K6 遮罩挂
         //     entering leash）已成孤儿，remove 的有效性依赖 SF 对孤儿层的
-        //     处理（v214 实测打断后模糊残留）。before 在 leash 仍存活时先
+        //     处理。before 在 leash 仍存活时先
         //     清我们的层，再让系统归位 —— 顺序确定、remove 必达。
         listOf(t2Cls to "pb_blur_finish_t2", t3Cls to "pb_blur_finish_t3").forEach { (cls, hookId) ->
             val finishM = cls.declaredMethods.firstOrNull {
@@ -16326,14 +16326,14 @@ class CoSSplashModule : XposedModule() {
                     runCatching {
                         pbBlurRemove("finish")
                         pbScrimRemove("finish")
-                        // v264【白屏修复】finishAnimation 是收尾/异常路径的汇合
+                        // 【白屏修复】finishAnimation 是收尾/异常路径的汇合
                         // 点，K5 壁纸层必须在此一并清掉 —— 正常路径靠
                         // removeBackground 回收，异常/打断路径该回调常缺失，
                         // 残留的孤儿壁纸层 + 半透明原生色块 = 白屏。
                         pbWallpaperSweep("finish")
                     }
                     chain.proceed()
-                    // v218：用户要求再次强化 —— before 删完后，proceed（宿主
+                    // 用户要求再次强化 —— before 删完后，proceed（宿主
                     // finishAnimation 主体：release leash / removeBackground /
                     // removeScrim）期间若又冒出我们的层（任何 hook 重入），
                     // 返回前再删一次。reason=finish_after 同样受新鲜度保护，
@@ -16347,7 +16347,7 @@ class CoSSplashModule : XposedModule() {
                 }
         }
 
-        // (h2) v216：ext 层 finishAnimation（private）—— 回落/commit 弹簧的
+        // (h2) ext 层 finishAnimation（private）—— 回落/commit 弹簧的
         //      EndListener 都从这里走。宿主侧 mFinishAnimation runnable 会被
         //      ext.onBackStarted 的 removeCallbacks 竞态移除（回落中重新拉手
         //      势的场景），宿主 finish 可能永远不来 —— ext 层 before 先删一次
@@ -16364,7 +16364,7 @@ class CoSSplashModule : XposedModule() {
                 .intercept { chain ->
                     runCatching {
                         val ext = chain.thisObject
-                        // v217：记录这次 finish 的时刻与类型 —— 回落型
+                        // 记录这次 finish 的时刻与类型 —— 回落型
                         // （mRealInvoked=false）会 post 宿主归位 runnable，
                         // 若紧随其后（300ms 窗口）新动画开始，guard 会把
                         // 队列里的归位 runnable 移除（否则新层组被杀）。
@@ -16374,14 +16374,14 @@ class CoSSplashModule : XposedModule() {
                         } ?: true
                         pbBlurRemove("finish_ext")
                         pbScrimRemove("finish_ext")
-                        // v264【白屏修复】ext 层 finishAnimation 是回落/commit
+                        // 【白屏修复】ext 层 finishAnimation 是回落/commit
                         // 弹簧 EndListener 的必经点。宿主侧归位 runnable 被
                         // removeCallbacks 竞态移除时宿主 finish 永不抵达，
                         // 壁纸层同样会残留 → 此处补齐清理。
                         pbWallpaperSweep("finish_ext")
                     }
                     chain.proceed()
-                    // v264【白屏修复】ext 归位后再补扫一次 —— proceed 内部
+                    // 【白屏修复】ext 归位后再补扫一次 —— proceed 内部
                     // （宿主归位 runnable / 状态复位）可能触发重入重建。
                     runCatching { pbWallpaperSweep("finish_ext") }
                     null
@@ -16390,8 +16390,8 @@ class CoSSplashModule : XposedModule() {
             cseLog(Log.WARN, TAG, "event=install_hook result=skip id=pb_blur_finish_ext err=${it.message}")
         }
 
-        // (h3) v216/v217：回落复用守卫（onBackStarted 入口）。v217 起主战场
-        //      移到 (a)/(b) 的 ensureScrimLayer —— 实测（v216 日志 10:52:15）
+        // (h3) /回落复用守卫（onBackStarted 入口）。主战场
+        //      移到 (a)/(b) 的 ensureScrimLayer —— 实测
         //      回落中重拉时 onBackStarted 根本不调，而 ensureScrimLayer 必然
         //      经过；这里保留同一守卫作为补充覆盖（部分路径 onBackStarted
         //      会先到）。
@@ -16415,15 +16415,15 @@ class CoSSplashModule : XposedModule() {
             cseLog(Log.WARN, TAG, "event=install_hook result=skip id=pb_cancel_reuse_guard err=${it.message}")
         }
 
-        // (i) v204：t3 背景模糊层不再在 ensureBackground 里建 ——
-        //     ① 挂在原生色块下面会被 K5 给色块设的 alpha 继承成隐形（v203 坑）；
+        // (i) t3 背景模糊层不在 ensureBackground 里建 ——
+        //     ① 挂在原生色块下面会被 K5 给色块设的 alpha 继承成隐形；
         //     ② 此时 K5 的壁纸层还没建完（取图耗时，见日志时序）。
-        //     改为拖拽首帧在 hook (c) 里 pbBlurEnsureBg() 按需补建。
+        //     由拖拽首帧在 hook (c) 里 pbBlurEnsureBg() 按需补建。
         cseLog(
             Log.INFO, TAG,
             "event=install_hook result=ok id=pb_blur gate=pbActive settings=pb_bg_blur"
         )
-        // v230：补齐此前缺失的安装日志 —— v228 日志里 (a)/(b)/(c) 三个钩子
+        // 补齐安装日志 —— 日志里 (a)/(b)/(c) 三个钩子
         // 在 install_hook 清单中"看不见"，一度被误判成"钩子没装上"。实际是
         // 本函数只在末尾打了一条汇总日志。这里逐条打印，便于后续核对。
         cseLog(
@@ -16444,7 +16444,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v260【C17 模糊半径失效 · 根因修复】解除 `COUIMaterialStateManager` 对
+     * 【C17 模糊半径失效 · 根因修复】解除 `COUIMaterialStateManager` 对
      * 窗口背景模糊的压制。
      *
      * ## 背景（反编译 SystemUI 17.99.02 实证）
@@ -16462,7 +16462,7 @@ class CoSSplashModule : XposedModule() {
      * ```
      *
      * 总闸为 false 时，**SurfaceControl 的模糊半径参数被丢弃** —— 层仍在
-     * （所以用户看到「模糊生效了」），但半径不再随设置变化（所以「很大且
+     * （所以用户看到「模糊生效了」），但半径不随设置变化（所以「很大且
      * 无法调节」）。C16 没有这层管控，用户自然「C16 能调、C17 调不动」。
      *
      * ## 修法
@@ -16520,7 +16520,7 @@ class CoSSplashModule : XposedModule() {
             .intercept { chain ->
                 val result = chain.proceed()
                 runCatching {
-                    // v278：**必须同时满足「总门控开」**，否则关掉开关后仍在
+                    // **必须同时满足「总门控开」**，否则关掉开关后仍在
                     // 外部强制打开系统窗口背景模糊总闸 —— 用户要求「门控关闭时
                     // 不要 hook 预返回动画背景的任何部分，回归原生自带」。
                     if (!pbActive()) return@runCatching
@@ -16588,16 +16588,16 @@ class CoSSplashModule : XposedModule() {
             return
         }
 
-        // v433：热重载。开关实时生效（设置 App 写入 → 广播 → volatile 刷新 +
-        // 挂载/还原），不再「只在 SystemUI 启动时读一次」。所有拦截点实时读
+        // 热重载。开关实时生效（设置 App 写入 → 广播 → volatile 刷新 +
+        // 挂载/还原），不「只在 SystemUI 启动时读一次」。所有拦截点实时读
         // m3ePinEnabled，detach/reattach 均带视图树一致性保护（见
         // installM3eConfigHotReload 及其还原函数）。
         refreshM3eSwitches()
         cseLog(Log.INFO, TAG, "pin_m3e: hooks installed enabled=$m3ePinEnabled")
 
-        // v426：系统壁纸 / 莫奈色调 / 深浅主题变更后，锁屏密码取色实时刷新（无须重启作用域）。
+        // 系统壁纸 / 莫奈色调 / 深浅主题变更后，锁屏密码取色实时刷新（无须重启作用域）。
         installPinColorHotReload()
-        // v433：开关热重载接收器。
+        // 开关热重载接收器。
         installM3eConfigHotReload()
 
         hook(onViewAttached)
@@ -16613,7 +16613,7 @@ class CoSSplashModule : XposedModule() {
                 result
             }
 
-        // v403：OPPO 控制器的 AOSP 生命周期（com.android.keyguard.KeyguardInputViewController
+        // OPPO 控制器的 AOSP 生命周期（com.android.keyguard.KeyguardInputViewController
         // 继承链上的 onResume / onPause）——用它驱动入场逐层动画与上滑淡出：
         //   · 切进密码盘 → onResume → 11 格逐层浮上来 + 遮罩淡入
         //   · 切走/解锁   → onPause  → 整体上滑淡出   + 遮罩淡出
@@ -16653,24 +16653,24 @@ class CoSSplashModule : XposedModule() {
             cseLog(Log.WARN, TAG, "pin_m3e: onPause not found")
         }
 
-        // v403【上滑切换动画】：OPPO 上滑切指纹界面的链路实证为
+        // 【上滑切换动画】：OPPO 上滑切指纹界面的链路实证为
         //   OplusKeyguardInputViewController.onFling/case 2
         //     → canSwitchToBiometric()
         //     → OplusKsSwitcher.enterState(OplusKsState.STATE_BIOMETRIC, true)
         // 所以 OplusKsSwitcher 的 enterState 才是「PIN ↔ 指纹」切换动画的
         // 真正驱动源 —— 用它驱动我们的入场/退场，时序与 OPPO 原生一致。
         installPinSwitcherHooks(cl)
-        // v413：密码正确解锁 → 整个 bouncer 淡出进桌面。COS 负责"向上位移"，
+        // 密码正确解锁 → 整个 bouncer 淡出进桌面。COS 负责"向上位移"，
         // 我们补"淡出"（alpha）。hook OplusKeyguardInputViewController 的
         // startDisappearAnimation（PIN 输入视图消失的统一入口），触发淡出。
         installPinDismissHooks(cl)
-        // v404 第二路：framework 的 ViewAnimator（ViewFlipper / ViewSwitcher
+        // 第二路：framework 的 ViewAnimator（ViewFlipper / ViewSwitcher
         // 的公共父类）切页驱动。switcher 依赖 OPPO 私有状态名，这条路不依赖，
         // 两路互为兜底，任一命中动画就能正常播放。
         installPinFlipperHooks()
-        // v404 第三路：只打日志的手势探针，用于下一轮确认真实驱动点。
+        // 第三路：只打日志的手势探针，用于下一轮确认真实驱动点。
         installPinGestureProbe(cl)
-        // v407：锁定态镜像（全局 hook 一次，靠 volatile 标志 + 引用比较控开销）。
+        // 锁定态镜像（全局 hook 一次，靠 volatile 标志 + 引用比较控开销）。
         installPinStateMirrorHooks()
 
         // entry 是唯一数据源：任何路径（输入/退格/满格清空/错误重置/指纹失败）
@@ -16694,17 +16694,17 @@ class CoSSplashModule : XposedModule() {
                 result
             }
 
-        // v416：可变长 PIN（OplusKeyguardPinViewController，"下滑返回指纹解锁"
+        // 可变长 PIN（OplusKeyguardPinViewController，"下滑返回指纹解锁"
         // 那页：密码栏 + 圆形数字键）同样做 M3E 适配。
         installPinVariableM3EHooks(cl)
-        // v421：错误密码反馈（指示器逐渐淡出 + 按键错误波浪）。
+        // 错误密码反馈（指示器逐渐淡出 + 按键错误波浪）。
         installPinWrongPasswordHook(cl)
     }
 
-    // ===================== v423：图案解锁 → M3E 点阵 =====================
+    // ===================== 图案解锁 → M3E 点阵 =====================
 
     /**
-     * v423：图案解锁 M3E 适配。
+     * 图案解锁 M3E 适配。
      *
      * 实证（COS SystemUI 16.99.12 反编译）：
      * ```
@@ -16724,7 +16724,7 @@ class CoSSplashModule : XposedModule() {
      * 与 PIN 同样「不热重载」：开关只在 SystemUI 启动时读一次。
      */
     private fun installPatternM3EHooks(cl: ClassLoader) {
-        // v433：热重载——拦截点实时读 m3ePatternEnabled。
+        // 热重载——拦截点实时读 m3ePatternEnabled。
         refreshM3eSwitches()
         installM3eConfigHotReload()
         val ctrlCls = runCatching {
@@ -16763,14 +16763,14 @@ class CoSSplashModule : XposedModule() {
             controller.javaClass.getMethod("getColorLockPatternView").invoke(controller) as? View
         }.getOrNull() ?: return
         if (patternRenderers.containsKey(lpView)) return
-        // v433：登记 controller，供开关热重载的即时重挂。
+        // 登记 controller，供开关热重载的即时重挂。
         patternControllersSeen.add(controller)
         // v433b：确保热重载接收器注册上。
         installM3eConfigHotReload(lpView.context)
         installPatternOnDrawHook(lpView.javaClass)
         val renderer = M3EPatternRenderer(lpView)
         patternRenderers[lpView] = renderer
-        // v424：图案页遮罩——与 PIN 页共用「静止全屏宿主 + 独立 scrim view」机制
+        // 图案页遮罩——与 PIN 页共用「静止全屏宿主 + 独立 scrim view」机制
         // （findStationaryScrimHost 找 bar 的父容器，图案页与 PIN/指纹页同属
         // keyguard bouncer 子树，挂同一位点 → 切页不闪、解锁统一淡出回收）。
         lpView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -16806,7 +16806,7 @@ class CoSSplashModule : XposedModule() {
                     )
                 }
                 pinControllerScrims[controller] = scrim
-                // v425：图案页同样挂跟手驱动器（与 PIN 页共用同一静态遮罩）。
+                // 图案页同样挂跟手驱动器（与 PIN 页共用同一静态遮罩）。
                 // 延迟启动，先让首屏淡入走完。
                 pinControllerScrimDrivers[controller]?.stop()
                 val patternDriver = M3EScrimDriver(scrim, lpView)
@@ -16865,7 +16865,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v416：可变长 PIN 的 M3E hook —— 只挂 `onViewAttached` 一个入口，
+     * 可变长 PIN 的 M3E hook —— 只挂 `onViewAttached` 一个入口，
      * 替换逻辑与固定 PIN 共用 [replacePinKeypadIfNeeded]（内部按控制器类名
      * 分流 fixed / variable 两种模式）。
      */
@@ -16898,7 +16898,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v421：错误密码反馈 hook。COS 的 resetPasswordText 是定长 + 可变长
+     * 错误密码反馈 hook。COS 的 resetPasswordText 是定长 + 可变长
      * 两种 PIN **统一**的错误密码信号（实证见 c3 反汇编）：
      * ```
      * OplusKeyguardAbsKeyInputView.onPasswordChecked(失败)
@@ -16948,7 +16948,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v421：在 PIN view 的子树里深查已替换的 M3E 键盘。
+     * 在 PIN view 的子树里深查已替换的 M3E 键盘。
      * 键盘替换的是 COUI 拨盘（PIN view 的后代），故深查必中；不依赖任何
      * 私有字段名，比反射 mView 稳。查不到（如 SIM 页等未替换场景）→ null。
      */
@@ -16976,8 +16976,8 @@ class CoSSplashModule : XposedModule() {
         java.util.WeakHashMap<Any, M3EPinScrim>()
 
     /**
-     * v425：控制器 → 遮罩跟手驱动器。逐帧读 bouncer 实际位移 → 映射遮罩 alpha，
-     * 作为 alpha 的唯一权威来源（取代原先的硬切 fadeIn/fadeOut 在滑动场景的突变）。
+     * 控制器 → 遮罩跟手驱动器。逐帧读 bouncer 实际位移 → 映射遮罩 alpha，
+     * 作为 alpha 的唯一权威来源（避免硬切 fadeIn/fadeOut 在滑动场景的突变）。
      */
     private val pinControllerScrimDrivers =
         java.util.WeakHashMap<Any, M3EScrimDriver>()
@@ -17009,10 +17009,10 @@ class CoSSplashModule : XposedModule() {
             cseLog(Log.WARN, TAG, "pin_m3e: OplusKsSwitcher not found")
             return
         }
-        // v404：v403 只按「2 参且第二参是 boolean」的精确签名找 enterState，
+        // 只按「2 参且第二参是 boolean」的精确签名找 enterState，
         // 一旦 OPPO 的签名不同（比如参数是 (State, boolean, boolean)，或状态是
         // int 编码），整条链路静默失效——这正是「上滑进指纹时按钮没消失」的
-        // 第一嫌疑。这里改为**hook 所有名为 enterState 的重载**。
+        // 第一嫌疑。这里**hook 所有名为 enterState 的重载**。
         val methods = cls.declaredMethods.filter { it.name == "enterState" }
         if (methods.isEmpty()) {
             cseLog(Log.WARN, TAG, "pin_m3e: OplusKsSwitcher.enterState not found")
@@ -17041,11 +17041,11 @@ class CoSSplashModule : XposedModule() {
                                     toBiometric -> {
                                         forEachPinKeyboard { kb, ctl ->
                                             if (kb.isAttachedToWindow) kb.requestDisappear()
-                                            // v415：切到指纹页**不再淡出遮罩**——遮罩挂在静止全屏层，
+                                            // 切到指纹页**不淡出遮罩**——遮罩挂在静止全屏层，
                                             // 指纹页与密码页共享该层，切页时遮罩应保留（用户要求
                                             // "划到指纹解锁时遮罩不消失"）。键盘仍按 requestDisappear 上滑。
                                         }
-                                        // v425：挂起所有跟手驱动器，遮罩浓度冻结（保持满浓度），
+                                        // 挂起所有跟手驱动器，遮罩浓度冻结（保持满浓度），
                                         // 不被 bouncer 上滑带淡。
                                         pinControllerScrimDrivers.values.forEach { it.suspended = true }
                                     }
@@ -17056,8 +17056,8 @@ class CoSSplashModule : XposedModule() {
                                                 kb.requestAppear()
                                             }
                                         }
-                                        // v425：恢复跟手驱动器——PIN 页静止时遮罩满浓度，
-                                        // 滑动时逐帧连续跟随，取代原先的硬切 fadeIn。
+                                        // 恢复跟手驱动器——PIN 页静止时遮罩满浓度，
+                                        // 滑动时逐帧连续跟随，避免硬切 fadeIn。
                                         pinControllerScrimDrivers.values.forEach { it.suspended = false }
                                     }
                                     else -> cseLog(
@@ -17081,7 +17081,7 @@ class CoSSplashModule : XposedModule() {
     private fun pinHasKeyboard(): Boolean = pinControllerKeyboards.isNotEmpty()
 
     /**
-     * v404【诊断探针】：把 OPPO 锁屏手势处理方法的**真实名字**打进日志。
+     * 【诊断探针】：把 OPPO 锁屏手势处理方法的**真实名字**打进日志。
      *
      * 上滑切指纹的实证链路是 OplusKeyguardInputViewController 的 case 2，
      * 但具体方法名 / 签名各机型、各版本都不一样。若 switcher 与 ViewAnimator
@@ -17091,7 +17091,7 @@ class CoSSplashModule : XposedModule() {
      * 只打日志、不做任何 UI 操作；每个方法最多打 3 次，防刷屏。
      */
     /**
-     * v413：密码正确解锁 → bouncer 整体向上消失进桌面。
+     * 密码正确解锁 → bouncer 整体向上消失进桌面。
      *
      * COS 的 PIN 输入视图消失统一走 `OplusKeyguardInputViewController
      * .startDisappearAnimation(Runnable)`，反编译实证。hook 它，在真正 dismiss
@@ -17131,7 +17131,7 @@ class CoSSplashModule : XposedModule() {
                                     kb.requestUnlockFade()
                                     faded = true
                                 }
-                                // v425：**密码盘先淡出、遮罩后淡出**。
+                                // **密码盘先淡出、遮罩后淡出**。
                                 // COS 的 startDisappearAnimation 实证：keyboardView
                                 // 单独先播（0.55s，play().before()），container 后移。
                                 // 我们的 M3EPinKeyboard.requestUnlockFade 是 260ms
@@ -17213,7 +17213,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v404【第二路驱动】：hook `ViewAnimator.setDisplayedChild(int)`。
+     * 【第二路驱动】：hook `ViewAnimator.setDisplayedChild(int)`。
      *
      * 无论 OPPO 内部是 ViewFlipper 还是 ViewSwitcher，「PIN 页 ↔ 指纹页」的
      * 显示切换最终都落到 ViewAnimator 的这个入口上。相比 switcher（依赖
@@ -17251,7 +17251,7 @@ class CoSSplashModule : XposedModule() {
                             val kbTo = to?.let { findKeyboardIn(it) }
                             if (kbFrom != null && kbTo == null) {
                                 // 离开密码盘（PIN → 指纹）：键盘上滑淡出，
-                                // **遮罩保持**。v406 / v410 都栽在这里——
+                                // **遮罩保持**。/ 都栽在这里——
                                 // 遮罩挂在 bar 上（PIN 页之外），切页不该带走它，
                                 // 它只在真正退出解锁界面（onPause）时才淡出。
                                 kbFrom.requestDisappear()
@@ -17265,7 +17265,7 @@ class CoSSplashModule : XposedModule() {
                                 kbFrom.requestDisappear()
                                 kbTo.requestAppear()
                             }
-                            // v409：切页后目标常已重建，重扫并立即补一次着色
+                            // 切页后目标常已重建，重扫并立即补一次着色
                             // （指纹页上那句「上滑使用指纹解锁」也在这种切换里出现）。
                             val kbAny = kbFrom ?: kbTo
                             if (kbAny != null) {
@@ -17305,7 +17305,7 @@ class CoSSplashModule : XposedModule() {
         pinControllerKeyboards.entries.firstOrNull { it.value === kb }?.key
 
     // =====================================================================
-    // v407：密码错误锁定 → 跟随 OPPO 隐藏/禁用密码盘
+    // 密码错误锁定 → 跟随 OPPO 隐藏/禁用密码盘
     // =====================================================================
 
     /** 被镜像的**原 COUI 拨盘**实例（我们替换掉的那个）。 */
@@ -17321,7 +17321,7 @@ class CoSSplashModule : XposedModule() {
     private var pinMirrorActive = false
 
     /**
-     * v407【密码错误次数过多被锁定】。
+     * 【密码错误次数过多被锁定】。
      *
      * 用户实测：连续输错 PIN 被锁定后，ColorOS 原生会把密码盘整个藏起来，
      * 而我们替换出来的键盘照旧显示。根因是 OPPO 的"锁定"通过对
@@ -17394,9 +17394,9 @@ class CoSSplashModule : XposedModule() {
     /**
      * 异步算一次种子色调色板（壁纸 IO 必须离主线程），算完回主线程注入。
      *
-     * ## v405：种子色改用系统自己的 WallpaperColors
+     * ## 种子色改用系统自己的 WallpaperColors
      *
-     * 用户实证：壁纸的莫奈种子是蓝、强调色是紫，但 v403/v404 自评出来的
+     * 用户实证：壁纸的莫奈种子是蓝、强调色是紫，但 /自评出来的
      * 是绿——我们自己的 36 桶评分跟 Material Color Utilities 的 Score 并不
      * 等价（对彩度目标 48 的高斯偏好 + √面积权重，跟系统打分细节有差），
      * 会在蓝/绿（青色系附近）之间挑错。
@@ -17408,7 +17408,7 @@ class CoSSplashModule : XposedModule() {
      */
     private fun loadPinColorsAsync(context: android.content.Context, onReady: (M3EPinColors) -> Unit) {
         val dark = isDarkMode(context)
-        // v407【深色模式】：缓存必须带 dark 键。原来缓存一旦算好就永久复用，
+        // 【深色模式】：缓存必须带 dark 键。缓存一旦算好就永久复用会
         // 系统切到深色模式后键盘/遮罩仍是浅色那套 tonal（tone 94），看起来
         // 就是"没做深色模式"。这里 dark 一变就整个重算。
         pinColorsCache?.let { if (it.dark == dark) { onReady(it); return } }
@@ -17419,8 +17419,8 @@ class CoSSplashModule : XposedModule() {
             runCatching {
                 val wm = android.app.WallpaperManager.getInstance(context)
                 // ⓪ 系统锁屏取色（与系统莫奈同源，优先级最高）。
-                // v406：优先 **primaryColor**（壁纸主导色，即用户说的"蓝色种子"），
-                // 彩度不足才在三色里挑最有彩的——v405 一律挑最高彩度，结果在
+                // 优先 **primaryColor**（壁纸主导色，即用户说的"蓝色种子"），
+                // 彩度不足才在三色里挑最有彩的——一律挑最高彩度，结果在
                 // 这张壁纸上选中了局部的高彩绿色（裙子），而不是大面积青蓝背景。
                 val wc = runCatching {
                     wm.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK)
@@ -17475,7 +17475,7 @@ class CoSSplashModule : XposedModule() {
             }
             val effective = seed ?: MonetColors.DEFAULT_SEED
             val usedFallback = seed == null
-            // v411：primary 直接取系统那份（与模块 UI「已激活」栏同源），
+            // primary 直接取系统那份（与模块 UI「已激活」栏同源），
             // 键面/遮罩等容器色仍走种子色派生，取不到系统色才退回派生。
             val sysPrimary = systemMonetPrimary(context)
             val colors = M3EPinColors(effective, dark, sysPrimary)
@@ -17496,7 +17496,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v411：读系统动态取色的 primary。
+     * 读系统动态取色的 primary。
      *
      * 模块 UI 首页「已激活」那一栏用的是 `MaterialTheme.colorScheme.primary`，
      * 即系统由壁纸生成的 dynamicColorScheme。用户要锁屏这三处的取色与它
@@ -17559,19 +17559,19 @@ class CoSSplashModule : XposedModule() {
     /** 切进密码盘——登记入场（真正开播等视图露出）+ 遮罩淡入。 */
     private fun onPinResumed(controller: Any) {
         val kb = pinControllerKeyboards[controller] ?: return
-        // v538：无条件登记入场。原实现在 keyboard 尚未 attach 时直接 return，
+        // 无条件登记入场。原实现在 keyboard 尚未 attach 时直接 return，
         // 连 pendingAppear 都不置——冷启动 onResume 早于 attach 时入场信号
         // 彻底丢失。requestAppear 只置标志，未 attach 也安全；attach 后由
         // tickVisibility（OnPreDraw + 独立 watchdog 双驱动）消费。
         kb.requestAppear()
         if (!kb.isAttachedToWindow) return
         refreshPinColors(controller)
-        // v409：滑回 PIN 页时容器常已重建，目标引用失效就重扫一次。
+        // 滑回 PIN 页时容器常已重建，目标引用失效就重扫一次。
         ensurePinTintTargets(controller, kb)
     }
 
     /**
-     * v407：每次进入密码盘都刷一次配色。
+     * 每次进入密码盘都刷一次配色。
      *
      * 取色结果[pinColorsCache]是带 dark 键缓存的，但只在替换键盘时算过一次；
      * 系统切到深色模式后若不重算，键盘和遮罩会一直停在上次那套 tonal 上。
@@ -17586,7 +17586,7 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    // ===================== v426：取色热重载（壁纸 / 莫奈 / 主题变更） =====================
+    // ===================== 取色热重载（壁纸 / 莫奈 / 主题变更） =====================
 
     /** 广播接收器只注册一次。 */
     private var pinColorHotReloadInstalled = false
@@ -17673,20 +17673,20 @@ class CoSSplashModule : XposedModule() {
      * 不堆叠，但 PIN 页根本身带有其它定位规则，往里塞全屏子 view 风险更高。
      */
     /**
-     * v406：找遮罩的**全屏宿主**——从键盘父容器向上，第一个"实测尺寸 ≥ 90%
+     * 找遮罩的**全屏宿主**——从键盘父容器向上，第一个"实测尺寸 ≥ 90%
      * 屏幕 且 自身无背景"的 ViewGroup 容器。
      *
      * 必须在 layout 完成后调用（attach 阶段全树尺寸都是 0），故由
      * `keyboard.post { … }` 驱动。遮罩画在该容器背景上：容器有多大遮罩就
-     * 有多大（全屏），且 PIN↔指纹 两页都装在它里面 → 切指纹时遮罩不再被
+     * 有多大（全屏），且 PIN↔指纹 两页都装在它里面 → 切指纹时遮罩不被
      * 一起带走，而是按 onHidden 淡出。
      */
     /**
-     * v408：遮罩的**全屏宿主**（独立 view 插进去的容器）。
+     * 遮罩的**全屏宿主**（独立 view 插进去的容器）。
      *
      * 三条硬规则：
      *   ① **排除密码盘页本身**（类名含 KeyguardFixedPinView / KeyguardPinView
-     *      / SecurityPin 等）。v407 取"最外层全屏容器"仍然挂回了密码盘——因为
+     *      / SecurityPin 等）。取"最外层全屏容器"仍然挂回了密码盘——因为
      *      PIN 页本身就是 MATCH_PARENT 全屏的。排除它才能拿到 PIN↔指纹 两页
      *      共同的父容器，遮罩才不会被切页带走。
      *   ② 只接受**可重叠容器**（FrameLayout / RelativeLayout）。往 LinearLayout
@@ -17720,7 +17720,7 @@ class CoSSplashModule : XposedModule() {
     private class ScrimSlot(val host: ViewGroup, val idx: Int)
 
     /**
-     * v410：定位"密码面板 bar 的那层自驱模糊"，给出遮罩该插到哪。
+     * 定位"密码面板 bar 的那层自驱模糊"，给出遮罩该插到哪。
      *
      * 搜索方向必须是**从键盘沿祖先链往上**。COS 那套自驱模糊是锁屏 / 控制
      * 中心 / 通知中心共用的组件（ViewBlurProxy 到处都在用），逆着全局去找
@@ -17733,7 +17733,7 @@ class CoSSplashModule : XposedModule() {
      *   · 模糊层是叶子（纯背景）→ 插到它**后面一位**。
      */
     private fun findBlurSlot(from: View): ScrimSlot? {
-        // ① 先一路爬到 PIN 页。v410/v411 就是从键盘往上第一层就命中了，
+        // ① 先一路爬到 PIN 页。/就是从键盘往上第一层就命中了，
         //    结果遮罩被塞在**PIN 页内部**——切到指纹页时 PIN 页整体隐藏，
         //    遮罩跟着没（用户反馈"指纹界面依旧没有遮罩"），而且位次还跑到
         //    按钮/文本之后（"遮罩盖在按钮上层"）。必须从 PIN 页之外起搜。
@@ -17809,7 +17809,7 @@ class CoSSplashModule : XposedModule() {
 
 
     /**
-     * v410：是否属于"控制中心 / 通知中心 / 状态栏"那一侧的共享容器。
+     * 是否属于"控制中心 / 通知中心 / 状态栏"那一侧的共享容器。
      * 这些容器与锁屏共用同一套自驱模糊组件，往上撞到它们就不能再走了。
      */
     private fun isSharedChrome(v: View): Boolean {
@@ -17822,7 +17822,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v410：容器里第一个"内容层"的索引（内容 = 子树含我们的键盘）。
+     * 容器里第一个"内容层"的索引（内容 = 子树含我们的键盘）。
      * 遮罩绝不能插到它之后——那就是把按钮和文本盖住了。
      */
     private fun firstContentIndex(host: ViewGroup): Int {
@@ -17863,7 +17863,7 @@ class CoSSplashModule : XposedModule() {
     private var blurProbeBudget = 0
 
     /**
-     * v414：定位"密码面板 bar"——即**直接包含 PIN 页的那个容器**。
+     * 定位"密码面板 bar"——即**直接包含 PIN 页的那个容器**。
      *
      * 用户实证：COS 密码界面本质是个 bar，bar 的 background 就是那层自驱模糊，
      * 遮罩只要插在 bar 里、内容（按钮/文本）之下即可。bar = PIN 页的父容器。
@@ -17885,10 +17885,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v415：找遮罩的**静止全屏宿主**——即 bar 的父级（PIN 页与指纹页的共同祖先
+     * 找遮罩的**静止全屏宿主**——即 bar 的父级（PIN 页与指纹页的共同祖先
      * 之上、不会随 bouncer 上移的那一层）。
      *
-     * 为什么要改：v414 把遮罩挂在 `findBarContainer`（bar，PIN 页的直接父、会随
+     * 为什么要改：把遮罩挂在 `findBarContainer`（bar，PIN 页的直接父、会随
      * 密码盘一起上移）→ 遮罩"跟随密码盘移动"。本函数改挂到 bar 的父容器：bar
      * 自身会平移，但其父不动，于是遮罩静止、全屏、只按 alpha 淡入淡出；同时
      * PIN 页与指纹页都挂在它下面 → 切指纹时遮罩自然保持、不会消失。
@@ -17921,7 +17921,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v409：子树里是否存在"模糊层"（类名含 blur，含嵌在壁纸容器里的）。
+     * 子树里是否存在"模糊层"（类名含 blur，含嵌在壁纸容器里的）。
      * 只往里找 4 层、单次 ≤240 节点，避免切页被拖慢。
      */
     private fun containsBlurView(v: View, depth: Int = 0): Boolean {
@@ -17935,12 +17935,12 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v410：是否"背景/模糊/压暗"性质的层。
+     * 是否"背景/模糊/压暗"性质的层。
      *
      * C17 实证（classes2/3.dex）：COS 的自驱模糊**不是一个叫 BlurView 的
      * 子 view**，而是由 `ViewBlurProxy` 把 `PlatformBlurDrawable` /
      * `COUIMaterialBlurEffect` 塞进某个 view 的 **background** 里。所以按
-     * view 类名去找永远找不到——这就是 v409"完全没效果"的根因。
+     * view 类名去找永远找不到——这就是 "完全没效果"的根因。
      * 这里两条路一起走：类名 或 背景 drawable 是模糊的。
      */
     private fun isBlurLayer(v: View): Boolean {
@@ -17974,17 +17974,17 @@ class CoSSplashModule : XposedModule() {
         return false
     }
 
-    /** v408：回收遮罩（PIN 页销毁 / 重复替换时用），绝不留孤儿色块。 */
+    /** 回收遮罩（PIN 页销毁 / 重复替换时用），绝不留孤儿色块。 */
     private fun removeScrimFor(controller: Any) {
         val s = pinControllerScrims.remove(controller) ?: return
-        // v425：同步停掉跟手驱动器，避免孤立的 Choreographer 帧循环写已移除的遮罩。
+        // 同步停掉跟手驱动器，避免孤立的 Choreographer 帧循环写已移除的遮罩。
         runCatching { pinControllerScrimDrivers.remove(controller)?.stop() }
         runCatching { (s.parent as? ViewGroup)?.removeView(s) }
             .onFailure { cseLog(Log.WARN, TAG, "pin_m3e: scrim remove failed $it") }
     }
 
     /**
-     * v414：挂"遮罩守卫"——bar 子 view 一旦变化（COS 模糊层延迟登场就是 addView
+     * 挂"遮罩守卫"——bar 子 view 一旦变化（COS 模糊层延迟登场就是 addView
      * 一个模糊 child），立即把遮罩重新挪到它之后。
      *
      * 关键：用**保留式** OnHierarchyChangeListener——先把 OPPO 可能已设的监听
@@ -18019,7 +18019,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v414：把遮罩重新放到"模糊层之后、内容层之前"。
+     * 把遮罩放到"模糊层之后、内容层之前"。
      *   · 模糊层是 bar 的**自身 background** → 子 view 永远在 background 之上，
      *     遮罩留在 idx 0 即可（不动）。
      *   · 模糊层是 bar 的**后插入 child** → 把它之后、内容之前的位置给遮罩。
@@ -18058,7 +18058,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v414：完整打印 bar 子树结构，供"遮罩仍被盖"时精确定位。
+     * 完整打印 bar 子树结构，供"遮罩仍被盖"时精确定位。
      * 每个 child 标注：B=识别为模糊层 / K=子树含键盘 / bg=自带背景类名 /
      * Z=elevation / idx=位次。祖先链同理。
      */
@@ -18098,7 +18098,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // =====================================================================
-    // v409：锁图标 + "上滑使用指纹解锁" 提示文本跟随莫奈取色
+    // 锁图标 + "上滑使用指纹解锁" 提示文本跟随莫奈取色
     // =====================================================================
 
     /** 控制器 → 需要着色的控件（锁图标 ImageView / 提示文本 TextView）。 */
@@ -18205,7 +18205,7 @@ class CoSSplashModule : XposedModule() {
                 }
                 v is android.widget.ImageView -> {
                     val idName = idEntryNameOf(v)
-                    // 尺寸门槛降到 20dp（v410 的 32dp 把稍小的锁图标整个卡掉了）。
+                    // 尺寸门槛降到 20dp。
                     // 仍然刻意不认纯 ic_ 前缀：状态栏那排小图标不能被一起染掉。
                     val big = v.width >= 20.dpToPx(v) || v.height >= 20.dpToPx(v)
                     val hit = big && isLockish(idName)
@@ -18248,7 +18248,7 @@ class CoSSplashModule : XposedModule() {
         (this * v.resources.displayMetrics.density).toInt()
 
     /**
-     * v411：id 名是否像"锁 / 指纹 / 锁屏"语义的控件。
+     * id 名是否像"锁 / 指纹 / 锁屏"语义的控件。
      * 不认裸 ic_ 前缀（那会把状态栏图标全卷进来）。
      */
     private fun isLockish(id: String): Boolean {
@@ -18258,7 +18258,7 @@ class CoSSplashModule : XposedModule() {
             id.contains("security", true) || id.contains("biometric", true)
     }
 
-    /** v411：给自制 View 里的 ImageView 逐个上滤镜（不受尺寸门槛限制）。 */
+    /** 给自制 View 里的 ImageView 逐个上滤镜（不受尺寸门槛限制）。 */
     private fun tintImageViewsInside(v: View, c: Int, depth: Int = 0) {
         if (depth > 3 || v !is ViewGroup) return
         for (i in 0 until v.childCount) {
@@ -18419,7 +18419,7 @@ class CoSSplashModule : XposedModule() {
                     name.contains("Bouncer"))
             ) pinPage = cur
         }
-        // v404：v403 有两个致命点——
+        // 有两个致命点——
         //   ① 只认 GestureLayout / KeyguardFixedPinView，都找不到就返回 null，
         //      遮罩根本不会被 addView（"遮罩没有生效"的直接原因）；
         //   ② 即使找到了 GestureLayout（**最外层**），遮罩插在其 index 0 会被
@@ -18465,14 +18465,14 @@ class CoSSplashModule : XposedModule() {
         val kname = keypad.javaClass.name
         if (!kname.contains("COUIPasswordDial") && !kname.contains("NumericKeyboardWidget")) return
         if (pinProcessedWidgets.contains(keypad)) return
-        // v433：登记 controller / 原生 keypad，供开关热重载的即时重挂与还原。
+        // 登记 controller / 原生 keypad，供开关热重载的即时重挂与还原。
         pinControllersSeen.add(controller)
         pinKeypadByController[controller] = keypad
         // v433b：借 keypad 的 context 确保热重载接收器注册上（早期安装时
         // 宿主 context 可能拿不到，这里是可靠时机）。
         installM3eConfigHotReload(keypad.context)
 
-        // v416：按控制器类名分流——可变长 PIN（OplusKeyguardPinViewController，
+        // 按控制器类名分流——可变长 PIN（OplusKeyguardPinViewController，
         // entry 在 EditInputWidget.securityEditText 里，带确认键）与
         // 固定 PIN（FixedPin，entry 在控制器里，满格自动验证）两种模式。
         val variable = controller.javaClass.name ==
@@ -18486,7 +18486,7 @@ class CoSSplashModule : XposedModule() {
 
         // COUI 点阵置 GONE：保留在视图树内，控制器的 enabled/reset/setCode 路径
         // 继续有效；M3E 键盘自带点阵，视觉上取而代之。
-        // v405：**保存引用**。用户实证：滑到指纹页再滑回来，OPPO 会把它的
+        // **保存引用**。用户实证：滑到指纹页再滑回来，OPPO 会把它的
         // 原生点阵重新 setVisibility(VISIBLE)——图里出现两行圆点。所以每次
         // 我们的键盘露出时（onShown）都要再按一次 GONE。
         // （可变长 PIN 控制器没有该组件 → null。）
@@ -18494,7 +18494,7 @@ class CoSSplashModule : XposedModule() {
             callPinMethod(controller, "getPinSimpleLockInputWidget") as? View
         couiDots?.visibility = View.GONE
 
-        // v416（可变长 PIN）：COS 密码栏 = EditInputWidget（COUIEditText 圆点
+        // （可变长 PIN）：COS 密码栏 = EditInputWidget（COUIEditText 圆点
         // + 眼睛开关 + pwdInputLayout 药丸），右上角确认箭头 = kgdSecurityOk。
         // 类原生形态没有这些：指示器由 M3E 键盘自带点阵按类原生规范呈现，
         // 确认键移到键盘右下角（0 的右边）。二者全部隐藏，EditText 保留在
@@ -18522,12 +18522,12 @@ class CoSSplashModule : XposedModule() {
         }
 
         //
-        // v404【尺寸恢复】：
-        // v403 在这里把键盘宽高"钉死"成拨盘实测尺寸，再让内部按高度反算键
+        // 【尺寸恢复】：
+        // 在这里把键盘宽高"钉死"成拨盘实测尺寸，再让内部按高度反算键
         // 边长 → 键被压缩，用户反馈「尺寸也变了」。而 attach 阶段量出来的
         // dial 高度本身也不可靠（视图还没 layout，只能靠主动 measure 猜）。
         //
-        // 回到 v402：**直接沿用拨盘 LayoutParams 的宽高原值**，键边长恒由
+        // 回到 **直接沿用拨盘 LayoutParams 的宽高原值**，键边长恒由
         // 宽度决定。原值可以是 MATCH_PARENT(-1) / WRAP_CONTENT(-2) / 固定 px，
         // 都是合法 LayoutParams 值；绝不能用 maxOf(…, 0) 把 -1/-2 抹成 0。
         // 高度膨胀只在 M3EPinKeyboard.onMeasure 里靠"压缩指示器行"缓解，
@@ -18551,13 +18551,13 @@ class CoSSplashModule : XposedModule() {
         val maxLen = if (variable) 0 else pinMaxEntryLength(controller)
         // v416b：可变长 PIN 的 entry 由键盘**自管**（最可靠，点阵即时反映输入）。
         // COS 的 EditInputWidget 仅作为验证镜像（appendOrInsert / getEntry），
-        // 不再作为点阵数据源——之前直接读 getEntry 的链路脆弱、易不同步。
+        // 不作为点阵数据源——直接读 getEntry 的链路脆弱、易不同步。
         val entryBuf = StringBuilder()
         // 6 位 PIN 满格自动验证（OPPO 六位拨盘无确认键，onNumberClick 满格即
         // verifyPasswordAndUnlock）对应 LineageOS 24 的
         // updateAutoConfirmationState(autoConfirm && pinLength == 6) → 指示器
         // 走 PinShapeHintingView 形状形态；其他位数走 PasswordTextView 文本形态。
-        // 可变长 PIN（v416）：maxLen=0 → 明文→圆点形态，带确认键
+        // 可变长 PIN：maxLen=0 → 明文→圆点形态，带确认键
         // （底行 [退格, 0, 确认]，与类原生 keyguard_pin_view.xml 一致）。
         val keyboard = M3EPinKeyboard(parent.context, maxLen, withConfirm = variable).apply {
             onDigit = { d ->
@@ -18599,7 +18599,7 @@ class CoSSplashModule : XposedModule() {
                         et?.setText(entryBuf.toString())
                         callPinMethod(controller, "verifyPasswordAndUnlock")
                     }
-                    // v421：不再立即清空（v420 行为）——错误密码改由 COS 的
+                    // 不立即清空——错误密码由 COS 的
                     // resetPasswordText 链路驱动（installPinWrongPasswordHook →
                     // playWrongFeedback：指示器逐渐淡出 + 按键错误波浪）。
                     // 这里只起兜底轮询（60ms 间隔）：
@@ -18607,7 +18607,7 @@ class CoSSplashModule : XposedModule() {
                     //     反馈（playWrongFeedback 内部 1.5s 去重，防与 hook 双播）；
                     //   · 键盘已退场（dismissing / 不可见 / 已下树）→ 收手
                     //     （校验成功正在解锁，绝不能误播错误波浪）；
-                    //   · 2.5s 仍无任何信号 → 按 v420 行为强制清空，防极端
+                    //   · 2.5s 仍无任何信号 → 按 行为强制清空，防极端
                     //     ROM 差异下指示器卡住。
                     val kb = this@apply
                     val watchdog = object : Runnable {
@@ -18632,12 +18632,12 @@ class CoSSplashModule : XposedModule() {
             }
         }
         pinControllerKeyboards[controller] = keyboard
-        // v421：错误密码链路（COS resetPasswordText，见
+        // 错误密码链路（COS resetPasswordText，见
         // installPinWrongPasswordHook）触发 playWrongFeedback 时，先回调它
         // 清空自管 entryBuf，再淡出指示器——数据源与视觉同步归零。
         if (variable) keyboard.onExternalReset = { entryBuf.setLength(0) }
 
-        // v407：登记状态镜像目标（OPPO 后续对原拨盘的可见性/可用性操作，
+        // 登记状态镜像目标（OPPO 后续对原拨盘的可见性/可用性操作，
         // 原样同步到我们的键盘上——输错次数过多被锁定时会用它藏密码盘）。
         pinMirrorKeypad = keypad
         pinMirrorKeyboard = keyboard
@@ -18656,13 +18656,13 @@ class CoSSplashModule : XposedModule() {
         // 可变长 PIN 的退格 + 确认常驻（见 M3EPinKeyboard.syncEntry / init）。
         if (!variable) keyboard.setDeleteVisible(false, animated = false)
 
-        // v406：原生点阵改为键盘 OnPreDraw 逐帧压制（OPPO 滑回 PIN 页时会把
+        // 用键盘 OnPreDraw 逐帧压制（OPPO 滑回 PIN 页时会把
         // 它重新 VISIBLE，onShown 里按一次 GONE 会输给它的时序）。
         // 固定 PIN：压制原生点阵 PinSimpleLockInputWidget；可变长 PIN：压制
         // COS 密码栏（editWidget）+ 右上角确认箭头（okView），见下方 variable 块。
         if (!variable) keyboard.suppressView = couiDots
 
-        // v416（可变长 PIN）：隐藏 COS 密码栏与右上角确认箭头（见上注释），
+        // （可变长 PIN）：隐藏 COS 密码栏与右上角确认箭头（见上注释），
         // 并挂 TextWatcher 反向同步——editable 的任何变化（键盘输入、退格、
         // 错误重置、指纹失败清空）统一经 afterTextChanged 驱动 M3E 点阵，
         // 与固定 PIN 的 setEntry hook 完全对等。
@@ -18695,11 +18695,11 @@ class CoSSplashModule : XposedModule() {
                 ) { _, m, _ ->
                     if (m.name == "afterTextChanged") {
                         runCatching {
-                            // v417b：entryBuf 自管为唯一权威，不再用 COS 控件内容
+                            // entryBuf 自管为唯一权威，不用 COS 控件内容
                             // 反向覆盖它。根因：appendOrInsert 依赖 securityEditText
                             // 的光标/内部状态，OPPO 自带的 TextWatcher/InputFilter 可能
                             // 把 editable 重置成单字符，进而把 entryBuf 与 dots 截断到
-                            // 只剩 1 位（现象：无论输多少密码只显示 1 个圆点）。改为
+                            // 只剩 1 位（现象：无论输多少密码只显示 1 个圆点）；处理为
                             // 仅当 COS 侧**清空**（输错密码 / 指纹失败重置）时回收。
                             val real = editEntryString()
                             if (real.isEmpty() && entryBuf.isNotEmpty()) {
@@ -18707,7 +18707,7 @@ class CoSSplashModule : XposedModule() {
                                 pinControllerKeyboards[controller]?.syncEntry("")
                             }
                         }
-                        // v405 同款压制：COS 的 textWatcher 可能在输入变化时把
+                        // 同款压制：COS 的 textWatcher 可能在输入变化时把
                         // kgdSecurityOk 重新置 VISIBLE，下一帧按回 GONE。
                         okView?.takeIf { it.visibility != View.GONE }?.visibility = View.GONE
                     }
@@ -18726,18 +18726,18 @@ class CoSSplashModule : XposedModule() {
             pinControllerScrims[controller]?.fadeIn()
             couiDots?.visibility = View.GONE
         }
-        // v415：键盘隐藏（含切到指纹页时被 OPPO 置 GONE）**不再驱动遮罩淡出**——
+        // 键盘隐藏（含切到指纹页时被 OPPO 置 GONE）**不驱动遮罩淡出**——
         // 否则划到指纹解锁时键盘一隐藏就把遮罩一起淡掉，与"遮罩保持"相悖。
         // 遮罩淡出只发生在真正解锁（dismiss）/ 离开锁屏（onPause）。
         keyboard.onHidden = { /* scrim 不由此驱动，见 switcher / flipper / dismiss / onPause */ }
-        // v408：PIN 页一被销毁就把遮罩 removeView 回收——v405~v407 把色块画在
+        // PIN 页一被销毁就把遮罩 removeView 回收——把色块画在
         // SystemUI 容器的背景上，容器被 OPPO 重建后根本收不回来，真机上就留下
         // "删不掉的孤儿遮罩层"。独立 view + 主动回收 = 零残留。
         keyboard.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
                 removeScrimFor(controller)
-                // v409：连同着色目标一起释放（持有的是已经下树的 view）。
+                // 连同着色目标一起释放（持有的是已经下树的 view）。
                 releaseTintGuard(controller, clearTargets = true)
                 if (pinMirrorKeyboard === keyboard) {
                     pinMirrorKeyboard = null
@@ -18746,13 +18746,13 @@ class CoSSplashModule : XposedModule() {
                 }
             }
         })
-        // v408：遮罩作为独立 view 插进"密码盘层之外的最外层全屏容器"。
+        // 遮罩作为独立 view 插进"密码盘层之外的最外层全屏容器"。
         // 必须等 layout 完成才能量出"谁是全屏"，故 post 一次。
         keyboard.post {
             runCatching {
-                // v415：遮罩挂载点改为**静止的全屏共同祖先**（bar 的父容器，不随
+                // 遮罩挂载点是**静止的全屏共同祖先**（bar 的父容器，不随
                 // bouncer 上移，且 PIN 页与指纹页都挂在它下面）。
-                // 之前挂在 bar（PIN 页直接父、会随密码盘上移）→ 遮罩"跟随密码盘
+                // 不挂在 bar（PIN 页直接父、会随密码盘上移），否则遮罩"跟随密码盘
                 // 移动"；现挂在静止层 → 全屏、不动，只按 alpha 淡入淡出；
                 // 切指纹时因共享该层，遮罩自然保持、不会消失。
                 val host = findStationaryScrimHost(keyboard)
@@ -18782,8 +18782,8 @@ class CoSSplashModule : XposedModule() {
                     )
                 }
                 pinControllerScrims[controller] = scrim
-                // v425：挂遮罩跟手驱动器——逐帧读 bouncer 位移驱动 alpha，
-                // 取代原先 enterState 的硬切 fadeIn/fadeOut。
+                // 挂遮罩跟手驱动器——逐帧读 bouncer 位移驱动 alpha，
+                // 取代 enterState 的硬切 fadeIn/fadeOut。
                 // 延迟到首屏淡入（250ms）结束后再启动，避免驱动器首帧直接置满
                 // 吃掉淡入；启动后若 bouncer 静止则维持满浓度，滑动时连续跟随。
                 pinControllerScrimDrivers[controller]?.stop()
@@ -18793,7 +18793,7 @@ class CoSSplashModule : XposedModule() {
                 // 取色是异步的（后台线程算完后才回调），可能比这次 post 早——
                 // 那时遮罩还没创建，颜色就丢了，遮罩会一直透明。这里补一次。
                 pinColorsCache?.let { scrim.applyColors(it) }
-                // v409：锁图标 /「上滑使用指纹解锁」文本——等 layout 完成再扫，
+                // 锁图标 /「上滑使用指纹解锁」文本——等 layout 完成再扫，
                 // 才能一路找到 PIN 页与指纹页的共同父容器。
                 ensurePinTintTargets(controller, keyboard)
                 // 滑出密码盘即全屏淡入；指纹页共享该静止层 → 遮罩保持可见。
@@ -18851,7 +18851,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     private fun installPredictiveBackRenderHooks(cl: ClassLoader) {
-        // v252：按安卓版本分流。安卓 17 走独立的 hook 实现（类结构已重构），
+        // 按安卓版本分流。安卓 17 走独立的 hook 实现（类结构已重构），
         // 安卓 16 及以下维持既有实现（行为零改动）。
         if (PB_ANDROID_17) {
             cseLog(
@@ -18874,11 +18874,11 @@ class CoSSplashModule : XposedModule() {
         installStage("K4_cross_activity_native", "pb_cross_activity_native") {
             installCrossActivityNativeHooks(cl)
         }
-        // v278：**门控关闭时不安装任何「预返回背景」hook**（K5 壁纸背景 + K6 模糊），
-        // 完全回归原生自带 —— 用户明确要求「门控开关关闭时，不要 hook 预返回
-        // 动画背景的任何部分」。此前的实现是「装上去再靠 pbActive() 早退」，
+        // **门控关闭时不安装任何「预返回背景」hook**（K5 壁纸背景 + K6 模糊），
+        // 完全用原生自带 —— 用户明确要求「门控开关关闭时，不要 hook 预返回
+        // 动画背景的任何部分」。「装上去再靠 pbActive() 早退」过不了闸，
         // 但 K6 的 `pbLayerBlurOn()` 漏了 pbActive()、K2c 强制开系统模糊总闸也
-        // 没过闸，于是门控关了背景仍被我们接管 → t3 白屏。改为**安装期就不装**，
+        // 门控关了背景仍被我们接管 → t3 白屏，因此**安装期就不装**，
         // 从根上杜绝。
         if (pbActive()) {
             installStage("K5_wallpaper_bg") { installWallpaperBgHooks(cl) }
@@ -18894,7 +18894,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v252：**安卓 17 分支**的预返回渲染链。
+     * **安卓 17 分支**的预返回渲染链。
      *
      * 与安卓 16 的差异（见常量区断代说明）决定了两条路必须分开：
      *  - `BackAnimationBackground#ensureBackground` 的大重载从 C16 的 7 参
@@ -18902,14 +18902,14 @@ class CoSSplashModule : XposedModule() {
      *    数组 + 追加第 8 参 parent SurfaceControl），壁纸垫层与模糊层的挂载
      *    依赖该方法内部对 `mBackgroundSurface` 的接线；
      *  - `CrossBackAnimationExt` 新增 `sExtInstances` 实例注册表，逐帧回调的
-     *    实例获取方式需要改为从注册表遍历；
+     *    实例获取方式从注册表遍历；
      *  - `CrossActivityBackAnimation` / `DefaultCrossActivityBackAnimation` /
      *    `CustomCrossActivityBackAnimation` 构造签名追加 `Optional`，type=2 的
      *    实例定位需按新签名匹配（不能用固定参数个数）。
      *
-     * v352：K5 的重载筛选已按 `PB_ANDROID_17` 分流（C17 选 8 参 / C16 选
-     * 7 参）—— 此前写死 7 参导致 K5 在 C17 上从未装上（见
-     * [installWallpaperBgHooks] 内 v352 注释）。
+     * K5 的重载筛选已按 `PB_ANDROID_17` 分流（C17 选 8 参 / C16 选
+     * 7 参）—— 写死 7 参会让 K5 在 C17 上装不上（见
+     * [installWallpaperBgHooks] 内 注释）。
      *
      * 目前骨架阶段：**先按新签名把能装的装上、并在诊断里把 C17 的实际结构
      * 打出来**（`event=pb_c17_probe`），下一轮依据实机日志把模糊/壁纸垫层
@@ -18918,11 +18918,11 @@ class CoSSplashModule : XposedModule() {
     private fun installPredictiveBackRenderHooksC17(cl: ClassLoader) {
         installStage("K2_sysui_back_diag") { installSysuiBackDiagnostics(cl) }
         installStage("K2b_c17_probe") { installC17StructureProbe(cl) }
-        // K2c（v260）：解除 C17 独有的 COUIMaterialStateManager 对窗口背景
+        // K2c：解除 C17 独有的 COUIMaterialStateManager 对窗口背景
         // 模糊的压制 —— 不装它，C17 上模糊半径永远被总闸丢弃（用户反馈
         // 「半径很大且无法调节」的根因）。C16 无此类，本 stage 静默跳过。
-        // v278：**门控关闭时不装** —— 它会把系统窗口背景模糊总闸强制打开，
-        // 属「背景」范畴，必须随总门控一起回归原生。
+        // **门控关闭时不装** —— 它会把系统窗口背景模糊总闸强制打开，
+        // 属「背景」范畴，必须随总门控一起用原生。
         if (pbActive()) {
             installStage("K2c_c17_material_unlock") { installC17MaterialUnlockHook(cl) }
         }
@@ -18932,7 +18932,7 @@ class CoSSplashModule : XposedModule() {
         installStage("K4_cross_activity_native", "pb_cross_activity_native") {
             installCrossActivityNativeHooks(cl)
         }
-        // v278：同 C16 分支 —— 门控关闭时不装任何「预返回背景」hook。
+        // 同 C16 分支 —— 门控关闭时不装任何「预返回背景」hook。
         if (pbActive()) {
             installStage("K5_wallpaper_bg") { installWallpaperBgHooks(cl) }
             installStage("K6_pb_blur") { installPbBlurHooks(cl) }
@@ -18947,7 +18947,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v252：安卓 17 结构探针。
+     * 安卓 17 结构探针。
      *
      * 把 C17 相对 C16 的**实际运行时结构**一次性打进日志，作为下一轮精确
      * 接线的输入：每个类的方法签名、`ensureBackground` 各重载（C17 为 5 参 +
@@ -19006,10 +19006,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v250：type=1（返回桌面）预返回动画整套代码已**按用户要求移除**。
+     * type=1（返回桌面）预返回动画整套代码已**按用户要求移除**。
      *
-     * 历史：v247 移植 AOSP 动画（补位）→ v248 取证（ColorOS 占满 key 1/2/3）
-     * → v249 强占注册。实机验证后用户决定不要这套动画（ColorOS 自己的
+     * 历史：移植 AOSP 动画（补位）→ 取证（ColorOS 占满 key 1/2/3）
+     * → 强占注册。实机验证后用户决定不要这套动画（ColorOS 自己的
      * type=1 动画保留原样），相关 hook / 配置 / UI / 动画实现全部删除。
      * type=1 链路现在只保留 K2 的入口诊断（`pb_start_gesture` /
      * `pb_diag_type`），方便后续排查。
@@ -19048,10 +19048,10 @@ class CoSSplashModule : XposedModule() {
                                 "event=pb_start_gesture type=$type " +
                                     "(${fallbackTypeName(type)}) result=$result"
                             )
-                            // v220 手势起点清场（用户方案的正确落点）：这是整条
+                            // 手势起点清场（用户方案的正确落点）：这是整条
                             // 链**最上游**、每种动画类型都必经的入口。上一轮若因
                             // 「预返回期间打开新 activity / 手势滞留被接管」而
-                            // 未走完销毁（v219 日志：t3 层创建后滞留 3.5s 才被下
+                            // 未走完销毁（日志：t3 层创建后滞留 3.5s 才被下
                             // 一次手势的 finish 清掉 = 用户看到的"卡出模糊不销毁"），
                             // 这里在**新手势开始的第一时间**把它清掉 —— 模糊层
                             // 上限恒为 1 组，绝不跨手势积累。
@@ -19078,9 +19078,9 @@ class CoSSplashModule : XposedModule() {
                                 pbBlur.cancelStart = 0
                                 pbBlur.cancelStartFront = 0
                             }
-                            // v234：**壁纸层兜底清理**（新手势起点，最上游入口）——
+                            // **壁纸层兜底清理**（新手势起点，最上游入口）——
                             // 修复「频繁预返回后壁纸被背景色块/孤儿层盖住」。
-                            // 旧实现的 removeBackground 只 reparent(null) 且用原生
+                            // removeBackground 只 reparent(null) 且用原生
                             // 事务，孤儿层既无法回收又会污染原生事务（SF SIGSEGV）。
                             // 这里在每轮手势起点把缓存里的壁纸层全部真正 remove，
                             // 无论它是否已被移出缓存 —— 上限恒为 0~1 层，绝不累积。
@@ -19100,7 +19100,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     // ==================================================================
-    // v285：系统桌面 —— 仿 Pixel Launcher 进入桌面全屏图标缩放动画
+    // 系统桌面 —— 仿 Pixel Launcher 进入桌面全屏图标缩放动画
     // ------------------------------------------------------------------
     // 背景（jadx 全量反编译 launcher17.apk 实证，全链路见交付文档）：
     //
@@ -19114,7 +19114,7 @@ class CoSSplashModule : XposedModule() {
     //            ├─ dragLayer.setAlpha(0f)
     //            ├─ UnlockAnimHelper#e(c$a, …) → StackEditAnimationSet
     //            │     └─ 非空 = 「锁屏时钟连贯动画」（时钟物理位移，C17 新特性）
-    //            │        且**整个取代**后面的图标动画（b.b 不再调用）
+    //            │        且**整个取代**后面的图标动画（b.b 不调用）
     //            └─ 非空时跳过；为空时 keyguardservice.b#b(…)：
     //                 dragLayer alpha 0→1 + 快捷栏/指示器上浮 + 图标弹簧缩放
     //                 （3.0/6.0 → 1.0，分 5 组错峰 0/33/50/58/66ms）+ 标签淡入
@@ -19128,11 +19128,11 @@ class CoSSplashModule : XposedModule() {
     //   L1  s6.j()              → 强制 false（解锁动画总闸，10 个调用方全在解锁链）
     //   L2  UnlockAnimHelper.e  → 返回 null（不播时钟位移，改走 b.b 分支）
     //   L3  keyguardservice.b.b → 整体替换为「dragLayer 保持默认 pivot (0,0)
-    //                              0.9→1.0 缩放 + 上移落位」（v286 起独立驱动，
+    //                              0.9→1.0 缩放 + 上移落位」（独立驱动，
     //                              不经 animSet/render 包装——实测该包装会把
     //                              任意时长压缩到 ~150ms，见替换体②注释）
     //   L4  keyguardservice.b.t/s → 作用域内压制（多节点渲染/硬件层切换 +
-    //                              标签清零，v285 实测的「顿一下」「单图标
+    //                              标签清零，实测的「顿一下」「单图标
     //                              各自动」元凶）
     //
     // 为什么缩 dragLayer：jadx 实证 launcher.xml 里 drag_layer 直接包含
@@ -19146,12 +19146,12 @@ class CoSSplashModule : XposedModule() {
     //   - 所有反射包 runCatching，桌面崩了用户连 home 都没了。
     // ==================================================================
 
-    /** v286：桌面进程入口。四个 hook 各自独立安装，互不依赖。 */
+    /** 桌面进程入口。四个 hook 各自独立安装，互不依赖。 */
     private fun installLauncherUnlockAnimHook(cl: ClassLoader) {
-        // v541：L1~L4（进入桌面动画）与 L6（图标动态圆角 / 禁止拉伸形变）是
-        // 两条独立的链。17.6.3 只重排了前者；v540 的提前 return 把 L6 一起
+        // L1~L4（进入桌面动画）与 L6（图标动态圆角 / 禁止拉伸形变）是
+        // 两条独立的链。17.6.3 只重排了前者；的提前 return 把 L6 一起
         // 跳过，导致「禁止使用图标拉伸形变动画」在新桌面完全失效。
-        // 改为：新旧探测只决定 L1~L4 的装法，L6 无论哪条链都必须装。
+        // 新旧探测只决定 L1~L4 的装法，L6 无论哪条链都必须装。
         val chain1763 = installLauncherUnlockAnimHook1763(cl)
         if (!chain1763) {
             installStage("L1_unlock_anim_gate") { installUnlockAnimGateHook(cl) }
@@ -19159,7 +19159,7 @@ class CoSSplashModule : XposedModule() {
             installStage("L3_unlock_reveal_pixel") { installUnlockRevealPixelHook(cl) }
             installStage("L4_unlock_render_opt") { installUnlockRenderOptHook(cl) }
         }
-        // v330：图标动态圆角（强制「拉面条」分层图标动画 + 圆角过渡到屏幕圆角）
+        // 图标动态圆角（强制「拉面条」分层图标动画 + 圆角过渡到屏幕圆角）
         installStage("L6_icon_dynamic_radius") { installIconDynamicRadiusHook(cl) }
     }
 
@@ -19167,14 +19167,14 @@ class CoSSplashModule : XposedModule() {
     private val launcherHooksInstalled = java.util.concurrent.atomic.AtomicBoolean(false)
 
     // ------------------------------------------------------------------
-    // v330–v334：图标动态圆角（恢复 AOSP 原生「拉面条」分层图标动画）。
+    // –图标动态圆角（恢复 AOSP 原生「拉面条」分层图标动画）。
     //
     // 目标：图标启动动画走分层像素延伸（底层像素向下拉出）+ 圆角从图标
     // 圆角过渡到屏幕圆角。oplus 原版由两个布尔决定：
     //   IconLayerGeometry.cropHeight     → 拉面条分支开关
     //   IconLayerVisibility.radiusEnable → 圆角过渡总闸
     //
-    // 四次失败教训（v324/v330/v332/v333）：
+    // 四次失败教训：
     //   a) 静态钩布尔 getter + proceedWith 强改返回值 → 云漾（Zuyqa）把
     //      桌面方法桥接进伪装类（android.media.FrairnQuerlaetNoorsip 等，
     //      每次重启改名），thisObject 与声明类不匹配，LSPosed 校验抛
@@ -19182,9 +19182,9 @@ class CoSSplashModule : XposedModule() {
     //   b) 不支持的图标（主题/文件夹/黑名单包名）被强推进拉面条盲区 →
     //      setDrawable NPE → 护栏吞异常 → 回调链断 → 点击没反应。
     //   c) 钩 declaredClasses 找匿名回调 → Kotlin 回调是 invokedynamic
-    //      合成类，declaredClasses 列不出来（v333 日志 installed=0 空转）。
+    //      合成类，declaredClasses 列不出来。
     //
-    // v334 定案（复刻「16.6.14 第四版」修改版桌面的安全模型）：
+    // 定案（复刻「16.6.14 第四版」修改版桌面的安全模型）：
     //   桌面自己给每个图标算 support1px（IconDrawableLoader 产物），
     //   只有 support1px=true 的图标才配走拉面条分支。全部走**字段
     //   反射**（云漾无从校验字段）、零 proceedWith：
@@ -19203,13 +19203,13 @@ class CoSSplashModule : XposedModule() {
     // ------------------------------------------------------------------
 
     private fun installIconDynamicRadiusHook(cl: ClassLoader) {
-        // v542：跨 Hook 共享的"当前是否处于旋转/倾斜场景"标志。
+        // 跨 Hook 共享的"当前是否处于旋转/倾斜场景"标志。
         // 由 setupFloatingIconSurface hook 依据 TransformParams.L 更新，
         // transferViewToSurface hook 据此决定是否强写 supportIconExtended：
-        // 旋转/倾斜场景下不再强写，避免与外部"仿 iOS 倾斜应用窗口打开动画"
+        // 旋转/倾斜场景下不强写，避免与外部"仿 iOS 倾斜应用窗口打开动画"
         // 在同一套 surface 几何参数上互相覆盖。
         val iconSurfaceRotatingScene = java.util.concurrent.atomic.AtomicBoolean(false)
-        // ④ 崩溃护栏（v331）：v324/v330 两次实证——布尔翻转后，不支持的图标
+        // ④ 崩溃护栏：/两次实证——布尔翻转后，不支持的图标
         // （主题图标/文件夹图标/黑名单包名）会被推进「拉面条」盲区路径，
         // getColumnExtendedDrawable 失败返回 null → null 流入盲写的
         // setDrawable/onIconLoaded → NPE → 桌面崩溃。这里把渲染链上三个
@@ -19268,9 +19268,9 @@ class CoSSplashModule : XposedModule() {
                 "event=install_hook result=ok id=icon_radius_guard installed=$n"
             )
         }
-        // ⑤ v334：字段反射精准强制（钩A + 钩B，零 proceedWith）。
+        // ⑤ 字段反射精准强制（钩A + 钩B，零 proceedWith）。
         //    云漾只校验「方法钩的 thisObject vs 声明类」，字段反射它
-        //    无从校验；运行时类动态钩（v326 同款）绕开 declaredClasses
+        //    无从校验；运行时类动态钩绕开 declaredClasses
         //    列不出 invokedynamic 合成类的问题。
         runCatching {
             // ---- 钩A：loadIconSurface → setupRequest.visibility.radiusEnable=true ----
@@ -19381,7 +19381,7 @@ class CoSSplashModule : XposedModule() {
                                                                 if (self != null) {
                                                                     val n = cbEnterLogs.incrementAndGet()
                                                                     if (n <= 12) {
-                                                                        // v362 探针：$request.startRectF
+                                                                        // 探针：$request.startRectF
                                                                         // 的宽高比就是「1x1 还是大图标」
                                                                         // 的唯一可靠判据（合成字段名稳
                                                                         // 定，R8 不改名）。同时带上
@@ -19413,10 +19413,10 @@ class CoSSplashModule : XposedModule() {
                                                                         self, support1px
                                                                     )
                                                                 }
-                                                                // v367：不再改写 support1px 入参。
+                                                                // 不改写 support1px 入参。
                                                                 //
-                                                                //  v362 曾把它置 true（想以此让 1x1
-                                                                //  走大图标分支），但 v364 构造探针
+                                                                //  曾把它置 true（想以此让 1x1
+                                                                //  走大图标分支），但 构造探针
                                                                 //  实证：改写后 1x1 依旧构造
                                                                 //  IconScaleDrawable —— 调用方早被
                                                                 //  ART 内联，参数根本传不进去。
@@ -19459,16 +19459,16 @@ class CoSSplashModule : XposedModule() {
                     "anchor=$anchorOk capture=$captureOk"
             )
         }
-        // ⑥ v361：决策点直改 —— AbsDrawableViewKt.getDrawableView 是图标动画
+        // ⑥ 决策点直改 —— AbsDrawableViewKt.getDrawableView 是图标动画
         //    路由的唯一入口。C17 桌面（17.3.12）dexdump 实证的完整分叉：
         //
         //      v8  = iconSupport1px（日志串自证）
-        //          = !(s6.e() == false || v24 == false || isCardDisable1px == false
+        //          = !(s6.e() == false || == false || isCardDisable1px == false
         //              || isOctagonAppIcon == false)
         //      v4  = isWidgetDisable1px（日志串自证）
         //
         //      047a: if-nez v8, 04d7   // 无 1px 资格 → 直接去大图标分支
-        //      047c: if-eqz v25, 0480
+        //      047c: if-eqz , 0480
         //      047e: if-eqz v4,  04d7
         //      0480: IconScaleDrawable        ← 1x1 走「缩放形变」（用户看到的拉伸）
         //      04d7: if-eqz v4, 04df
@@ -19477,12 +19477,12 @@ class CoSSplashModule : XposedModule() {
         //      0510: IconDrawableView.setDrawable(...)
         //
         //    结论：1x1 与大图标**共用同一套 setDrawable 实现**，唯一区别是
-        //    在 047a/047e 被 `v8 && !v25 && !v4` 拦进了 0480。所以要让 1x1
+        //    在 047a/047e 被 `v8 && !&& !v4` 拦进了 0480。所以要让 1x1
         //    也拿到拉面条 + 圆角过渡，只需让这个拦门条件恒假：
         //      args[4]=isWidgetDisable1px → false   // 047e/047a 双双放行
         //      其余入参（cropHeight/support1px/radiusEnable）保持用户原值
         //
-        //    v335 原实现把 args[4] 置 true（当作 cropHeight），方向反了 ——
+        //    原实现把 args[4] 置 true（当作 cropHeight），方向反了 ——
         //    等于每次都把 1x1 往 0480 赶。参数顺序（14 个）：
         //      0 Launcher / 1 Drawable / 2 Bitmap / 3 LoadSurfaceSizeParams
         //      4 Z isWidgetDisable1px / 5 Z / 6 Z / 7 String pkg
@@ -19542,7 +19542,7 @@ class CoSSplashModule : XposedModule() {
                         }
                         r
                     }
-                // v362 自检：打印方法修饰符 + 全部 14 个参数类型。
+                // 自检：打印方法修饰符 + 全部 14 个参数类型。
                 // C17 桌面有大量 R8 裁剪后的死代码 —— 若日志显示本钩子
                 // 装上了却零命中，说明真正执行的不是这个方法（另一份
                 // 等价实现），下一轮据此改挂点。
@@ -19557,9 +19557,9 @@ class CoSSplashModule : XposedModule() {
                 cseLog(Log.INFO, TAG, "event=install_hook result=ok id=icon_radius_gdv")
             }
         }
-        // ⑥b v365：1x1 图标「拉面条 + 圆角过渡」—— 九宫格切片移植。
+        // ⑥b 1x1 图标「拉面条 + 圆角过渡」—— 九宫格切片移植。
         //
-        //  v364 构造探针已实证（日志 09:52:13 / 09:52:28）：
+        //  构造探针已实证（日志 09:52:13 / 09:52:28）：
         //      1x1  support1px=false → 只构造 IconScaleDrawable
         //      2x1  support1px=true  → MorphIconDrawableView + IconDrawableView
         //  且在回调里把 support1px 改写成 true 之后，1x1 依旧构造
@@ -19603,10 +19603,10 @@ class CoSSplashModule : XposedModule() {
                 // 只用来跑它的切片算法。它需要 initIconSize 过的基类状态，
                 // 这里在每次调用前把关键字段同步过去。
                 val calcHolder = java.util.concurrent.atomic.AtomicReference<Any?>(null)
-                // v550：真机（17.6.3）的 IconDrawableView 构造函数签名不是单参
+                // 真机（17.6.3）的 IconDrawableView 构造函数签名不是单参
                 // (Context)，写死 getDeclaredConstructor(Context) 每次都抛
                 // NoSuchMethodException —— 既把 WARN 日志刷屏，又让九宫格计算
-                // 一直失效。改为扫描所有构造函数，优先第一个参数是 Context
+                // 扫描所有构造函数，优先第一个参数是 Context
                 // 的、取参数最少者，其余 View 常见参数按类型补默认值。
                 // 彻底失败也只记一次，避免逐帧刷屏。
                 val calcFailed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -19620,7 +19620,7 @@ class CoSSplashModule : XposedModule() {
                         // LauncherApplication 是桌面内部类，编译期不可见，
                         // 全程走反射（同本文件其余桌面钩子的做法）。
                         val appCls = cl.loadClass("com.android.common.LauncherApplication")
-                        // v541：17.6.3 把 getAppContext() 内联删掉，只剩
+                        // 17.6.3 把 getAppContext() 内联删掉，只剩
                         // public static Context q；旧桌面两者都在，优先用方法。
                         val ctx: Any = runCatching {
                             appCls.getMethod("getAppContext").invoke(null)
@@ -19700,10 +19700,10 @@ class CoSSplashModule : XposedModule() {
                 cseLog(Log.INFO, TAG, "event=install_hook result=ok id=icon_radius_scale")
             }
         }
-        // ⑥c v375：IconScaleDrawable#draw 每帧强制分层绘制 + 无条件帧日志。
+        // ⑥c IconScaleDrawable#draw 每帧强制分层绘制 + 无条件帧日志。
         //
         // ------------------------------------------------------------------
-        // v374「装背景层」无效的原因（用户实测 + 反编译复核）
+        // 「装背景层」无效的原因（用户实测 + 反编译复核）
         // ------------------------------------------------------------------
         // IconScaleDrawable.draw 的第一句是 invoke-super View.draw —— 走的是
         // View 绘制三步曲，会回调 AbsDrawableView.onDraw。但 onDraw 里画背景
@@ -19712,7 +19712,7 @@ class CoSSplashModule : XposedModule() {
         // 所以塞进去的 realTop/realBtm 背景层从来没被绘制过 —— 分层是假的。
         //
         // ------------------------------------------------------------------
-        // v375 做法：不再指望任何原生路径，draw 钩子里自己画
+        // 做法：不指望任何原生路径，draw 钩子里自己画
         // ------------------------------------------------------------------
         //   ① 屏蔽原生绘制（originalIconDrawable 置 null 后 proceed，
         //      super 那两层是空的，不会画任何东西）
@@ -19723,7 +19723,7 @@ class CoSSplashModule : XposedModule() {
         //   ④ 圆角遮罩：clipPath(设计圆角)，半径随底板尺寸逐帧更新
         //
         // 每一帧都打 icon_layer_frame 日志（前 40 帧 + 尺寸变化帧），
-        // 用来直接回答「桌面到底走没走这个 draw」——不再靠推测。
+        // 用来直接回答「桌面到底走没走这个 draw」——不靠推测。
         runCatching {
             val scaleCls = runCatching {
                 cl.loadClass("com.android.launcher3.anim.floatingdrawable.IconScaleDrawable")
@@ -19866,7 +19866,7 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ⑥e v376：官方分层总闸 —— IconLayerVisibility(hideOriginal, isOpen, radiusEnable)。
+        // ⑥e 官方分层总闸 —— IconLayerVisibility(hideOriginal, isOpen, radiusEnable)。
         //
         // 反编译实证链路：
         //   startAppCloseWindowAnim / startAppLaunchWindowAnim
@@ -19939,12 +19939,12 @@ class CoSSplashModule : XposedModule() {
                                     val tf = req?.javaClass?.getMethod("getTransform")
                                         ?.invoke(req) as Any?
                                     if (tf == null) "transform=null" else {
-                                        // v542：E 是窗口 surface 的裁剪策略开关
+                                        // E 是窗口 surface 的裁剪策略开关
                                         //（k01#f 中 E=true 会跳过正常裁剪、直接设近似
                                         // 全宽裁剪；k79 中 E && j>0 触发逐帧 break）。
                                         // 它与外部"仿 iOS 倾斜应用窗口打开动画"的
                                         // 按方向重算 crop 冲突，故降级为纯诊断：
-                                        // 只读记录，不再强写 true。
+                                        // 只读记录，不强写 true。
                                         val eF = tf.javaClass.getDeclaredField("E")
                                         eF.isAccessible = true
                                         val eBefore = eF.getBoolean(tf)
@@ -19986,12 +19986,12 @@ class CoSSplashModule : XposedModule() {
                                 )
                             }
                             chain.proceed()
-                            // v542：isViewSupportAsync 决定应用打开动画每帧走
+                            // isViewSupportAsync 决定应用打开动画每帧走
                             // "异步图标层"还是"同步"分支（见
                             // startAppLaunchWindowAnim$10 第 117-147 行）。
                             // 无条件强写 true 会把桌面原生分支判断劫持到异步链，
                             // 与外部"仿 iOS 倾斜应用窗口打开动画"的同步/老链
-                            // 时序冲突。降级为纯诊断：只读记录，不再强写。
+                            // 时序冲突。纯诊断：只读记录，不强写。
                             runCatching {
                                 val f = chain.thisObject.javaClass.getDeclaredField(
                                     "isViewSupportAsync"
@@ -20009,7 +20009,7 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ⑥f v377：录制开关 —— IconSurfaceRenderer.transferViewToSurface 的 needAdjustCornerRadius。
+        // ⑥f 录制开关 —— IconSurfaceRenderer.transferViewToSurface 的 needAdjustCornerRadius。
         //
         // 反编译实证：IconSurface 构造全 dex 仅 1 处调用（47ded4），位于
         // transferViewToSurface(I, IconSurfaceProvider, AbsDrawableView, View, ViewRootImpl,
@@ -20017,7 +20017,7 @@ class CoSSplashModule : XposedModule() {
         //   Z supportIconExtended, SurfaceSession, cropDir, cont)
         // IconSurface(sc, size, needAdjustCornerRadius, matchDev, cropOffset, ...) 的
         // needAdjustCornerRadius 直接取自这里第 9 参。
-        // 1x1 的 IconScaleDrawable.needAdjustCornerRadius() 硬编码 false（v374 已证），
+        // 1x1 的 IconScaleDrawable.needAdjustCornerRadius() 硬编码 false，
         // 录出的 Surface 是单层无圆角素材 → 逐帧只能整体缩放 → 拉伸。
         // 这里直接把该参数强写 true，让录制侧产出分层素材。
         runCatching {
@@ -20049,10 +20049,10 @@ class CoSSplashModule : XposedModule() {
                         if (a.size > 8 && a[8] != true) {
                             a[8] = true; changed = true
                         }
-                        // v542：supportIconExtended 决定 qp4#a/b 的 scale/crop/
+                        // supportIconExtended 决定 qp4#a/b 的 scale/crop/
                         // radius weight 几何分支，会被应用窗口打开动画复用。
                         // 旋转/倾斜场景（L != RotationDirection.c/NONE）下
-                        // 不再强写，让桌面按方向重算几何，避免与外部
+                        // 不强写，让桌面按方向重算几何，避免与外部
                         // "仿 iOS 倾斜应用窗口打开动画"互相覆盖。
                         val rotating = iconSurfaceRotatingScene.get()
                         if (!rotating && a.size > 10 && a[10] != true) {
@@ -20079,9 +20079,9 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ⑥d v367：一次把所有可疑挂载点全部装上（用户要求「不要一个一个试」）。
+        // ⑥d 一次把所有可疑挂载点全部装上（用户要求「不要一个一个试」）。
         //
-        // 目的不再是路由，而是**摸清运行时到底哪个环节在动 1x1 的圆角**。
+        // 目的是**摸清运行时到底哪个环节在动 1x1 的圆角**。
         // 每个钩子只做两件事：记录命中次数 + 记录关键入参；不改返回值、
         // 不 proceedWith，避免二次改坏。命中计数就是下一轮的判据。
         //
@@ -20207,14 +20207,14 @@ class CoSSplashModule : XposedModule() {
                 "event=install_hook result=ok id=icon_radius_probe_all installed=$probeN"
             )
         }
-        // ⑦ v336：内部 1px 总闸 —— dexdump 字节码实证 getDrawableView 开头
+        // ⑦ 内部 1px 总闸 —— dexdump 字节码实证 getDrawableView 开头
         //    就调 `com.android.common.util.s6.e()Z`（C17 版
         //    isLauncher1PxEnable：读 RUS 配置 + RLM 设备判定）。C17 上这个
         //    RUS 总闸默认关 → z17 等价判定恒 false → 图标全走缩放分支
-        //    （v334/v335 的「没效果」根因）。静态方法，直接返回 true，
+        //    。静态方法，直接返回 true，
         //    与 L1 的 s6#j() 同款模式。
         runCatching {
-            // v541：17.6.3 把 com.android.common.util.s6 整体迁到默认包 fk5。
+            // 17.6.3 把 com.android.common.util.s6 整体迁到默认包 fk5。
             // 新类里 e()Z 仍是 1px 资格总闸（fk5#e() = !pf8.h(4)），
             // h()Z 是 L1 的解锁总闸（已由 installLauncherUnlockAnimHook1763 安装）。
             // 两者都是 static boolean 无参，只是类名不同；先试旧类，失败再试新类。
@@ -20252,15 +20252,15 @@ class CoSSplashModule : XposedModule() {
                 cseLog(Log.INFO, TAG, "event=install_hook result=ok id=icon_radius_1px_gate")
             }
         }
-        // ⑧ v337：最终执行点强制 + 诊断 —— dexdump 实证：真 onIconLoaded 被
+        // ⑧ 最终执行点强制 + 诊断 —— dexdump 实证：真 onIconLoaded 被
         //    R8 单调用方内联进了 `onIconLoaded$default`（PUBLIC STATIC，
         //    875 指令，完整渲染逻辑，唯一调用 getDrawableView 处）。签名：
         //    (record, View, SurfaceSession, Launcher, Z cropHeight,
         //     LoadSurfaceSizeParams, Z radiusEnable, Drawable, Z support1px,
         //     Z hasStyleBounds, RectF, setup$2, RotationDirection, int, int)
         //    即 args[4]=cropHeight / args[6]=radiusEnable / args[8]=support1px。
-        //    在这里直接改参数 = 决定性强制，不再依赖 getDrawableView 钩子
-        //    是否可达（v335/336 疑案：gdv 钩从未触发，但 s6.e() 触发 ——
+        //    在这里直接改参数 = 决定性强制，不依赖 getDrawableView 钩子
+        //    是否可达（/336 疑案：gdv 钩从未触发，但 s6.e() 触发 ——
         //    说明点击路径很可能根本没走到 getDrawableView，或走了云漾改写
         //    的分支；从源头 $default 强制绕开一切中间环节）。
         runCatching {
@@ -20314,10 +20314,10 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    /** v334：字段强制命中计数（仅日志观证）。 */
+    /** 字段强制命中计数（仅日志观证）。 */
     private val iconRadiusForceHits = java.util.concurrent.atomic.AtomicInteger()
 
-    /** v334：字段强制命中日志节流（前 5 次，防逐图标刷屏）。 */
+    /** 字段强制命中日志节流（前 5 次，防逐图标刷屏）。 */
     private val iconRadiusHitLogs = java.util.concurrent.atomic.AtomicInteger()
 
     private fun logIconRadiusForceHit(host: Any, what: String) {
@@ -20331,7 +20331,7 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    /** v362：沿继承链按字段名查找（合成字段名 R8 不改，稳定可靠）。 */
+    /** 沿继承链按字段名查找（合成字段名 R8 不改，稳定可靠）。 */
     private fun findFieldAny(o: Any, name: String): java.lang.reflect.Field? {
         var c: Class<*>? = o.javaClass
         while (c != null) {
@@ -20350,7 +20350,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v362：在 IconViewCallback 实现对象（loadIconSurface$1 / drawIconSurface$2）
+     * 在 IconViewCallback 实现对象（loadIconSurface$1 / drawIconSurface$2）
      * 上翻字段。C17 桌面 dexdump 实证：
      *
      *   IconSurfaceRecord$loadIconSurface$1 的字段：
@@ -20362,9 +20362,9 @@ class CoSSplashModule : XposedModule() {
      * 再传给 getDrawableView 的 args[4]。所以只要把 $geometry.cropHeight
      * 置 true，就等于「无条件走拉面条分支」。
      *
-     * v334 原实现用「类型名尾缀 + boolFields.size==1」的启发式，实际
+     * 原实现用「类型名尾缀 + boolFields.size==1」的启发式，实际
      * 从未命中（日志零 force_hit）—— 因为回调类字段远多于 1 个布尔。
-     * v362 改为按合成字段名精确定位，完全绕开启发式。
+     * 按合成字段名精确定位，完全绕开启发式。
      */
     private fun forceIconCallbackFields(self: Any, support1px: Boolean) {
         var hitGeometry = false
@@ -20424,7 +20424,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v320：等 `Application#attach(Context)` 再装桌面钩子，用 attach 时的
+     * 等 `Application#attach(Context)` 再装桌面钩子，用 attach 时的
      * `ctx.classLoader` —— 这是桌面真正在用的 loader。云漾在场时它是云漾
      * 注入的 LauncherClassLoader（云漾把整个桌面类都换成自己的 patch 版），
      * 我们照样能钩到它的 `CustomRectFSpringAnim#O(SpringChannel,f,f)`，因为它
@@ -20483,23 +20483,23 @@ class CoSSplashModule : XposedModule() {
 
     // ------------------------------------------------------ 组装窗口 & 现场反馈
 
-    // ------------------------------------------------- 1x1 九宫格切片（v365 → v367 重写）
+    // ------------------------------------------------- 1x1 九宫格切片
     //
     // C17 桌面 dexdump 实证（IconDrawableView#setDrawable, 4734a4 起）：
     // 大图标之所以「拉面条时四角不变形 + 圆角过渡」，是因为它把图标切成
     // 九宫格 —— 四角各一块、上下两条边各一块，拉伸时只有中间段被拉长。
     // 而 1x1 走的 IconScaleDrawable 是整张硬贴，所以只会整体变形。
     //
-    // 【v367 修正】v365/v366 版本「切片成功但画面无变化」，根因是组装错：
+    // 【修正】/版本「切片成功但画面无变化」，根因是组装错：
     //   ① 四角直接复用了 row/col 的 left/right 原始切片，而原生
     //      IconDrawableView 的四角是再经 getLeftMiddleRightBgDrawable
     //      调 setBounds 裁过的（473230 / getDrawableBoundsOnCroppedWidth）；
     //   ② realTopBg / realBtmBg 用的是 getMiddleBgDrawableOnly 产出的
-    //      半高/半宽居中块，v366 直接塞 middleDrawable 是错的；
+    //      半高/半宽居中块，直接塞 middleDrawable 是错的；
     //   ③ 切片顺序照抄了 decode 顺序，但 0120 那组（ih-rowOffset）才是
-    //      **下方**两条边、0207 那组才是**上方**两条边 —— v366 上下搞反。
+    //      **下方**两条边、0207 那组才是**上方**两条边 —— 上下搞反。
     //
-    // v367 严格按 dex 的分支还原：
+    // 严格按 dex 的分支还原：
     //   src == null（图标 mBitmap 为空）→ 用 col 组（iconHeight 为界）切左右
     //   src != null                    → 用 row 组（iconWidth  为界）切上下
     //   再各按 (hasLeft, hasRight) 决定走全量裁切（getLeftMiddleRightBg）
@@ -20528,15 +20528,15 @@ class CoSSplashModule : XposedModule() {
     private fun ninePatchOf(view: Any): ScaleNinePatch? = scaleNinePatchMap[view]
 
     // ====================================================================
-    // v373：分层 —— 先有图层，圆角才可能是「裁」出来的
+    // 分层 —— 先有图层，圆角才可能是「裁」出来的
     // ====================================================================
     //
     // 前几轮一直失败，根子在没分层。
     //
     // 桌面 getDrawableView（dex 047a~04d3，IconScaleDrawable 分支）：
-    //     v24 = IconScaleDrawable
-    //     v25 = v20 / v26 = v20 / v27 = v20      ← 三个都是「drawable 参数本身」
-    //     invoke IconScaleDrawable#setDrawable(v20, v20, v20, dp, cropHeight)
+    //     = IconScaleDrawable
+    //     = / = / = ← 三个都是「drawable 参数本身」
+    //     invoke IconScaleDrawable#setDrawable
     //
     // 也就是说 1x1 走的这条路上：
     //     originalDrawable == background == foreground == 同一个对象
@@ -20558,7 +20558,7 @@ class CoSSplashModule : XposedModule() {
     //
     // ---- 本版做法 ----
     //
-    // 不再试图一次画对，而是**先建立层次**，把层次关系打出来看清楚：
+    // **先建立层次**，把层次关系打出来看清楚：
     //
     //   第 0 层：底板（圆角矩形填充）
     //   第 1 层：图标内容（原图，按内容区比例缩放，可以比底板小）
@@ -20566,9 +20566,9 @@ class CoSSplashModule : XposedModule() {
     //
     // 层与层之间的缩放比由 [LayeredIconState] 明确记录，并且**每帧打印**：
     // 底板的 bounds、内容区的 bounds、两者的比例、圆角半径。
-    // 有了这三组数字，"分层有没有建立起来"就不再靠猜。
+    // 有了这三组数字，"分层有没有建立起来"就不靠猜。
     //
-    // 同时撤掉 v372 的位图烤圆角 —— 那是「四周不明色块」的直接来源：
+    // 同时撤掉 的位图烤圆角 —— 那是「四周不明色块」的直接来源：
     // IconScaleDrawable#setDrawable 末尾会调
     //     BitmapDrawable.setTargetDensity(displayMetrics.densityDpi)
     // 把位图按 density 重新采样，我事先烤进位图的边缘填充色被插值扩散，
@@ -20684,7 +20684,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * v367：把 IconDrawableView 的九宫格能力搬到 IconScaleDrawable 上。
+     * 把 IconDrawableView 的九宫格能力搬到 IconScaleDrawable 上。
      *
      * 前置条件全部由 IconScaleDrawable#setDrawable 原生逻辑保证（本函数在其
      * proceed 之后调用）：originalIconDrawable 已赋值、HARDWARE 位图已
@@ -20737,12 +20737,12 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ---- v368：cropOffset 必须自己算 ----
+        // ---- cropOffset 必须自己算 ----
         // cropOffset 是 IconDrawableView 的私有实例字段（dex field@aed8），
         // 只有它自己的 setDrawable 会赋值，而计算器从没跑过那条路径。
         // 不补齐它，getDrawableBoundsOnCroppedWidth 里的
         // `right - cropOffset` 会按 0 算 → 右边界溢出 → 右侧图块被画到屏幕外
-        //（v367 用户看到的「4 个像素点 + 无圆角」就是这个）。
+        //。
         //
         // dex 473626（00ba 起）等价逻辑：
         //   alpha(orig[(iw-1), ih/2]) < 179  → cropOffset = ceil(designW / iw)
@@ -20775,23 +20775,23 @@ class CoSSplashModule : XposedModule() {
             if (n <= 8) cseLog(Log.INFO, TAG, "event=icon_radius_crop cropOffset=$cropOffset n=$n")
         }
 
-        // ---- v370：先让切片看到的原图有真实像素 ----
+        // ---- 先让切片看到的原图有真实像素 ----
         //
-        // v369 的 icon_radius_bounds 是决定性证据：
+        // 的 icon_radius_bounds 是决定性证据：
         //     tl=0,0,540,522 ... embW=1x1  bgW=1x4
         // 九宫格六个 Drawable 的 intrinsic 全是 1×1 / 1×4 —— 它们是从一张
         // 1×1 的位图切出来的。原因链：
         //
-        //   ① v362 那段「回调里把 support1px 置 true」虽然 v367 已删，
+        //   ① 那段「回调里把 support1px 置 true」虽然 已删，
         //      但 C17 另有一条路：`getExtentedDrawableSet` 里
         //      `extendMaxOffset = 0` 时，取核心位的循环一次都不跑，
         //      直接 createBitmap(bmp, 0, 0, 1, 1) —— 得到 1×1。
         //      1x1 图标本来就没有可延伸区，走这条「无延伸」分支是正常的。
         //   ② 正常大图标靠 bitmap 的 density 把 1px 撑成屏幕像素。
-        //      但 v367 起我不再把 support1px 强改 true，计算器拿到的
+        //      但 不把 support1px 强改 true，计算器拿到的
         //      density 与真实 view 不一致，1×1 位图就真的只画 1 个像素。
         //
-        // 所以这里不再「自己重算切片」——那等于重写桌面算法。改为：
+        // 所以这里不「自己重算切片」——那等于重写桌面算法：
         //   **在计算器实例上，用真实 view 的入参把 IconDrawableView 自己的
         //   setDrawable 完整跑一遍**，然后直接读它算好的七个字段
         //   （topLeftExtentedDrawable / topRightExtentedDrawable /
@@ -20800,8 +20800,8 @@ class CoSSplashModule : XposedModule() {
         //   那七个字段就是 onDraw 的全部输入，语义、顺序、bounds 全部由
         //   桌面自己保证，不会再出现「我组装的和它要的不一致」。
         var fromOwnSetDrawable = false
-        // v371：calc 是否已创建成功、真实 view 上有没有 iconScreenshotBitmap，
-        // 这两个条件是 v370 整段静默跳过的唯一入口 —— 必须打出来。
+        // calc 是否已创建成功、真实 view 上有没有 iconScreenshotBitmap，
+        // 这两个条件是 整段静默跳过的唯一入口 —— 必须打出来。
         runCatching {
             val bmpOfSelf = runCatching {
                 findFieldAny(self, "iconScreenshotBitmap")?.get(self)
@@ -20966,7 +20966,7 @@ class CoSSplashModule : XposedModule() {
             )
         }
 
-        // ---- v370：优先直接搬 IconDrawableView 自己算好的七个字段 ----
+        // ---- 优先直接搬 IconDrawableView 自己算好的七个字段 ----
         // 这是 onDraw 的完整输入，语义与顺序都由桌面保证。
         fun fieldDrawable(obj: Any, name: String) = runCatching {
             findFieldAny(obj, name)?.get(obj) as? android.graphics.drawable.Drawable
@@ -21001,7 +21001,7 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ---- 兜底：手动组装（v368 的路径） ----
+        // ---- 兜底：手动组装 ----
 
         fun hasLR(set: Any?) =
             edSetPart(set, "leftDrawable") != null && edSetPart(set, "rightDrawable") != null
@@ -21104,7 +21104,7 @@ class CoSSplashModule : XposedModule() {
 
         // ---- 第四步：原图标只保留中间那一块 ----
         // 原生最后一句是 originalIconDrawable.setBounds(rect)，而 rect 是裁过
-        // 的内容框。v366 漏了这步，原图整张铺满 → 把九宫格全盖住，这正是
+        // 的内容框。漏了这步，原图整张铺满 → 把九宫格全盖住，这正是
         // 「ok=true 但画面原样」的直接原因。
         runCatching {
             val ir = android.graphics.Rect(
@@ -21121,7 +21121,7 @@ class CoSSplashModule : XposedModule() {
             btmBg = btmBg, btmLeft = btmLeft, btmRight = btmRight,
             iconRect = android.graphics.Rect(rect),
         )
-        // v369 诊断：把六块的 bounds 打出来。
+        // 诊断：把六块的 bounds 打出来。
         // 六个 Rect 都在 0..1080（design 空间），而 draw 拿到的 canvas 是
         // surface 的、尺寸只有约 246px —— 这就是「田」字错位的根源候选。
         npLogs.incrementAndGet().let { n ->
@@ -21144,9 +21144,9 @@ class CoSSplashModule : XposedModule() {
     }
 
 
-    /** v326：已动态装过 step 钩子的运行时类（Identity 语义）。 */
+    /** 已动态装过 step 钩子的运行时类（Identity 语义）。 */
 
-    /** v326：沿继承链上溯找字段（SpringHolder 字段可能声明在父类）。 */
+    /** 沿继承链上溯找字段（SpringHolder 字段可能声明在父类）。 */
     private fun findInheritedField(cls: Class<*>, name: String): java.lang.reflect.Field? {
         var c: Class<*>? = cls
         while (c != null) {
@@ -21181,7 +21181,7 @@ class CoSSplashModule : XposedModule() {
      * OplusDragLayer / OplusWorkspace / DragLayerStateTranslationAnimation /
      * keyguardservice.a.h / integration.ui.a.q），是总闸而非局部开关。
      *
-     * v285：开关打开时强制返回 false = 「不禁用」，把 ROM 可能默认关掉的解锁动画
+     * 开关打开时强制返回 false = 「不禁用」，把 ROM 可能默认关掉的解锁动画
      * 拉起来（否则 L3 的 b.b 根本不会被调用）；关闭时完全放行原生。
      */
     private fun installUnlockAnimGateHook(cl: ClassLoader) {
@@ -21225,7 +21225,7 @@ class CoSSplashModule : XposedModule() {
      * 非空时 doUnlockAnim **只播时钟动画**（跳过 b.b 的图标/快捷栏动画）。
      * 返回值的门控在里面：`s6.g`（模糊总闸）/ 各处 null / 文件夹打开中 → 本就返回 null。
      *
-     * v285：开关打开时强制返回 null = 不做时钟物理位移，让 doUnlockAnim 落到
+     * 开关打开时强制返回 null = 不做时钟物理位移，让 doUnlockAnim 落到
      * b.b 分支（再由 L3 接管成 Pixel 缩放落位）；关闭时完全放行，时钟连贯
      * 动画原样播放。
      */
@@ -21273,8 +21273,8 @@ class CoSSplashModule : XposedModule() {
      *   ③ 图标按「距屏幕中心距离」分 5 组，scale 5.0/6.0 → 1.0 错峰弹入；
      *   ④ 标签 alpha 0→1（`d3.c` 监听器逐 child 调 setAlphaWithoutIcon/setTextAlpha）。
      *
-     * v285：按 **Pixel Launcher（AOSP Launcher3 `WorkspaceUnlockAnim`）** 的
-     * 全屏缩放落位重写，替掉 v283 的纯淡入（用户反馈「效果不理想，我要的是
+     * 按 **Pixel Launcher（AOSP Launcher3 `WorkspaceUnlockAnim`）** 的
+     * 全屏缩放落位重写，替掉 的纯淡入（用户反馈「效果不理想，我要的是
      * pixellauncher 同款进入桌面时的全屏图标缩放动画」）：
      *   - 缩放对象是 **dragLayer**：jadx 读 launcher.xml 实证 OplusDragLayer
      *     直接包含 OplusWorkspace + OplusHotseat + OplusPageIndicator，
@@ -21292,14 +21292,14 @@ class CoSSplashModule : XposedModule() {
      *     常量注释（Android 16 世代 SystemUI 侧合同）。
      *
      * ② 的起点位置由原生自己写，若不播弹簧就必须**手动归位**，否则快捷栏/
-     * 指示器会留在屏幕外（本替换的第一步就是复位）；③ 拆成**两层**（v288）：
+     * 指示器会留在屏幕外（本替换的第一步就是复位）；③ 拆成**两层**：
      * 整层 dragLayer 缩放落位 **+** 逐图标错峰落位（四周先、中央后，见
-     * [PIXEL_STAGGER_MAX_DELAY_MS]）；④ 标签淡入整体删除（v286）：由
+     * [PIXEL_STAGGER_MAX_DELAY_MS]）；④ 标签淡入整体删除：由
      * dragLayer alpha 统一承担，原生的 `b.t`/`b.s` 清零与渲染切换由
      * [installUnlockRenderOptHook] 在作用域内压制。
      *
-     * v288：补齐用户反馈的「缺少逐层图标位移动画」—— 录屏里是「屏幕四周
-     * 图标最先播放、慢慢轮到屏幕中央」。v286 只有整层缩放，图标之间无相对
+     * 补齐用户反馈的「缺少逐层图标位移动画」—— 录屏里是「屏幕四周
+     * 图标最先播放、慢慢轮到屏幕中央」。只有整层缩放，图标之间无相对
      * 运动，所以看着「像 Pixel 的缩放，但没有那股波纹推进感」。
      *
      * 调用方共 4 处：`OplusWorkspace#doUnlockAnim` ×2（flags=0/1）与
@@ -21358,8 +21358,8 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * Pixel 档替换体：v285 引入「dragLayer 全屏缩放落位」，v286 改为独立驱动，
-     * v288 去掉整层 translationY，**v290 起整层 scale 也恒为 1** ——
+     * Pixel 档替换体：「dragLayer 全屏缩放落位」独立驱动，
+     * 去掉整层 translationY，**整层 scale 也恒为 1** ——
      * 「缩放 + 向屏幕中心收缩」全部下放给逐图标（见
      * [PIXEL_STAGGER_START_SCALE]）。dragLayer 现在只承担 reset + alpha=1。
      *
@@ -21376,16 +21376,16 @@ class CoSSplashModule : XposedModule() {
      * translationY  = -dp(START_TRANSLATION_DP) * amountInverse  // 上方 15dp 落位
      * alpha         = amount
      * ```
-     * v290 的偏离：AOSP 的 scale 是**整层**绕 workspace 默认 pivot (0,0) 做的；
+     * 的偏离：AOSP 的 scale 是**整层**绕 workspace 默认 pivot (0,0) 做的；
      * 用户要的是绕**屏幕中心**、且要逐层错峰，所以改成逐图标
      * `scale × (0.85→1.0)` + `translation = −(1−s0)·(P − C)·(1−e)`，
      * 两者合成即「绕屏幕中心的刚体缩放」，同时保留 5 环错峰。
      *
-     * v286：标签 ramp 整体删除 —— 原生 `b.t(swc, true)` 的标签清零与
+     * 标签 ramp 整体删除 —— 原生 `b.t(swc, true)` 的标签清零与
      * `setMultiNodeEnable`/硬件层切换由 [installUnlockRenderOptHook] 在作用域
-     * 内吞掉，标签 alpha 全程 =1，淡入由逐图标 alpha 通道承担（v289 起；
-     * v286~v288 是 dragLayer 整体 alpha，v289 起因「整体淡入」反馈改掉）。
-     * 此前每帧 40 次反射 + 40 次 setTextAlpha 重绘是卡顿主因之一。
+     * 内吞掉，标签 alpha 全程 =1，淡入由逐图标 alpha 通道承担（；
+     * 是 dragLayer 整体 alpha，因「整体淡入」反馈改掉）。
+     * 每帧 40 次反射 + 40 次 setTextAlpha 重绘是卡顿主因之一。
      */
     private fun replaceUnlockAnimWithPixelReveal(args: List<Any?>, cl: ClassLoader) {
         val container = args[0] as? android.view.ViewGroup ?: return
@@ -21415,8 +21415,8 @@ class CoSSplashModule : XposedModule() {
         }
         // 图标 scale/pivot 复位（原生 b.o：scale=1、pivot=中心、大文件夹还原滤镜）
         runCatching { invokeBStatic(cl, "o", 1, container) }
-        // v390：不再强制子项可见性 —— 官方默认行为是锁屏期间桌面时钟等
-        // 组件保持隐藏、由系统自己的动画/逻辑决定显示时机；此前无差别
+        // 不强制子项可见性 —— 官方默认行为是锁屏期间桌面时钟等
+        // 组件保持隐藏、由系统自己的动画/逻辑决定显示时机；无差别
         // setVisibility(VISIBLE) 会让时钟组件提前点亮（双时钟）。
         // 容器 alpha + 关裁剪（原生动画末尾同样做，防图标投影被切）
         runCatching {
@@ -21427,11 +21427,11 @@ class CoSSplashModule : XposedModule() {
         }
 
         // ---- ② dragLayer 缩放落位（AOSP WorkspaceUnlockAnim 逐字曲线）----
-        // v286：**真实动画不再放进 animSet**。实测（用户录屏 30fps 逐帧）：
+        // **真实动画不放进 animSet**。实测（用户录屏 30fps 逐帧）：
         // 调用方把 animSet 交给 `OplusRenderNodeAnimator.createRenderValueAnimator`
         // （framework 层 com.oplus.view，源码不可得）包装驱动后，无论子动画声明
-        // 多长（v283 的 200ms / v285 的 633ms），实际过渡都被压缩到 ~150ms ——
-        // 这正是「顿一下（实为跳变）+ 观感不明显」的根因。真实动画改为**本替换体
+        // 多长，实际过渡都被压缩到 ~150ms ——
+        // 这正是「顿一下（实为跳变）+ 观感不明显」的根因。真实动画由**本替换体
         // 自行 start**（不经 animSet / 不经 render 包装），时长与插值器完全自控；
         // animSet 里只放一个 0ms 占位，让调用方流程照走。
         //
@@ -21447,16 +21447,16 @@ class CoSSplashModule : XposedModule() {
         val dragLayer = runCatching { resolveDragLayer(launcher) }.getOrNull()
         if (dragLayer != null && flags == 0) {
             val startScale = PIXEL_UNLOCK_START_SCALE
-            // v288：**整层不再做 translationY**。
-            // v286/v287 这里是 `translationY = -15dp × (1-amount)`（AOSP
-            // WorkspaceUnlockAnim 的「从上落下」）。v288 起逐图标位移改成了
+            // **整层不做 translationY**。
+            // /这里是 `translationY = -15dp × (1-amount)`（AOSP
+            // WorkspaceUnlockAnim 的「从上落下」）。逐图标位移改成了
             // 用户确认的**从下往上**（+15dp → 0），若整层仍从上方 -15dp 落，
             // 两者方向相反：起始净位移 ≈ 0，过程中还因两条曲线不同步出现
             // 「先上后下」的往返 —— 图标浮起根本看不见。
             // 所以这 15dp 落位**整体下放给逐图标**。
             //
-            // v290：**整层 scale 也一并下放**（[PIXEL_UNLOCK_START_SCALE] 恒 1）。
-            // 用户 v290 反馈「图标几乎无缩放，所有图标从下往上淡入」不像 Pixel，
+            // **整层 scale 也一并下放**（[PIXEL_UNLOCK_START_SCALE] 恒 1）。
+            // 用户 反馈「图标几乎无缩放，所有图标从下往上淡入」不像 Pixel，
             // 期望「以屏幕中心为锚点，由偏中心位置非线性位移和放大到原位」。
             // 整层缩放有两个问题：① pivot 是 dragLayer 左上角 (0,0)，缩放时图标
             // 朝左上角收而不是朝屏幕中心收；② 它带着壁纸/搜索栏一起缩放，
@@ -21474,7 +21474,7 @@ class CoSSplashModule : XposedModule() {
             // 无位移）显示、随后跳变到起始态，正是要避免的「反向跳变」。
             runCatching { pixelUnlockAnim?.cancel() }
             runCatching { pixelStaggerAnim?.cancel() }
-            // 同步预置起始态（scale=1，即整层不再缩放，见上方 v290 注释）：
+            // 同步预置起始态（scale=1，即整层不缩放，见上方 注释）：
             // 占位 animSet 会让调用方的 onAnimationEnd 在一帧内触发并恢复
             // alpha=1 —— 若不预置，桌面会先以原尺寸闪现、再缩小再放大（反向
             // 跳变）。预置在 b.b 调用栈内同步完成，第一帧渲染前生效，无时序竞争。
@@ -21483,13 +21483,13 @@ class CoSSplashModule : XposedModule() {
                 dragLayer.scaleX = startScale
                 dragLayer.scaleY = startScale
                 dragLayer.translationY = 0f
-                // v289：**关掉整体淡入**。
+                // **关掉整体淡入**。
                 // 调用方 doUnlockAnim 在调 b.b 之前把 dragLayer.alpha 置 0，
                 // onAnimationEnd 再经 `OplusAsyncAnimatorUtils.setAlpha` +
                 // `getAnimationImpl().j(1.0f, 128)` 做一次 128ms 的**整体**淡入。
-                // v286~v288 一直沿用这条通道（当时没有逐图标 alpha），结果就是
+                // 一直沿用这条通道（当时没有逐图标 alpha），结果就是
                 // 用户反馈的「整体淡入」—— 整屏同时亮起来，把逐图标的错峰
-                // 淡入完全盖住。v289 起 dragLayer 直接置 1，淡入只由逐图标
+                // 淡入完全盖住。dragLayer 直接置 1，淡入只由逐图标
                 // alpha 通道承担（最外环先亮，逐环推进到中心）。
                 dragLayer.alpha = 1f
             }
@@ -21530,7 +21530,7 @@ class CoSSplashModule : XposedModule() {
             })
             // 自行启动（b.b 调用栈内，早于调用方 L818 的 animSet.start()）
             scaleAnim.start()
-            // ---- ②-b 逐图标错峰落位（v288：从下往上浮 + 淡入，与整层缩放并行、各自独立驱动）----
+            // ---- ②-b 逐图标错峰落位（从下往上浮 + 淡入，与整层缩放并行、各自独立驱动）----
             runCatching { startStaggeredIconDrop(staggerTargets) }
             // 记录作用域：b.t/b.s 吞判定用（见 installUnlockRenderOptHook）
             pixelUnlockScopeViews.add(container)
@@ -21544,7 +21544,7 @@ class CoSSplashModule : XposedModule() {
         // ---- ③ animSet 占位 ----
         // animSet 只放一个 0ms 动画：调用方仍会正常 start / render 包装 / end
         // （onAnimationStart 里的 b.t/b.s 由 [installUnlockRenderOptHook] 吞掉，
-        // onAnimationEnd 里的 alpha 恢复 + b.p 复位正是我们要的），但不再有真实
+        // onAnimationEnd 里的 alpha 恢复 + b.p 复位正是我们要的），但没有真实
         // 动画经 render 包装被压缩。第二屏（flags!=0）什么都不加。
         if (animSet != null && flags == 0) {
             val placeholder = android.animation.ValueAnimator.ofFloat(0f, 1f)
@@ -21553,10 +21553,10 @@ class CoSSplashModule : XposedModule() {
         }
     }
 
-    // ===================== v288：逐图标错峰落位（从下往上 + 淡入） =====================
+    // ===================== 逐图标错峰落位（从下往上 + 淡入） =====================
     //
     // 需求：用户 Pixel 实机录屏里「屏幕四周图标最先播放动画，慢慢轮到屏幕
-    // 中央播放」。v286 只有整层 dragLayer 缩放落位，缺这一层。
+    // 中央播放」。只有整层 dragLayer 缩放落位，缺这一层。
     //
     // 方向（关键）：**边缘 delay 小、中心 delay 大**。依据是录屏 3×3 网格
     // 分区量化 —— 外圈 onset 比中心早 ≈63ms、settle 比中心早 ≈205ms。
@@ -21569,7 +21569,7 @@ class CoSSplashModule : XposedModule() {
     //   - 只有一次调度、一个时间基准，图标之间的相对错峰不会因各自 start()
     //     的帧对齐误差而抖动；
     //   - 每帧只写 translationY（RenderNode 属性，不触发 measure/layout/draw），
-    //     v286 已验证这类纯属性写入不掉帧。
+    //     已验证这类纯属性写入不掉帧。
 
     /** 一个错峰落位目标：view + 它相对动画起点的延迟 + 起始态（结束时原样恢复）。 */
     private class StaggerTarget(
@@ -21580,7 +21580,7 @@ class CoSSplashModule : XposedModule() {
         val baseScaleX: Float,
         val baseScaleY: Float,
         val baseAlpha: Float,
-        /** v290：绕屏幕中心收缩的起始偏移（px），动画结束时归零。 */
+        /** 绕屏幕中心收缩的起始偏移（px），动画结束时归零。 */
         val offsetX: Float,
         val offsetY: Float
     )
@@ -21595,7 +21595,7 @@ class CoSSplashModule : XposedModule() {
      *
      * 必须在 dragLayer 被设置 scale 之前调用 —— 见 [replaceUnlockAnimWithPixelReveal] ②-a。
      *
-     * v290：同时算出**绕屏幕中心收缩**的起始偏移 [StaggerTarget.offsetX] /
+     * 同时算出**绕屏幕中心收缩**的起始偏移 [StaggerTarget.offsetX] /
      * [StaggerTarget.offsetY]（= −(1−s0) × (图标中心 − 屏幕中心)），锚点是
      * [root]（= dragLayer）自身的中心，不是图标网格中心 —— 用户明确要求
      * 「以屏幕中心为锚点」。
@@ -21617,8 +21617,8 @@ class CoSSplashModule : XposedModule() {
         val cy = cc[1]
         val ax = cw / 2f
         val ay = ch / 2f
-        // 收缩锚点 = dragLayer 自身中心（= 屏幕中心，v290 用户指定）。
-        // v291：起始缩放与位移系数均可在 UI 调节。
+        // 收缩锚点 = dragLayer 自身中心（= 屏幕中心，用户指定）。
+        // 起始缩放与位移系数均可在 UI 调节。
         val ax0 = root.width / 2f
         val ay0 = root.height / 2f
         val s0 = UNLOCK_START_SCALE_PCT / 100f
@@ -21724,8 +21724,8 @@ class CoSSplashModule : XposedModule() {
     /**
      * 距中心越**近**延迟越**大** —— 即「四周先、中央后」。
      *
-     * v289：**离散环**。[rn] = 1（最外）→ 环 0（最早）；[rn] = 0（正中）→
-     * 环 RING_COUNT-1（最晚）。层与层之间是台阶而不是斜坡（v288 的连续斜坡
+     * **离散环**。[rn] = 1（最外）→ 环 0（最早）；[rn] = 0（正中）→
+     * 环 RING_COUNT-1（最晚）。层与层之间是台阶而不是斜坡（的连续斜坡
      * 被反馈「没有逐层动画 / 不明显」），依据见 [PIXEL_STAGGER_RING_COUNT]。
      */
     private fun ringDelayMs(rn: Float): Long {
@@ -21735,8 +21735,8 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 像素位移量（dp → px）。v290 起位移改由「锚点收缩」算出
-     * （-[PIXEL_STAGGER_START_SCALE] × 图标到屏幕中心的距离），本函数不再
+     * 像素位移量（dp → px）。位移改由「锚点收缩」算出
+     * （-[PIXEL_STAGGER_START_SCALE] × 图标到屏幕中心的距离），本函数不
      * 参与动画，仅作为量级参考与回退路径保留。
      */
     @Suppress("unused")
@@ -21746,7 +21746,7 @@ class CoSSplashModule : XposedModule() {
     /**
      * 同步预置起始态（在 b.b 调用栈内，第一帧渲染前生效）：
      *
-     * v290：`scaleX/scaleY = base × [PIXEL_STAGGER_START_SCALE]`、
+     * `scaleX/scaleY = base × [PIXEL_STAGGER_START_SCALE]`、
      * `translationX/Y = base + offset`（offset 把图标拽向**屏幕中心**）、
      * `alpha = 0`。
      *
@@ -21766,7 +21766,7 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 启动逐图标错峰落位（v290：绕屏幕中心收缩 + 放大 + 淡入）：
+     * 启动逐图标错峰落位（绕屏幕中心收缩 + 放大 + 淡入）：
      * 单个 ValueAnimator 线性推进时间，每帧按各目标的 delay 算局部进度。
      *
      * 每个图标在同一局部进度 `e` 上同时驱动三条通道：
@@ -21777,7 +21777,7 @@ class CoSSplashModule : XposedModule() {
      * alpha     = base × min(local / FADE, 1)              // LINEAR，130ms
      * ```
      * 前两条合起来就是「以屏幕中心为锚点、由偏中心位置非线性位移和放大到
-     * 原来的位置」（v290 用户确认的 Pixel 行为）。
+     * 原来的位置」。
      *
      * 通道结构与时长依据仍逐字对应 AOSP `StaggeredWorkspaceAnim#addStaggeredAnimationForView`：
      * ```
@@ -21790,20 +21790,20 @@ class CoSSplashModule : XposedModule() {
      * ```
      * 三处刻意偏离 AOSP：
      *   1. 位移方向/锚点：AOSP 是 swipe-up 场景的固定方向；这里是用户确认的
-     *      解锁场景 —— 绕**屏幕中心**收缩（v290），不是统一的下方/上方；
-     *   2. 淡入时长：AOSP 与位移同 duration（v288 照抄后被反馈「淡入过长」），
-     *      v289 起独立缩到 [PIXEL_STAGGER_FADE_MS]（130ms）；
+     *      解锁场景 —— 绕**屏幕中心**收缩，不是统一的下方/上方；
+     *   2. 淡入时长：AOSP 与位移同 duration，
+     *      独立缩到 [PIXEL_STAGGER_FADE_MS]（130ms）；
      *   3. 多一条 scale 通道：AOSP 的逐图标只位移 + 淡入，缩放由 workspace
-     *      整体承担；v290 把缩放也下放到逐图标，锚点改为屏幕中心。
+     *      整体承担；把缩放也下放到逐图标，锚点为屏幕中心。
      * 位移/缩放插值用 EMPHASIZED_DECELERATE（与整层同源），淡入用 LINEAR。
      */
     private fun startStaggeredIconDrop(targets: List<StaggerTarget>) {
         if (targets.isEmpty()) return
         val s0 = UNLOCK_START_SCALE_PCT / 100f
-        // v291：插值器可由 UI 选择（默认 DECELERATE 语义的最陡快→慢贝塞尔
-        // (0.1,1,0.2,1) —— 用户 v291 反馈 EMPHASIZED_DECELERATE 观感太「平」）。
+        // 插值器可由 UI 选择（默认 DECELERATE 语义的最陡快→慢贝塞尔
+        // (0.1,1,0.2,1) —— 用户 反馈 EMPHASIZED_DECELERATE 观感太「平」）。
         val interp = unlockCurveInterpolator
-        // 注意：**这里不再 cancel 上一轮**。cancel 会触发 onAnimationCancel 把
+        // 注意：**这里不 cancel 上一轮**。cancel 会触发 onAnimationCancel 把
         // 各属性复位成终态，而本函数是在预置之后才被调用的，会把刚预置的起始态
         // 冲掉（于是 startDelay 的 100ms 内图标以终态显示、随后跳变）。
         // 取消统一提前到 [replaceUnlockAnimWithPixelReveal] 的 ②-a 里做。
@@ -21849,7 +21849,7 @@ class CoSSplashModule : XposedModule() {
         anim.start()
     }
 
-    // ===================== v286：b.t / b.s 压制 =====================
+    // ===================== b.t / b.s 压制 =====================
     //
     // 原生解锁链在 onAnimationStart 里调 `b.t(swc, true)` + `b.s(swc, true)`：
     //   b.t：逐 child `setMultiNodeEnable(true)`（图标文本切到**独立 RenderNode**
@@ -21952,7 +21952,7 @@ class CoSSplashModule : XposedModule() {
         return m.invoke(null, *args)
     }
 
-    // ===================== v540：系统桌面 17.6.3 新混淆链 =====================
+    // ===================== 系统桌面 17.6.3 新混淆链 =====================
     //
     // 17.6.3 把旧链整体重排，旧四个目标全部失配：
     //   旧 L1  com.android.common.util.s6#j()Z        → 新 fk5#h()Z（默认包）
@@ -21964,7 +21964,7 @@ class CoSSplashModule : XposedModule() {
     // 新 b#a 内部：时钟动画非空 → animatorSet.play(clockSet) 并 return true；
     // 否则调 ac5.a(...) 播图标/快捷栏动画并 return false。调用方据此决定是否再包一层
     // RenderValueAnimator。我们整段替换 b#a，返回 true，让 animSet 不经 render 包装
-    // （旧版实测 render 包装会把动画压到 ~150ms），从而保住 Pixel 档的完整曲线。
+    // （实测 render 包装会把动画压到 ~150ms），从而保住 Pixel 档的完整曲线。
 
     /** 探测 17.6.3 新目标并安装；任一目标缺失即返回 false，交回旧链路。 */
     private fun installLauncherUnlockAnimHook1763(cl: ClassLoader): Boolean {
@@ -22079,7 +22079,7 @@ class CoSSplashModule : XposedModule() {
         return true
     }
 
-    /** 17.6.3 版的 Pixel 替换体：参数布局与旧版不同，动画算法保持完全一致。 */
+    /** 17.6.3 版的 Pixel 替换体：参数布局独立，动画算法保持完全一致。 */
     private fun replaceUnlockAnimWithPixelReveal1763(args: List<Any?>, cl: ClassLoader) {
         val launcher = args[0]
         val animSet = args[1] as? android.animation.AnimatorSet
@@ -22128,7 +22128,7 @@ class CoSSplashModule : XposedModule() {
             container.clipBounds = null
         }
 
-        // ---- ② dragLayer + 逐图标错峰：与旧版完全相同的曲线 ----
+        // ---- ② dragLayer + 逐图标错峰：相同的曲线 ----
         val dragLayer = runCatching { resolveDragLayer(launcher) }.getOrNull()
         if (dragLayer != null) {
             val startScale = PIXEL_UNLOCK_START_SCALE
@@ -22199,7 +22199,7 @@ class CoSSplashModule : XposedModule() {
         }.getOrNull()
     }
 
-    /** 17.6.3：底部搜索框在 `iu0.c.c`，旧版在 `bottomsearch.i.b.a`。 */
+    /** 17.6.3：底部搜索框在 `iu0.c.c`。 */
     private fun resolveBottomSearchView1763(cl: ClassLoader): View? {
         return runCatching {
             val holder = cl.loadClass("iu0")

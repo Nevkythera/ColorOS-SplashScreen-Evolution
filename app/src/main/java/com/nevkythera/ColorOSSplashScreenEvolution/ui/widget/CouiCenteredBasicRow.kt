@@ -8,7 +8,7 @@ import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * COUI 17 设置行底座 —— 左侧图标相对整卡垂直居中（v537）。
+ * COUI 17 设置行底座 —— 左侧图标相对整卡垂直居中。
  *
  * COUI 库 [BasicComponent] 的 `title/summary` 重载会把标题与摘要的**真实行数**写入
  * 内部 `textLines`；当合计超过 2 行（`REMAINING_TOTAL_LINE = 2`）时，库会把左侧

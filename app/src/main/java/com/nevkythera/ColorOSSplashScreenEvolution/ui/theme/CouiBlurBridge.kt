@@ -24,7 +24,7 @@ import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * v524：整个应用共享的 **overlay backdrop**（COUI Scaffold 宿主录制）。
+ * 整个应用共享的 **overlay backdrop**（COUI Scaffold 宿主录制）。
  *
  * COUI 官方 `OverlayDialog` / `OverlayInputDialog` / `OverlayDropdownPopup` 的面板绘制在
  * Scaffold 的 popup host 中（与页面内容兄弟），因此它们可以安全地采样一个录制了整页
@@ -34,7 +34,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 val LocalCouiOverlayBackdrop = compositionLocalOf<Backdrop?> { null }
 
 /**
- * v524：给 COUI `OverlayDialog` / `OverlayInputDialog` 的 `backgroundModifier` 用的
+ * 给 COUI `OverlayDialog` / `OverlayInputDialog` 的 `backgroundModifier` 用的
  * 对话框级材质模糊（coui-blur `MaterialBlurDefaults.dialog`：200px + 明暗双套混色）。
  *
  * 面板 clip 已由 COUI 处理，这里保持 RectangleShape；不支持 runtime shader 时返回
@@ -58,7 +58,7 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
     if (hasBlur) Color.Transparent else COUITheme.colorScheme.surface
 
 /**
- * v522：COUI 17 **内部模糊**（coui-blur）桥接层。
+ * COUI 17 **内部模糊**（coui-blur）桥接层。
  *
  * ## 为什么需要它
  * COUI 原生控件（[io.github.suqi8.coui.kmp.basic.FloatingNavigationBar] /
@@ -68,7 +68,7 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
  *  - [io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur] —— 弹窗菜单 / 下拉列表。
  *
  * coui-ui **自身不采集内容**（纯 UI 库），默认这两个 provider 都是 `null`，于是控件
- * 全部退化为「不透明实色填充」——这正是 v521 里导航栏/搜索栏/分段按钮「没有 COUI
+ * 全部退化为「不透明实色填充」——这正是 里导航栏/搜索栏/分段按钮「没有 COUI
  * 材质」的根因。本项目专为 ColorOS 17 设计，故选 **COUI 内部方案（coui-blur）**：
  * 由本文件录制页面内容、把 COUI 的 spec 翻译成 coui-blur 的 blur style 并绘制。
  *

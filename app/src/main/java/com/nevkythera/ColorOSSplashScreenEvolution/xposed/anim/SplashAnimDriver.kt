@@ -6,7 +6,7 @@ import android.os.SystemClock
 import android.view.Choreographer
 
 /**
- * v491：三阶段状态机 + 逐帧驱动。
+ * 三阶段状态机 + 逐帧驱动。
  *
  * 用 Choreographer 而不是 ValueAnimator：SUSTAIN 是**无限循环**且要一直活到
  * 系统发出退出信号，ValueAnimator 需要手动 repeat + 在每个阶段重建，

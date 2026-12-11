@@ -61,7 +61,7 @@ private const val SCRIM_ALPHA = 0.5f
  *
  * 由宿主无条件组合并传入 [visible]：关闭时能播完整退出动画，且内部状态跨开关保留。
  *
- * @param launcherMode true = 桌面模式（v283「锁屏进入桌面动画」页专用）：
+ * @param launcherMode true = 桌面模式：
  *         二级菜单只留「重启桌面」一行 —— 该页所有 hook 都挂在桌面进程，
  *         重启系统界面/重启系统对它毫无意义。默认 false，其余页面零变化。
  * @param onRestartLauncher 桌面模式下点「确认」的回调（由宿主决定怎么杀桌面）。
@@ -87,7 +87,7 @@ fun RestartOverlay(
     // 每次打开都回到「二级：选择重启对象」
     LaunchedEffect(visible) { if (visible) pending = ACTION_NONE }
 
-    // 完全关闭（且动画归零）后不再渲染，避免全屏 Box 拦截触摸
+    // 完全关闭（且动画归零）后不渲染，避免全屏 Box 拦截触摸
     if (!visible && progress == 0f) return
 
     Box(

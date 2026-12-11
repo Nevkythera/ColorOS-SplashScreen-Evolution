@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 /** 自动检查冷却：6 小时内不重复请求 GitHub API。 */
 private const val AUTO_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
 
-/** v548：当前版本更新说明的加载状态。 */
+/** 当前版本更新说明的加载状态。 */
 internal enum class NotesStatus { LOADING, READY, FAILED }
 
 /** 更新检测状态。UI 完全由它驱动。 */
@@ -35,18 +35,18 @@ internal data class UpdateState(
     val file: java.io.File? = null,
     /** 检测到的新版本（含更新说明）。 */
     val release: AppRelease? = null,
-    /** v547：当前版本的更新说明（GitHub Release body），页面默认态展示。 */
+    /** 当前版本的更新说明（GitHub Release body），页面默认态展示。 */
     val currentNotes: String = "",
-    /** v548：说明加载状态。LOADING 时「更新内容」卡片播放扫光，FAILED 时展示失败文案。 */
+    /** 说明加载状态。LOADING 时「更新内容」卡片播放扫光，FAILED 时展示失败文案。 */
     val notesStatus: NotesStatus = NotesStatus.LOADING,
     /**
-     * v559：说明请求失败的具体原因（网络超时 / HTTP 404 / 解析异常等），
+     * 说明请求失败的具体原因（网络超时 / HTTP 404 / 解析异常等），
      * 在「更新内容」失败文案的**第二行**展示。仅 [notesStatus] = FAILED 时有值。
      */
     val notesError: String? = null,
     /** 错误文案（非空时展示错误态）。 */
     val error: String? = null,
-    /** v543：当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
+    /** 当前安装包是否来自临时调试模拟（安装时跳过版本比较，仅此入口为 true）。 */
     val debug: Boolean = false,
 ) {
     val downloadFraction: Float
@@ -55,7 +55,7 @@ internal data class UpdateState(
 }
 
 /**
- * 更新检测控制器（v538）。
+ * 更新检测控制器。
  *
  * 由 Composable 用 `remember` 持有，生命周期跟随宿主；[scope] 用
  * `rememberCoroutineScope()` 传入。检测与下载都在 IO 协程，单飞（同时只有一个 Job）。
@@ -69,18 +69,18 @@ internal class UpdateController(
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     private var job: Job? = null
-    /** v547：当前版本说明的独立请求，不与检测/下载共用单飞 Job。 */
+    /** 当前版本说明的独立请求，不与检测/下载共用单飞 Job。 */
     private var notesJob: Job? = null
     private val prefs: SharedPreferences =
         context.getSharedPreferences("cse_update", Context.MODE_PRIVATE)
 
     /**
-     * v547：进入检查更新页时加载当前版本的 Release 说明。
+     * 进入检查更新页时加载当前版本的 Release 说明。
      * 失败静默留空，不进入错误态，避免影响用户手动检测。
      */
     fun loadCurrentNotes() {
         if (notesJob?.isActive == true) return
-        // v559：每次重新加载先清空上一次的错误详情，避免空说明场景残留旧原因。
+        // 每次重新加载先清空上一次的错误详情，避免空说明场景残留旧原因。
         _state.value = _state.value.copy(notesStatus = NotesStatus.LOADING, notesError = null)
         notesJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -150,13 +150,13 @@ internal class UpdateController(
     /**
      * 开始下载（由 UI 在用户确认后调用）。
      *
-     * v544：[onReady] 非空时，下载成功后回调安装包并立即拉起安装流程——
+     * [onReady] 非空时，下载成功后回调安装包并立即拉起安装流程——
      * 检查更新页的「更新应用」按钮用此实现「一次点击 = 下载 + 安装」，
      * 弹窗入口不传该参数，仍保持「下载 → 安装」两步不变。
      */
     fun download(onReady: ((java.io.File) -> Unit)? = null) {
         val release = _state.value.release ?: return
-        // v544：调试入口现在只模拟「检测到更新」，真正的「更新应用」按钮复用同一条
+        // 调试入口现在只模拟「检测到更新」，真正的「更新应用」按钮复用同一条
         // download() 路径；这里记住点击时的 debug 标记，调试下载走本地分块复制，
         // 正式更新仍走 GitHub asset 下载。
         val debugDownload = _state.value.debug
@@ -197,7 +197,7 @@ internal class UpdateController(
                     }
                 }
                 _state.value = _state.value.copy(downloading = false, file = file)
-                // v544：一键更新时下载完成即回调安装；弹窗入口未传回调，行为不变。
+                // 一键更新时下载完成即回调安装；弹窗入口未传回调，行为不变。
                 onReady?.invoke(file)
             } catch (e: CancellationException) {
                 throw e
@@ -211,7 +211,7 @@ internal class UpdateController(
     }
 
     /**
-     * v544：临时调试入口只模拟「检测到更新」。
+     * 临时调试入口只模拟「检测到更新」。
      *
      * 调试与正式检测现在共用同一套 UI 状态机：右上角入口先进入 checking，
      * 短暂停留后给出一条伪 Release（说明写明是调试，不请求 GitHub），随后
@@ -268,7 +268,7 @@ internal class UpdateController(
     }
 
     /**
-     * v544：调试态的模拟下载 —— 把当前已安装 APK 分块复制到 FileProvider 允许的
+     * 调试态的模拟下载 —— 把当前已安装 APK 分块复制到 FileProvider 允许的
      * `filesDir/updates/`，每块回写一次进度，模拟真实安装的下载节奏。
      */
     private suspend fun copyDebugUpdate(
@@ -334,14 +334,14 @@ internal class UpdateController(
     }
 
     /**
-     * v544：安装器已拉起，记录本次安装包的绝对路径，等待页面回到前台时清理。
+     * 安装器已拉起，记录本次安装包的绝对路径，等待页面回到前台时清理。
      * 不在拉起瞬间删除——系统安装器是异步读取 FileProvider URI 的，提前删会导致安装失败。
      */
     fun markPendingDelete(file: java.io.File) {
         prefs.edit().putString(KEY_PENDING_DELETE, file.absolutePath).apply()
     }
 
-    /** v544：页面回到前台时删除上一次安装遗留的安装包，并清掉就绪态。 */
+    /** 页面回到前台时删除上一次安装遗留的安装包，并清掉就绪态。 */
     fun cleanupPendingInstallFile() {
         val path = prefs.getString(KEY_PENDING_DELETE, null) ?: return
         prefs.edit().remove(KEY_PENDING_DELETE).apply()
@@ -360,7 +360,7 @@ internal class UpdateController(
         const val KEY_LAST_AUTO_CHECK = "last_auto_check"
         const val KEY_PENDING_DELETE = "pending_delete_version"
 
-        // v544 调试节奏：检测 / 下载每步 / 就绪三个停顿，
+        // 调试节奏：检测 / 下载每步 / 就绪三个停顿，
         // 均为演示用常量，正式更新路径完全不读取。
         const val DEBUG_CHECK_DELAY_MS = 700L
         const val DEBUG_READY_DELAY_MS = 250L

@@ -12,7 +12,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * ColorOS 17 系统底栏官方矢量图标（v526：从 ONextBox `AppIcons.kt` 搬来）。
+ * ColorOS 17 系统底栏官方矢量图标（从 ONextBox `AppIcons.kt` 搬来）。
  *
  * COUI 图标库（coui-icons 2.1.0 Android 版）的 `COUIIcons.Settings` / `COUIIcons.Info`
  * 是 extended 通用图标，笔画/造型与 ColorOS 17 系统设置/关于页底栏并不一致。
@@ -26,13 +26,13 @@ object C17NavIcons {
     /**
      * ColorOS 17「设置」图标 —— COUI 图标库 Normal 变体：六边形外轮廓 + 中心圆。
      *
-     * v529：用户截图明确指出底栏 Settings 不应再用 8 齿齿轮，而应是 COUI 库
+     * 用户截图明确指出底栏 Settings 不应再用 8 齿齿轮，而应是 COUI 库
      * 「Settings」行的六边形螺帽造型（Normal 粗细）。这里按 24dp 视口重绘：
      * 外轮廓六边形，中心为独立圆孔，两处都用 1.7dp 描边。
      *
-     * v530：修正旋转角度 —— COUI 图标库该六边形是 **尖角朝上/朝下**（pointy-top：
-     * 12 点与 6 点方向是顶点、9 点与 3 点方向是竖边中点）。v529 从 0° 起算导致
-     * 顶点落在左右（平顶），与截图不符；这里起点改为 -90°（顶点正上方）。
+     * 旋转角度 —— COUI 图标库该六边形是 **尖角朝上/朝下**（pointy-top：
+     * 12 点与 6 点方向是顶点、9 点与 3 点方向是竖边中点）。起点取 -90°（顶点正上方），
+     * 使顶点落在上下而非左右（平顶）。
      */
     val SettingsOutline: ImageVector by lazy {
         ImageVector.Builder(

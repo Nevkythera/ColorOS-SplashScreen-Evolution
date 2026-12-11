@@ -88,10 +88,10 @@ fun SliderWidget(
         )
     }
 
-    // v523：COUI 17 分支 —— v519~v522 曾自带一层 Card，放进外层 CardListGroup 后变成
-    // 「卡片套卡片」，且 dividerStart 落在内层坐标系导致分割线错位。现改为裸 BasicComponent
-    // + 滑块，作为同一个 CardListGroup item 的两行直接铺在外层卡片内，圆角/分割线/按下反馈
-    // 全部由外层统一提供，与 SwitchWidget/ChoiceWidget/OptionWidget 排版一致。
+    // COUI 17 分支用裸 BasicComponent + 滑块，作为同一个 CardListGroup item 的两行直接铺在
+    // 外层卡片内，圆角/分割线/按下反馈全部由外层统一提供，与 SwitchWidget/ChoiceWidget/
+    // OptionWidget 排版一致。若自带一层 Card 会造成「卡片套卡片」，且 dividerStart 落在
+    // 内层坐标系导致分割线错位。
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         Column {
             BasicComponent(
@@ -99,8 +99,8 @@ fun SliderWidget(
                 summary = description,
                 enabled = enabled,
                 // 数值指示器并入标题行右端；可编辑时点击弹精确输入对话框。
-                // v523：统一为 COUI 官方 preference 值文本配色（labelSecondary + bodyS），
-                // 与 ChoiceWidget/ListPreference 一致；此前用 labelTheme 蓝色显突兀。
+                // 统一为 COUI 官方 preference 值文本配色（labelSecondary + bodyS），
+                // 与 ChoiceWidget/ListPreference 一致，不用 labelTheme 蓝色。
                 endActions = {
                     CouiText(
                         text = valueText,
@@ -115,9 +115,9 @@ fun SliderWidget(
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // v521：v520 照抄 M3E 的 56dp（那是给 24dp 图标 + 16dp 槽位间距
-                    // 预留的）。COUI 卡片标题行没有图标位，56dp 让滑块左侧空一大块。
-                    // 改为 16dp 与卡片内容左内边距对齐。
+                    // 16dp 与卡片内容左内边距对齐：COUI 卡片标题行没有图标位，
+                    // 若照搬 M3E 的 56dp（给 24dp 图标 + 16dp 槽位间距预留）会让滑块
+                    // 左侧空出一大块。
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
             ) {
                 CouiSlider(
@@ -134,9 +134,9 @@ fun SliderWidget(
     }
 
     // 两行共享的卡片容器：底色 surfaceBright + 连接圆角。
-    // v537：图标从「标题行」提到整卡坐标系 —— 之前图标在 BaseWidget 内部相对标题行
-    // CenterVertically，但本卡片是「标题行 + 滑块行」两行结构，图标就相对整卡偏上。
-    // 现用 Box 承载，图标 align(CenterStart) 相对整卡（两行）垂直居中。
+    // 图标用外层 Box 承载、align(CenterStart) 相对整卡（两行）垂直居中：本卡片是
+    // 「标题行 + 滑块行」两行结构，若图标留在 BaseWidget 内部相对标题行 CenterVertically，
+    // 就会相对整卡偏上。
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -153,8 +153,8 @@ fun SliderWidget(
                 reserveLeadingSlot = true,
                 // 整行不承担"切换"语义（拖拽条才是主体），故不挂 onClick
                 enabled = enabled,
-                // 两行卡片的首行：旧版为 top 12 / bottom 4（下方拖拽行自带 bottom 8），
-                // 整卡纵向节奏与旧版一致。
+                // 两行卡片的首行：top 12 / bottom 4（下方拖拽行自带 bottom 8），
+                // 整卡纵向节奏由此保持。
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 // 数值指示器并入标题行右端（与标题垂直居中）：放整卡 trailing 槽会
                 // 把说明文字挤成窄列；放标题行则说明文字独占下方整行宽度。
@@ -172,7 +172,7 @@ fun SliderWidget(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 与标题严格左对齐（旧版口径）：16dp(内边距) + 24dp(图标位，
+                    // 与标题严格左对齐：16dp(内边距) + 24dp(图标位，
                     // 无图标时也保留) + 16dp(槽位间距) = 56dp。
                     .padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -194,7 +194,7 @@ fun SliderWidget(
             }
         }
 
-        // v537：图标相对整卡垂直居中（水平落在 16dp 起始内边距，尺寸/着色沿用 BaseWidget 口径）。
+        // 图标相对整卡垂直居中（水平落在 16dp 起始内边距，尺寸/着色沿用 BaseWidget 口径）。
         effectiveIconRes?.let { res ->
             Box(
                 modifier = Modifier
@@ -225,7 +225,7 @@ private fun ValueInputDialog(
 ) {
     var text by remember { mutableStateOf(formatNumber(initial)) }
 
-    // v521：COUI 主题用 COUI 输入对话框外壳。
+    // COUI 主题用 COUI 输入对话框外壳。
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiInputDialog(
             title = title,

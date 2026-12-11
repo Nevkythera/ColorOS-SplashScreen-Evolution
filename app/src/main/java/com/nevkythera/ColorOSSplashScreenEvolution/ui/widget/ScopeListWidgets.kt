@@ -50,15 +50,15 @@ import kotlinx.coroutines.withContext
  * 三个应用列表页（作用域 / 应用获取 / 强制显示）共用的数据与行组件。
  *
  * 这里只做归置，不改任何行为：COUI 走原生 Card / CouiCenteredBasicRow / CouiCheckbox，
- * M3E 继续走原来的圆角行 + Checkbox。
+ * M3E 走圆角行 + Checkbox。
  */
 
 /**
  * 一条应用列表项。
  *
- * v348：**不再持有 icon**。设备上装了 800+ 应用（含系统应用），每个自适应图标
+ * **不持有 icon**。设备上装了 800+ 应用（含系统应用），每个自适应图标
  * 内部都带好几张位图，一次性全部 `getApplicationIcon` 会直接 OOM ——
- * 表现就是「加载一会儿后 Activity 崩溃」。图标改为每行懒加载（见 AppRow）。
+ * 表现就是「加载一会儿后 Activity 崩溃」。图标因此按行懒加载（见 AppRow）。
  */
 internal data class AppEntry(
     val packageName: String,
@@ -95,11 +95,11 @@ internal val AppRowCornerRadius = 16.dp
 internal val AppRowConnectionRadius = 5.dp
 
 /**
- * v348：应用图标懒加载缓存（进程内单例）。
+ * 应用图标懒加载缓存（进程内单例）。
  *
  * 800+ 个自适应图标不可能常驻内存；但快速滚动时同一行的图标会被反复请求，
  * 所以用一个有字节上限的 LruCache 兜住最近可见的图标 —— 上滑回来看时命中缓存，
- * 不再走一次 PackageManager。
+ * 无需再走一次 PackageManager。
  *
  * 按**字节**而不是条数计量：自适应图标体积差异极大（矢量图标几十 KB，
  * 位图图标可能上 MB），按条数封顶在极端图标集上仍可能吃掉上百 MB。
@@ -126,11 +126,11 @@ internal object AppIconCache {
 /**
  * 应用列表的单行（M3E 列表项观感：圆角行、无描边、选中态弱高亮）。
  *
- * 关键修复：名称 / 包名都显式给 `onSurface` / `onSurfaceVariant` ——
- * 之前深色模式下名称仍是黑色，就是因为没显式下发颜色。
+ * 名称 / 包名都显式给 `onSurface` / `onSurfaceVariant`：深色模式下若不下发颜色，
+ * 文字会保持黑色而不可见。
  *
- * v348：图标改为**按行懒加载**（原先一次性持有全部应用的 Drawable，直接 OOM
- * 导致 Activity 崩溃）。加载走 IO 线程，期间位置留空占位不塌行。
+ * 图标**按行懒加载**（一次性持有全部应用的 Drawable 会直接 OOM 导致 Activity 崩溃）。
+ * 加载走 IO 线程，期间位置留空占位不塌行。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -139,7 +139,7 @@ internal fun AppRow(
     checked: Boolean,
     isFirst: Boolean = false,
     isLast: Boolean = false,
-    // v540：由调用点（LazyItemScope）传入 Modifier.animateItem()，让勾选置顶的重排
+    // 由调用点（LazyItemScope）传入 Modifier.animateItem()，让勾选置顶的重排
     // 走连贯位移 + 淡入淡出，而不是瞬间跳变。必须作用在 item 的根容器上。
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -237,7 +237,7 @@ internal fun AppRow(
     ) {
         // 图标槽**恒定占位**（40dp）：图标是异步加载的，若按 `icon != null` 决定
         // 是否渲染图标，加载完成前后行的左边缘会来回平移 54dp，快速滚动时整列
-        // 文字 visibly 抖动。这里改为槽位恒在、图标就位后再填进去。
+        // 文字 visibly 抖动。这里让槽位恒在、图标就位后再填进去。
         Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             icon?.let { d ->
                 AndroidView(

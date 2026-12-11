@@ -19,8 +19,8 @@ import kotlin.random.Random
 /**
  * 完成页撒花的兜底层：视频解码失败时仍然给出可感知的庆祝效果。
  *
- * 粒子统一从标题下方（距底部 [bottomInsetFraction]）以抛物线向上抛撒，
- * 不再从四面八方进入。坐标按帧实时换算，不依赖任何图片/Lottie 资源。
+ * 粒子统一从标题下方（距底部 [bottomInsetFraction]）以抛物线向上抛撒。
+ * 坐标按帧实时换算，不依赖任何图片/Lottie 资源。
  */
 @Composable
 fun CseConfettiOverlay(

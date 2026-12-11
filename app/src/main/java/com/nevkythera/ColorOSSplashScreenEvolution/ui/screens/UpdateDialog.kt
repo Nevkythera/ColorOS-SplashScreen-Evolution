@@ -28,7 +28,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.tryInstallUpdate
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
 
 /**
- * 更新检测对话框（v538）。
+ * 更新检测对话框。
  *
  * 外壳复用 [BaseDialog]：COUI 走原生 OverlayDialog + DialogButtonBar，
  * M3E 走 M3E Card + TextButton。这里只负责把 [UpdateState] 映射成标题/正文/按钮，
@@ -148,7 +148,7 @@ internal fun UpdateDialog(
 }
 
 /**
- * v552：启动 App 自动检查更新命中新版本时的**轻量提醒弹窗**。
+ * 启动 App 自动检查更新命中新版本时的**轻量提醒弹窗**。
  *
  * 与完整更新流程弹窗 [UpdateDialog] 分工：
  * - 本弹窗只提醒「发现新版本」，两个选项 ——「稍后」直接关闭、「前往更新」跳转到独立

@@ -18,7 +18,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
 /**
- * 「进入桌面动画」三级页宿主（v292 新增）。
+ * 「进入桌面动画」三级页宿主。
  *
  * 与 [LauncherActivity] 同源：右上角重启浮层走
  * [SystemUiRestarter.restartLauncher]（杀桌面进程）。hook 全挂

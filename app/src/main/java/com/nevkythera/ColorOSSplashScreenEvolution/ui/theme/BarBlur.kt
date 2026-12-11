@@ -99,7 +99,7 @@ fun Modifier.barBlurEffect(
 /**
  * 顶栏那条**折叠后才露出的玻璃条**。
  *
- * 与 [barBlurEffect] 只有一处差别：`shape` 用直角整块，**不再按高度裁**。
+ * 与 [barBlurEffect] 只有一处差别：`shape` 用直角整块，**不按高度裁**。
  * 「只模糊那一小条」这件事由调用方用 `Modifier.height()` 限定的节点尺寸保证 ——
  * 若在 `shape` 里再裁到状态栏高度，`drawBackdrop` 的 clip 会把整条栏裁没，
  * 表现就是「顶栏根本没有模糊」。

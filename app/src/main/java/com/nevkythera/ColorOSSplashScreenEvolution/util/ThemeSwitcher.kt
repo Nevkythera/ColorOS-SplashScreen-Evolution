@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 
 /**
- * 应用主题切换器（v518）。
+ * 应用主题切换器。
  *
  * 主题 / 莫奈开关写入配置后，需要让全 App 重新组合才能生效。本对象复用语言切换
  * [LocaleManager.ActivityTracker] 已建立的存活 Activity 登记表，对所有 Activity 统一

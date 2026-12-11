@@ -5,7 +5,7 @@ import android.content.Context
 enum class AppUiStyle(val label: String) {
     ColorOs("COUI 17"),
     Material3("M3E"),
-    // 兼容 ONextBox 原版外观 token；CSE 引导页不再展示该选项。
+    // 兼容 ONextBox 外观 token；CSE 引导页不展示该选项。
     ColorOs16("ColorOS 16");
 
     companion object {

@@ -29,7 +29,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 
 /**
- * 「仿Pixel桌面动画」二级页（v292 起改为**总门控页**；v295 入口进「模块功能」组）。
+ * 「仿Pixel桌面动画」二级页。
  *
  * 页面结构（与 [ExtraFeaturesPage] 同范式：高亮门控卡 + 带标题的「模块功能」拼接组）：
  * ```
@@ -41,7 +41,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
  * └──────────────────────────────────────────────┘
  * ```
  *
- * v295：原「独立拼接卡入口」改为嵌入 [SplicedColumnGroup] 带 `feature_module_group`
+ * 入口嵌入 [SplicedColumnGroup] 带 `feature_module_group`
  * 标题的「模块功能」列表组，与附加功能页 / 设置页的二级页结构完全对齐；
  * 入口项自身仍套 `Modifier.clip(shape)`（由 entry 形状驱动圆角），总开关关闭时置灰。
  *
@@ -58,7 +58,7 @@ fun LauncherUnlockAnimPage(
 ) {
     val context = LocalContext.current
 
-    // v463：打开总开关并实际发出作用域申请后的提示框（审批失败时由回调收回）。
+    // 打开总开关并实际发出作用域申请后的提示框（审批失败时由回调收回）。
     var showScopeRequestedDialog by remember { mutableStateOf(false) }
 
     BasePanelPage(
@@ -77,7 +77,7 @@ fun LauncherUnlockAnimPage(
                 onCheckedChange = { on ->
                     store.setUnlockAnimEnabled(on)
                     onConfigChange(config.copy(unlockAnimEnabled = on))
-                    // v461：桌面（com.android.launcher）已移出静态作用域清单 ——
+                    // 桌面（com.android.launcher）已移出静态作用域清单 ——
                     // 打开总开关 = 动态申请桌面作用域（LSPosed 弹审批框，缺了才申请）；
                     // 关闭 = 自动移出（无审批框，静默生效）。失败仅记日志。
                     val repo = XposedRepo.getInstance(context)
@@ -135,11 +135,11 @@ fun LauncherUnlockAnimPage(
                             onClick = { LauncherEnterAnimActivity.start(context) }
                         )
                     }
-                    // v330：图标动态圆角（强制拉面条分层动画 + 圆角过渡到屏幕圆角）
+                    // 图标动态圆角（强制拉面条分层动画 + 圆角过渡到屏幕圆角）
                     entry("icon_dynamic_radius") { shape ->
                         SwitchWidget(
                             modifier = Modifier.clip(shape),
-                            // v394：无图标且不保留图标占位，文字顶左提升可读性。
+                            // 无图标且不保留图标占位，文字顶左提升可读性。
                             reserveIconSpace = false,
                             title = stringResource(R.string.icon_dynamic_radius_title),
                             description = stringResource(R.string.icon_dynamic_radius_desc),
@@ -156,7 +156,7 @@ fun LauncherUnlockAnimPage(
         }
     }
 
-    // v463：作用域申请提示框（纯提示，只有确认键）。
+    // 作用域申请提示框（纯提示，只有确认键）。
     if (showScopeRequestedDialog) {
         BaseDialog(
             title = stringResource(R.string.scope_launcher_requested_title),

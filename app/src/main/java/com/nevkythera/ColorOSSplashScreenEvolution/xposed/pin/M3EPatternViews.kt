@@ -10,10 +10,10 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * v424：M3E 图案解锁渲染器——**接管绘制、不碰数据**。
+ * M3E 图案解锁渲染器——**接管绘制、不碰数据**。
  *
  * 实证依据（**C17 SystemUI 17.99.02** 反编译，`classes3/8.dex` + resources.arsc，
- * 修正 v423 误用 16.99.12 的问题——两者类名/字段恰好一致，但动画与取色细节
+ * 修正 误用 16.99.12 的问题——两者类名/字段恰好一致，但动画与取色细节
  * 以 C17 为准重新逐条核对）：
  *
  * 图案解锁页 = `OplusKeyguardPatternViewController`（extends
@@ -26,20 +26,20 @@ import kotlin.math.max
  * 改用 M3E 语言重画**。触摸命中、图案数据、验证、错误清除、物理
  * 键盘输入全部走原生链路，零数据流破坏；我们只当"画笔"。
  *
- * ## C17 原生 onDraw 机制（v424 逐条复刻，修 v423「连线生硬」）
+ * ## C17 原生 onDraw 机制
  *
  * 1. **Animate 回放**：`setDisplayMode(Animate)` 记 `mAnimatingPeriodStart`，
  *    onDraw 每帧按 `(now - start) % ((n+1)*700)` 算 `t = period/700`，
  *    `mPatternDrawLookup` 前 t 个点亮；`t ∈ (0,n)` 时 `mInProgressX/Y`
  *    在 `cell[t-1] → cell[t]` 中心间按 `(period%700)/700` 插值。
  *    **原生这个 invalidate 自续帧在 onDraw 内部，我们跳过 proceed 后会丢，
- *    必须自己复刻计算 + 自续帧**（v423 未复刻，回放直接全显、无逐段生长）。
+ *    必须自己复刻计算 + 自续帧**。
  * 2. **连线生长**：每个 CellState 的 `lineEndX/Y`（ValueAnimator 100ms
  *    FastOutSlowIn 从上一手指位置长到本点中心）。**动画正常结束不停在
  *    中心——lineEnd 就停留在终点**；只有 `cancelLineAnimations()`
  *    （松手 handleActionUp）才把 `lineEndX/Y` 置 **1.0f**（sentinel）。
  *    onDraw 判定 `lineEndX != 1f && lineEndY != 1f` 时先 `lineTo(lineEnd)`
- *    再 `lineTo(center)`，并记 hasLineEnd。**v423 把 sentinel 当成 0f，
+ *    再 `lineTo(center)`，并记 hasLineEnd。**把 sentinel 当成 0f，
  *    判断完全错位 → 线直接硬连中心，毫无生长感**。
  * 3. **拖尾**：`(mPatternInProgress || mode==Animate) && hasLineEnd` 时
  *    `moveTo(最后点亮中心) → lineTo(mInProgressX/Y)`。拖拽中手指移动
@@ -58,7 +58,7 @@ import kotlin.math.max
  *    照常被写入，读出来即可，无需自造入场动画。
  * 7. **stealth（防偷窥）**：`mInStealthMode` 时原生只跳过画线，点照画。
  *
- * ## M3E 视觉语言（v424，与 PIN 页同一套 Monet 派生色）
+ * ## M3E 视觉语言
  *
  *  - 空点：**描边圆环**（AOSP/M3E 图案惯例，C17 是 10dp 实心点，取 M3E 化），
  *    outline 角色色 + CellState.alpha 入场淡入；
@@ -66,7 +66,7 @@ import kotlin.math.max
  *  - 连线：accent 圆头 2.5dp，严格按 lineEnd 生长 + 拖尾；
  *  - 取色：绘制中（Correct）/ 回放（Animate）→ accent；指纹匹配
  *    （FingerprintMatch）→ success；错误（Wrong / FingerprintNoMatch）
- *    → error。**全量走 M3EPinColors 派生（v423 只接了 accent，
+ *    → error。**全量走 M3EPinColors 派生（只接了 accent，
  *    error/success 用硬编码缺省 = 用户报的「取色错误」）**。
  */
 class M3EPatternRenderer(private val view: View) {
@@ -433,7 +433,7 @@ class M3EPatternRenderer(private val view: View) {
         return false
     }
 
-    /** view 下树时收尾（v424 无自持 animator，仅保留扩展点）。 */
+    /** view 下树时收尾。 */
     fun release() {
         invalidate()
     }

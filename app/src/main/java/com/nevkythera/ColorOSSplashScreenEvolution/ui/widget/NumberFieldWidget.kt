@@ -74,7 +74,7 @@ fun NumberFieldWidget(
     }
 
     pending?.let { v ->
-        // v521：改用主题分流的 BaseDialog（COUI 下自动变成 COUI 观感）。
+        // 改用主题分流的 BaseDialog（COUI 下自动变成 COUI 观感）。
         BaseDialog(
             title = warnTitle ?: title,
             iconRes = R.drawable.warning_filled,
@@ -88,11 +88,11 @@ fun NumberFieldWidget(
         )
     }
 
-    // v523：COUI 17 分支 —— v519~v522 曾自带一层 Card，放进外层 CardListGroup 后变成
-    // 「卡片套卡片」、文字排版不统一、带图标行分割线错位。现改为裸 BasicComponent，
-    // 圆角/分割线/按下反馈由外层 CardListGroup 统一提供，与其余 widget 一致。
+    // COUI 17 分支用裸 BasicComponent：圆角/分割线/按下反馈由外层 CardListGroup 统一提供，
+    // 与其余 widget 一致。若自带一层 Card 会造成「卡片套卡片」、文字排版不统一、带图标行
+    // 分割线错位。
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
-        // v537：改用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不再顶在标题行）。
+        // 用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不顶在标题行）。
         CouiCenteredBasicRow(
             title = title,
             summary = description,
@@ -108,8 +108,8 @@ fun NumberFieldWidget(
                     )
                 }
             },
-            // v523：统一为 COUI 官方 preference 值文本配色（labelSecondary + bodyS），
-            // 与 ChoiceWidget/ListPreference 一致；此前用 labelTheme 蓝色显突兀。
+            // 统一为 COUI 官方 preference 值文本配色（labelSecondary + bodyS），
+            // 与 ChoiceWidget/ListPreference 一致，不用 labelTheme 蓝色。
             endActions = {
                 CouiText(
                     text = "$value $unit",
@@ -150,7 +150,7 @@ private fun NumberInputDialog(
 ) {
     var text by remember { mutableStateOf(initial.toString()) }
 
-    // v521：COUI 主题用 COUI 输入对话框外壳。
+    // COUI 主题用 COUI 输入对话框外壳。
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiInputDialog(
             title = title,

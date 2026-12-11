@@ -47,18 +47,17 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CapsuleShapes
  *
  * 对话框外壳已提取到公共 [BaseDialog]（图标参数化），这里传入取色图标。
  *
- * v262：新增 **8 位 ARGB 精细输入框**（`#AARRGGBB`）。此前只能靠色板 + 滑块
- * 拖拽，无法精确复现某个色值（比如从设计稿抄 `#1A2B3C4D`）—— 输入框与色板
- * **双向同步**：手输即时驱动色板，拖色板也即时回填输入框。全应用只有这一处
- * 颜色选择器实现，改这里即覆盖所有取色入口。
+ * 提供 **8 位 ARGB 精细输入框**（`#AARRGGBB`），用于精确复现某个色值
+ * （比如从设计稿抄 `#1A2B3C4D`）。输入框与色板**双向同步**：手输即时驱动色板，
+ * 拖色板也即时回填输入框。全应用只有这一处颜色选择器实现，改这里即覆盖所有取色入口。
  *
- * v263：内容区改为**可滚动列表** —— 控件总高度在小屏/横屏下会超出对话框卡片，
- * 此前会直接溢出裁切。现在所有控件（色板 / 透明度 / 亮度 / 色值 / 输入框 /
+ * 内容区采用**可滚动列表** —— 控件总高度在小屏/横屏下会超出对话框卡片，
+ * 直接摆放会被溢出裁切。所有控件（色板 / 透明度 / 亮度 / 色值 / 输入框 /
  * 预览块）都放进一个 `verticalScroll` 的 Column，固定最大高度后上下滑动。
  * 底部「取消 / 确定」按钮不参与滚动，保证任何滚动位置都能点到。
  *
  * @param initialColor 初始颜色（ARGB Int），对话框打开时预置。
- * @param allowAlpha v263：是否允许调透明度。**默认 true**（其他入口保持不变）；
+ * @param allowAlpha 是否允许调透明度。**默认 true**（其他入口保持不变）；
  *   传 false 时隐藏透明度滑块与预览块，色值固定不透明（`#FFxxxxxx`）——
  *   用于「用纯色」的场景（如预返回背景色块、启动遮罩背景），那些色块本身
  *   是纯色填充，alpha 位不会被消费，留着只会误导用户。
@@ -78,9 +77,9 @@ fun ColorPickDialog(
     var hexCode by remember { mutableStateOf("") }
     var textColor by remember { mutableStateOf(Color.Transparent) }
 
-    // v262：输入框文本（**不含** '#'，8 位大写十六进制）。以 initialColor 起手，
+    // 输入框文本（**不含** '#'，8 位大写十六进制）。以 initialColor 起手，
     // 用户一打开就能看到当前色值、直接改，而不是面对一个空框。
-    // v263：不允许调透明度时，起手值也强制成不透明 —— 否则用户会看到一个
+    // 不允许调透明度时，起手值也强制成不透明 —— 否则用户会看到一个
     // 改不掉的 alpha 位（滑块已被隐藏），更加困惑。
     var hexInput by remember {
         mutableStateOf(
@@ -99,7 +98,7 @@ fun ColorPickDialog(
         val ok = s.length == 8 && s.all { it.isDigit() || it in 'A'..'F' }
         hexError = !ok
         if (!ok) return
-        // v263：不允许调透明度时，把用户输入的 alpha 位就地覆盖为 FF —— 与
+        // 不允许调透明度时，把用户输入的 alpha 位就地覆盖为 FF —— 与
         // 「隐藏透明度控件」的语义保持一致（用户看不到、也就不该设得了）。
         if (!allowAlpha) {
             s = "FF" + s.substring(2)
@@ -140,7 +139,7 @@ fun ColorPickDialog(
             } else {
                 null
             }
-            // v263：不允许调透明度时，确认回调强制不透明 —— 这是最后一道闸，
+            // 不允许调透明度时，确认回调强制不透明 —— 这是最后一道闸，
             // 保证落到配置里的值一定与界面展示一致。
             if (!allowAlpha) {
                 parsed = (parsed ?: controller.selectedColor.value.toArgb()) or 0xFF000000.toInt()
@@ -148,7 +147,7 @@ fun ColorPickDialog(
             onConfirmation(parsed ?: controller.selectedColor.value.toArgb())
         }
     ) {
-        // v263：所有控件放进一个可滚动列表。固定最大高度（360dp），超出即滑动；
+        // 所有控件放进一个可滚动列表。固定最大高度（360dp），超出即滑动；
         // 不足则自然收缩（`heightIn` 而非 `height`，避免小内容被撑出空白）。
         Column(
             modifier = Modifier
@@ -184,7 +183,7 @@ fun ColorPickDialog(
                 ),
             )
 
-            // v263：透明度相关控件仅在允许调透明度时出现（预返回背景 / 启动遮罩
+            // 透明度相关控件仅在允许调透明度时出现（预返回背景 / 启动遮罩
             // 这类「纯色」场景不显示）。
             if (allowAlpha) {
                 AlphaSlider(
@@ -214,7 +213,7 @@ fun ColorPickDialog(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
 
-            // v262：8 位 ARGB 精细输入框。只放行十六进制字符、最长 8 位；
+            // 8 位 ARGB 精细输入框。只放行十六进制字符、最长 8 位；
             // 不足 8 位或含非法字符标红，并且不写回色板。
             OutlinedTextField(
                 value = hexInput,
@@ -242,7 +241,7 @@ fun ColorPickDialog(
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp)
             )
 
-            // v263：预览块同样只在允许调透明度时显示 —— 它的作用就是展示
+            // 预览块同样只在允许调透明度时显示 —— 它的作用就是展示
             // 「颜色 + 透明度」叠在棋盘格上的效果，没有透明度就没意义。
             if (allowAlpha) {
                 AlphaTile(

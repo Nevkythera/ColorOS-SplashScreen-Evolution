@@ -94,25 +94,25 @@ import io.github.suqi8.coui.kmp.blur.progressiveBlur
  *    读取即订阅（值本身不用），让每帧重录。
  *  - **展开态零像素**：`drawWithContent` 里硬截断，`collapsedFraction == 0` 时一个像素都不画。
  *
- * # 染色的淡入时机（v353 起整条顶栏只有**一块**玻璃）
+ * # 染色的淡入时机
  *
  * 玻璃（②）的 alpha 跟随 `collapsedFraction`：展开态一个像素都不画（透出页面底色，
  * 与其它页面的大标题区一致），随栏体折叠**同步**淡入，折叠到底拉满。
  *
- * v352 之前 ② 用的是另一套「等内容压到栏底后才淡入」的 overlap 口径：折叠到底时
- * alpha 仅 0.25、要再滚 24dp 才拉满，而 ③′ 一折叠就拉满 → 用户看到「分段按钮/
- * 搜索栏的模糊正常淡入，大标题栏底下这条却全透明失效」。现已废弃该口径。
+ * 采用与栏体折叠同步淡入的口径，而非等内容压到栏底后才淡入：后一种口径折叠到底时
+ * alpha 仅 0.25、要再滚 24dp 才拉满，与 ③′ 一折叠就拉满不同步 → 分段按钮/搜索栏的
+ * 模糊正常淡入，大标题栏底下这条却全透明失效。
  *
- * v353：③′ 不再自带玻璃。此前 ② 与 ③′ 是**两条各自采样**的玻璃，折叠到位时
- * 首尾相接 —— 两条各自乘 alpha、各自的采样边界，接缝处必然出现亮度断层，
- * 用户反馈「顶栏模糊分层了两块」。现在整条顶栏（折叠栏体 + barArea）由 ② 一块
- * 玻璃承担：高度取 `expandedBarHeight + barAreaHeight`，绘制阶段用 `clipRect`
- * 把下沿裁到「当前栏体高度 + barArea 高度」，与 ③′ 的下沿逐帧对齐。
+ * ③′ 不自带玻璃：整条顶栏（折叠栏体 + barArea）由 ② 一块玻璃承担，高度取
+ * `expandedBarHeight + barAreaHeight`，绘制阶段用 `clipRect` 把下沿裁到「当前栏体
+ * 高度 + barArea 高度」，与 ③′ 的下沿逐帧对齐。若 ② 与 ③′ 是两条各自采样的玻璃、
+ * 折叠到位时首尾相接，各自乘 alpha、各自的采样边界会让接缝处出现亮度断层
+ * （用户所见「顶栏模糊分层了两块」）。
  *
  * @param title 大标题文案（折叠后变成 64dp 栏里的小标题）。
  * @param bottomSpacer 底部内容留白 = 悬浮底栏高度 + 导航条 inset。
  * @param glassTintColor 玻璃条盖在模糊之上的染色（保留参数以兼容调用方；M3E 顶栏
- *   v560 起走 haze 的无 scrim 规范，不再使用本染色）。
+ *   走 haze 的无 scrim 规范，不使用本染色）。
  * @param overlay 浮层（重启菜单等），画在最上层。
  * @param content 页面内容，滚动容器与上下留白由本骨架统一提供。
  */
@@ -123,8 +123,8 @@ fun LargeTitlePage(
     bottomSpacer: Dp = 0.dp,
     glassTintColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     // Amalor 同款页面底色：surfaceContainer（比卡片的 surfaceBright 暗一阶，
-    // 连续卡片才能从背景里"浮"出来；此前用 background≈surface，与卡片同色阶，
-    // 观感就是"卡片和背景融为一体"）。
+    // 连续卡片才能从背景里"浮"出来。若用 background≈surface 与卡片同色阶，
+    // 观感就成了"卡片和背景融为一体"）。
     pageBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     isHomePage: Boolean = false,
     isBackAvailable: Boolean = false,
@@ -132,18 +132,18 @@ fun LargeTitlePage(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
-    /** v338：右上角「更多」图标。 */
+    /** 右上角「更多」图标。 */
     isMoreAvailable: Boolean = false,
     /** 「更多」下拉菜单内容（M3E 分支）。 */
     moreMenuContent: @Composable ColumnScope.() -> Unit = {},
-    /** v522：COUI 分支的「更多」菜单项（数据驱动，COUI 原生材质 popup）。 */
+    /** COUI 分支的「更多」菜单项（数据驱动，COUI 原生材质 popup）。 */
     moreMenuItems: List<io.github.suqi8.coui.kmp.basic.DropdownItem> = emptyList(),
     /**
-     * v348：顶栏下沿的附加区域（**吸顶**，不随内容滚动）。
+     * 顶栏下沿的附加区域（**吸顶**，不随内容滚动）。
      *
      * 用于把「分段按钮 / 搜索栏」这类页面级控件并入顶栏视觉（例如作用域页）。
      *
-     * 定位口径（v348 修正）：v346 把它放在 `collapsedBarHeight` 处，结果展开态时
+     * 定位口径：把它放在 `collapsedBarHeight` 处，结果展开态时
      * 它压在大标题文字上（截图里「作用域」三个字被分段按钮盖住一半）。正确位置是
      * **大标题下方**：
      *   · 展开态：`expandedBarHeight`（152dp）—— 正好在大标题底下；
@@ -159,7 +159,7 @@ fun LargeTitlePage(
      */
     barArea: (@Composable () -> Unit)? = null,
     /**
-     * v350：懒列表内容（[LazyColumn] 形态），与 [content] 的 verticalScroll
+     * 懒列表内容（[LazyColumn] 形态），与 [content] 的 verticalScroll
      * Column 路径**二选一**。
      *
      * 为什么需要它：`LazyColumn` 一旦落进 [content] 那个带 `.verticalScroll` 的
@@ -180,7 +180,7 @@ fun LargeTitlePage(
     lazyContentPadding: PaddingValues = PaddingValues(0.dp),
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
-     * v541：强制大标题顶栏停在**折叠态**（小标题 + 玻璃条），且不随内容滚动展开。
+     * 强制大标题顶栏停在**折叠态**（小标题 + 玻璃条），且不随内容滚动展开。
      *
      * 用于「检查更新」这类不需要大标题欢迎区的页面。实现上直接给两份 state
      * 注入折叠初值并禁用滚动连接；COUI 的 `displayedHeightOffset` 在
@@ -189,7 +189,7 @@ fun LargeTitlePage(
      */
     forceCollapsed: Boolean = false,
     /**
-     * v542：内容区**占满剩余高度且不滚动**（默认 false = 保持原 verticalScroll）。
+     * 内容区**占满剩余高度且不滚动**（默认 false = 保持原 verticalScroll）。
      *
      * 用于「检查更新」这类固定排版页：整页高度确定，内部用 `weight` 分配
      * 上下留白并把底部按钮钉在最下。若仍套 [verticalScroll]，Column 会被
@@ -198,12 +198,12 @@ fun LargeTitlePage(
      */
     contentFillHeight: Boolean = false,
     /**
-     * v509：记录端**之内**的「背景装饰」层（画在内容之前，与内容同处一个
+     * 记录端**之内**的「背景装饰」层（画在内容之前，与内容同处一个
      * `layerBackdrop` 记录子树里）。
      *
      * 用途：需要被顶栏 miuix 模糊库模糊掉的装饰（如关于页 Pixel 向导风格双图形）。
      * 本层随内容一起进入 `layerBackdrop` 记录端 → 顶栏玻璃条展开折叠时会把装饰也采样
-     * 进模糊（v508 之前它放在记录层之外的兄弟层、不会被模糊，于是 v509 把它包进记录端）。
+     * 进模糊。
      * 性能上每帧重录整层 + 重采样模糊（首页 StatusCard 装饰曾因此掉帧），但用户明确
      * 不要求优化，故接受。
      *
@@ -214,7 +214,7 @@ fun LargeTitlePage(
      */
     backgroundContent: @Composable BoxScope.(scrollState: ScrollState) -> Unit = {},
     /**
-     * v551：是否渲染顶栏玻璃条（② 采样端：模糊 + scrim 遮罩）。
+     * 是否渲染顶栏玻璃条（② 采样端：模糊 + scrim 遮罩）。
      *
      * 检查更新页背景是 OS3 流光 / 双几何装饰，顶栏再叠一层模糊与染色遮罩会
      * 破坏观感 —— 该页显式传 false，顶栏只留透明栏体 + 文字/按钮。默认 true，
@@ -233,7 +233,7 @@ fun LargeTitlePage(
     // 两份旧值异步恢复、collapsedFraction 与列表滚动脱钩。
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
 
-    // v541：折叠/展开高度按主题 token 算（都含 statusBar）。提前到 state 创建之前，
+    // 折叠/展开高度按主题 token 算（都含 statusBar），在 state 创建之前算好，
     // 便于给强制折叠页注入折叠初值；COUI 的 displayedHeightOffset 在 followOffset
     // 为 NaN 时回退读 heightOffset，首帧即为折叠态，不需要弹簧过渡。
     val density = LocalDensity.current
@@ -262,17 +262,16 @@ fun LargeTitlePage(
             initialHeightOffsetLimit, initialHeightOffset, 0f
         )
     }
-    // v540：两个 ScrollBehavior 必须跨重组稳定 —— 勾选应用更新 config 会触发 ScopePage
-    // 整页重组。此前 behavior 在重组时新建：COUI 侧 COUIScrollBehavior 的默认参数
-    // `canScroll={true}` 每次都是新 lambda，令其工厂内 remember(state, canScroll, …)
-    // 失配而返回新对象；新 behavior 的内部 follower 协程取消 → followOffset 置 NaN →
-    // displayedHeightOffset 从弹簧值跳回裸 heightOffset → 顶栏模糊 alpha / 内容 contentPadding
-    // 瞬间抖动（用户所见「apptopbar 被强制改变、模糊丢失、滚动容器抽搐」）。
-    // 保持 canScroll lambda 跨重组稳定即可：COUIScrollBehavior / M3E 的
-    // exitUntilCollapsedScrollBehavior 本身都是 @Composable，内部已 remember
-    // (state, canScroll, …)，不能再用外层 remember{} 包裹调用（非 Composable
-    // 上下文会编译失败）。只要 state 与 canScroll 都稳定，behavior 实例就不再
-    // 随重组变化。
+    // 两个 ScrollBehavior 必须跨重组稳定 —— 勾选应用更新 config 会触发 ScopePage 整页重组。
+    // 若 behavior 随重组新建：COUI 侧 COUIScrollBehavior 的默认参数 `canScroll={true}`
+    // 每次都是新 lambda，令其工厂内 remember(state, canScroll, …) 失配而返回新对象；新
+    // behavior 的内部 follower 协程取消 → followOffset 置 NaN → displayedHeightOffset 从
+    // 弹簧值跳回裸 heightOffset → 顶栏模糊 alpha / 内容 contentPadding 瞬间抖动（用户所见
+    // 「apptopbar 被强制改变、模糊丢失、滚动容器抽搐」）。保持 canScroll lambda 跨重组稳定
+    // 即可：COUIScrollBehavior / M3E 的 exitUntilCollapsedScrollBehavior 本身都是
+    // @Composable，内部已 remember(state, canScroll, …)，不能再用外层 remember{} 包裹调用
+    // （非 Composable 上下文会编译失败）。只要 state 与 canScroll 都稳定，behavior 实例就
+    // 不随重组变化。
     val couiCanScroll: () -> Boolean = remember(forceCollapsed) { { !forceCollapsed } }
     val couiScrollBehavior = COUIScrollBehavior(state = couiBarState, canScroll = couiCanScroll)
     val m3eBarState = remember(forceCollapsed) {
@@ -280,7 +279,7 @@ fun LargeTitlePage(
     }
     val m3eScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(m3eBarState)
 
-    // v541：强制折叠页彻底断开滚动连接。M3E 的 exitUntilCollapsedScrollBehavior
+    // 强制折叠页彻底断开滚动连接。M3E 的 exitUntilCollapsedScrollBehavior
     // 没有 canScroll 参数，只能用空连接；COUI 侧 canScroll 已为 false，双保险。
     val noOpScrollConnection = remember { object : NestedScrollConnection {} }
     val scrollConnection = if (forceCollapsed) noOpScrollConnection
@@ -292,7 +291,7 @@ fun LargeTitlePage(
                                  else if (isCoui) { { couiBarState.displayedHeightOffset } }
                                  else { { m3eBarState.heightOffset } }
 
-    // v537：容器滚动 → 悬浮底栏显隐。只观察、不消费（返回 Offset.Zero），与顶栏的
+    // 容器滚动 → 悬浮底栏显隐。只观察、不消费（返回 Offset.Zero），与顶栏的
     // scrollConnection 并存；上报增量交给 NavBarAutoHideState 判定方向。
     // 用 lambda 键 remember，保证切页重建后仍指向同一个上报器（未接入时为默认空实现）。
     val navBarScrollReporter = LocalNavBarScrollReporter.current
@@ -313,20 +312,20 @@ fun LargeTitlePage(
 
     val scrollState = remember { ScrollState(0) }
 
-    // v541：density / statusBarPx / 折叠展开高度已提前到 state 创建之前。
+    // density / statusBarPx / 折叠展开高度已在 state 创建前算好。
 
-    // v346：barArea（顶栏下沿附加区）实测高度 —— 顶部留白、玻璃条高度、
+    // barArea（顶栏下沿附加区）实测高度 —— 顶部留白、玻璃条高度、
     // 内容上移补偿都要把它算进去，否则内容会被它盖住。
     var barAreaHeightPx by remember { mutableStateOf(0f) }
     val barAreaHeight = with(density) { barAreaHeightPx.toDp() }
 
     // ★ COUI 主题自己的 backdrop：本页内容层是记录端、本页玻璃条是采样端，两者平级。
     //   垫底色用页面底色 —— 静止时玻璃条背后本来就空无一物，采样结果 = 底色。
-    // v522：COUI 主题用 coui-blur（COUI 内部方案）记录内容，顶栏玻璃条也用 coui-blur 采样。
-    // v560：M3E 顶栏已迁到 haze（下方 hazeState），不再需要 miuix backdrop。
+    // COUI 主题用 coui-blur（COUI 内部方案）记录内容，顶栏玻璃条也用 coui-blur 采样。
+    // M3E 顶栏走 haze（下方 hazeState），无需 miuix backdrop。
     val couiTopBackdrop = rememberCouiPageBackdrop(pageBackgroundColor)
 
-    // v560：M3E 顶栏玻璃改走 haze（MCGA 同款逐层渐变模糊，替代 miuix 纯色磨砂）。
+    // M3E 顶栏玻璃改走 haze（MCGA 同款逐层渐变模糊，替代 miuix 纯色磨砂）。
     //   ① 内容层标 hazeSource、② 折叠玻璃条是单个 hazeEffect { blurEffect { style + progressive } }，
     //   共享同一 HazeState（haze 无「记录端/采样端必须兄弟」的 SIGSEGV 铁律，但仍保持兄弟结构）。
     //   底色用页面背景色（非偏灰容器色）：haze 把它画进模糊 layer 最底层，progressive 只调模糊半径
@@ -336,7 +335,7 @@ fun LargeTitlePage(
     // blurEffect 配置 lambda 非 composable，style / progressive 必须在组合作用域先算好。
     val hazeBlurStyle = topBarHazeBlurStyle(containerColor = pageBackgroundColor)
     val hazeProgressive = topBarHazeProgressive()
-    // v522：COUI 主题下把 COUI backdrop 作为 provider 注入，使顶栏按钮 / barArea 里的
+    // COUI 主题下把 COUI backdrop 作为 provider 注入，使顶栏按钮 / barArea 里的
     // 原生 SegmentButton / SearchBar / 菜单等拿到 ColorOS 17 材质（采样端均为记录端兄弟）。
     val couiMaterialBackdrop = remember(couiTopBackdrop) { couiMaterialBackdropProvider(couiTopBackdrop) }
     val couiPopupBlur = remember(couiTopBackdrop) { couiPopupMaterialBlurProvider(couiTopBackdrop) }
@@ -354,14 +353,14 @@ fun LargeTitlePage(
             .nestedScroll(scrollConnection)
             .nestedScroll(navBarObserveConnection)
     ) {
-        // 〇 记录端全屏层（v509）：将「背景装饰」与「内容」一同包进 layerBackdrop，
-        //    使装饰进入记录端、被顶栏 miuix 模糊库模糊（不再放在记录层之外的兄弟层）。
+        // 〇 记录端全屏层：将「背景装饰」与「内容」一同包进 layerBackdrop，
+        //    使装饰进入记录端、被顶栏 miuix 模糊库模糊（而非放在记录层之外的兄弟层）。
         //    backgroundContent 在内容之前绘制 → 落在卡片之下、模糊采样之内。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // v522：COUI 主题用 coui-blur 记录端（供 COUI 顶栏/控件材质采样）。
-                // v560：M3E 改标 hazeSource（haze 采样源），不再用 miuix layerBackdrop。
+                // COUI 主题用 coui-blur 记录端（供 COUI 顶栏/控件材质采样）。
+                // M3E 标为 hazeSource（haze 采样源），不用 miuix layerBackdrop。
                 .then(
                     if (isCoui) Modifier.couiLayerBackdrop(couiTopBackdrop)
                     else Modifier.hazeSource(hazeState)
@@ -374,12 +373,12 @@ fun LargeTitlePage(
                     drawContent()
                 }
         ) {
-            // 背景装饰层（v509：从根 Box 兄弟层移入记录端 → 被模糊）。
+            // 背景装饰层（从根 Box 兄弟层移入记录端 → 被模糊）。
             backgroundContent(scrollState)
 
             // ① 内容
             if (lazyContent != null) {
-                // v350：懒列表路径（详见 [lazyContent] 的 KDoc）。
+                // 懒列表路径（详见 [lazyContent] 的 KDoc）。
                 //   · 顶部留白用 contentPadding 而非 translationY：栏体收缩时
                 //     padding 同步收缩，内容跟着栏体上移，视口仍铺满全屏；
                 //   · 顶栏折叠连接挂在根 Box 上，列表滚动沿嵌套滚动链自然上报。
@@ -399,7 +398,7 @@ fun LargeTitlePage(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        // v542：固定高度排版页（检查更新）不套滚动容器 ——
+                        // 固定高度排版页（检查更新）不套滚动容器 ——
                         // verticalScroll 以 Infinity 测高会让内部 weight 失效。
                         .then(if (contentFillHeight) Modifier else Modifier.verticalScroll(scrollState))
                         .padding(top = expandedBarHeight + barAreaHeight, bottom = 16.dp + bottomSpacer)
@@ -413,8 +412,8 @@ fun LargeTitlePage(
 
         // ② 采样端：折叠后露出的那条玻璃。必须是 ① 的兄弟、且排在 ① 之后。
         //
-        // v353：**整块玻璃** —— 与 barArea 的磨砂底合并为一个显示控件。
-        //   用户反馈「顶栏模糊分层了两块」：v348 的做法是两条玻璃各管一段
+        // **整块玻璃** —— 与 barArea 的磨砂底合并为一个显示控件。
+        //   用户反馈「顶栏模糊分层了两块」：的做法是两条玻璃各管一段
         //   （栏体 / barArea），折叠到位时首尾相接。但两条玻璃**各自采样、各自乘
         //   alpha**，接缝处的采样边界与 alpha 叠加必然出现亮度断层，肉眼就是两块。
         //
@@ -423,14 +422,14 @@ fun LargeTitlePage(
         //     · 绘制阶段用 clipRect 把下沿裁到「当前栏体高度 + barArea 高度」——
         //       而 barArea 的上沿正是 `expandedBarHeight + heightOffset`，
         //       所以任何一帧玻璃下沿都与 barArea 下沿**严丝合缝**；
-        //     · 这样既不会像 v346 那样中途多出一条磨砂挂在内容上，
+        //     · 这样既不会像 那样中途多出一条磨砂挂在内容上，
         //       也不会出现两块玻璃的接缝断层。
         //
         //   没有 barArea 时高度仍是 collapsedBarHeight、不裁剪 —— 与旧行为完全一致。
         //
-        // v352 沿用：alpha 口径 = collapsedFraction，展开态一个像素都不画。
+        // 沿用：alpha 口径 = collapsedFraction，展开态一个像素都不画。
         //
-        // v523/v560：**渐变模糊实现分流** ——
+        // /**渐变模糊实现分流** ——
         //   · M3E：走 haze 逐层渐变模糊（hazeEffect + blurEffect(progressive)），内层空 Box；
         //   · COUI：改用组件库内置的 `TopAppBarGlow`（coui-blur「凝光」）——它本身就是
         //     一块 progressive gradient blur + 竖向渐变 sheet + 滚动淡入的完整实现，
@@ -447,7 +446,7 @@ fun LargeTitlePage(
                 // M3E 沿用 collapsedFraction；COUI 的淡入交给 TopAppBarGlow 自己
                 // 按滚动距离控制（这里保持 1f，避免两层 alpha 相乘导致淡入延迟）。
                 .drawWithContent {
-                    // v531：COUI 用 |heightOffset| 判定（与渐变模糊 alpha 同口径），
+                    // COUI 用 |heightOffset| 判定（与渐变模糊 alpha 同口径），
                     // 避免折叠度尚未变化时挡住刚滚出来的渐变模糊；M3E 沿用 collapsedFraction。
                     val contentVisible = if (isCoui) {
                         kotlin.math.abs(barOffset()) > 0f
@@ -473,32 +472,31 @@ fun LargeTitlePage(
                 }
                 .graphicsLayer {
                     alpha = if (isCoui) {
-                        1f // COUI：TopAppBarGlow 自带滚动淡入，这里不再叠加
+                        1f // COUI：TopAppBarGlow 自带滚动淡入，这里不叠加
                     } else {
                         m3eBarState.collapsedFraction.coerceIn(0f, 1f)
                     }
                 }
-                // v560：模糊本体不挂在这个「展开高度」的外层 Box 上 —— progressive 渐变会
+                // 模糊本体不挂在这个「展开高度」的外层 Box 上 —— progressive 渐变会
                 //   被拉长到整条展开高度，折叠态只露顶部全糊段。改由下方 M3E 独立内层 Box
                 //   （固定折叠栏高）承载 hazeEffect，渐变压缩在折叠高度内才是真「上糊下淡」。
-                //   v551：topBarGlassEnabled=false 时内层不绘制；v523：COUI 模糊由内层
+                //   topBarGlassEnabled=false 时内层不绘制；COUI 模糊由内层
                 //   TopAppBarGlow/drawBackdrop 绘制，两者都不在这里挂 Modifier。
         ) {
             if (isCoui) {
                 if (couiTopBackdrop != null) {
-                    // v526：应用列表顶栏明确改用 COUI 组件库的**逐层模糊**（progressiveTextureBlur），
+                    // 应用列表顶栏用 COUI 组件库的**逐层模糊**（progressiveTextureBlur），
                     // 与 ONextBox 同款：顶部 30px 半径 → 下沿 0，curve=3；渐变 tint 画在模糊之上。
-                    // 之前走 TopAppBarGlow 时 tint 用 drawBehind 被模糊盖住、且要滚满 30dp 才淡入，
-                    // 观感接近我们原来的均匀 barblur，用户反馈「不是 COUI 逐层模糊」。
-                    // v531：渐变模糊淡入口径改用 COUI 官方 TopAppBarGlow /
-                    // ONextBox chromeBlurAlpha 同款 —— alpha = |heightOffset| / 30dp，
-                    // 滚动 30dp 即全显。此前用 collapsedFraction（要滚满整个折叠距离
-                    // ~88dp 才全显），应用列表展开态几乎看不到渐变模糊。
+                    // 渐变模糊淡入口径取 COUI 官方 TopAppBarGlow / ONextBox chromeBlurAlpha 同款 ——
+                    // alpha = |heightOffset| / 30dp，滚动 30dp 即全显。若用 collapsedFraction，
+                    // 要滚满整个折叠距离 ~88dp 才全显，应用列表展开态几乎看不到渐变模糊。
+                    // tint 须画在模糊之上：若用 drawBehind 会被模糊盖住，观感就成了均匀 barblur，
+                    // 而非「COUI 逐层模糊」。
                     val blurThresholdPx = 30f * density.density
                     val glowAlpha = (
                         kotlin.math.abs(barOffset()) / blurThresholdPx
                         ).coerceIn(0f, 1f)
-                    // v538：模糊盒高度 = 当前栏体高度，与 ② 的 clipRect 下沿同值。
+                    // 模糊盒高度 = 当前栏体高度，与 ② 的 clipRect 下沿同值。
                     // 在 composition 用与 glowAlpha 同一个 barOffset() 值计算，保证 alpha 与几何同帧。
                     val glowBarHeight = if (barArea != null) {
                         (expandedBarHeight + barAreaHeight + with(density) { barOffset().toDp() })
@@ -509,7 +507,7 @@ fun LargeTitlePage(
                     } else {
                         collapsedBarHeight
                     }
-                    // v532：渐变参数固定为 COUI 原生 TopAppBarGlowDefaults.Gradient
+                    // 渐变参数固定为 COUI 原生 TopAppBarGlowDefaults.Gradient
                     // （90° / 0→1 / curve=3）。提到条件块之外，避免 glowAlpha 在 0 与 >0
                     // 之间切换时条件 remember 造成 composition slot 错位。
                     val glowGradient = remember {
@@ -521,8 +519,8 @@ fun LargeTitlePage(
                         )
                     }
                     if (topBarGlassEnabled && glowAlpha > 0f) {
-                        // v551：检查更新页关闭玻璃时，整块 COUI 模糊 + scrim 不绘制。
-                        // v530：scrim 只在「应用列表这种特殊 topappbar」移除 —— 判定依据
+                        // 检查更新页关闭玻璃时，整块 COUI 模糊 + scrim 不绘制。
+                        // scrim 只在「应用列表这种特殊 topappbar」移除 —— 判定依据
                         // 是 barArea != null（ScopeActivity / SplashAcquireScopeActivity /
                         // ForceShowSplashScopeActivity 传 barArea）。首页/设置/关于这类
                         // 正常 topappbar 仍叠加 scrim，保证折叠后标题可读。
@@ -548,28 +546,27 @@ fun LargeTitlePage(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                // v538：修「应用列表特殊顶栏的硬切模糊」。
+                                // 修「应用列表特殊顶栏的硬切模糊」。
                                 // ProgressiveBlur 的 clear end（radius→0 的柔和收口）落在模糊盒的
-                                // 物理底边。此前盒子 fillMaxSize = 展开态最大高度 expanded+barArea，
+                                // 物理底边。若盒子 fillMaxSize = 展开态最大高度 expanded+barArea，
                                 // 而 ② 的 clipRect 下沿 = size.height + barOffset()（折叠时上移到
                                 // collapsed+barArea）—— clear end 被整段裁掉，切割处 radius 仍 > 0，
                                 // 肉眼就是「一大块硬切模糊」。
-                                // v538：盒高用 glowBarHeight（= 当前栏体高 = expanded+barArea+barOffset，
+                                // 盒高取 glowBarHeight（= 当前栏体高 = expanded+barArea+barOffset，
                                 // clamp 到 [collapsed+barArea, expanded+barArea]），与 ② 的 clipRect
                                 // 下沿 size.height+barOffset() 同一个值 —— 渐变收口正好落在裁剪线上，
                                 // 既不被裁、也不露出「模糊条偏矮」的断层。barArea == null 的普通页面
                                 // ② 恒为 collapsedBarHeight、不裁剪，glowBarHeight 即等于它，行为不变。
                                 .height(glowBarHeight)
                                 .graphicsLayer { alpha = glowAlpha }
-                                // v532：分层修复 —— 不再用 progressiveTextureBlur。
-                                // 它把 gradient 同时作为 drawBackdrop 的 progressiveGradient
-                                // 传入，触发三级降采样 level-stack（sigma 系数 1/0.4/0.13）
-                                // cross-fade；低半径区权重切换时露出一条条离散层级带，即用户
-                                // 所致「渐变模糊边缘分层」。
-                                // 改为 drawBackdrop + effects 内 progressiveBlur，且不传
+                                // 分层修复：不用 progressiveTextureBlur —— 它把 gradient 同时作为
+                                // drawBackdrop 的 progressiveGradient 传入，触发三级降采样 level-stack
+                                // （sigma 系数 1/0.4/0.13）cross-fade；低半径区权重切换时露出一条条
+                                // 离散层级带，即用户所见「渐变模糊边缘分层」。
+                                // 这里用 drawBackdrop + effects 内 progressiveBlur，且不传
                                 // progressiveGradient → progressiveCompositeActive=false →
                                 // 走单 shader 的连续 variable-radius 渐变，半径沿轴连续 ramp，
-                                // 没有层级 cross-fade，自然不再分层。
+                                // 没有层级 cross-fade，自然不会分层。
                                 // 半径口径：progressiveBlur 的 radius 是 raw px，原生
                                 // createGradientBlurEffect(30,0,true,3) 的 30px 直接传入。
                                 .drawBackdrop(
@@ -592,7 +589,7 @@ fun LargeTitlePage(
                     }
                 } else if (topBarGlassEnabled) {
                     // 设备不支持 runtime shader：实色兜底，保证标题可读。
-                    // v551：关闭玻璃时连兜底实色也不画，顶栏彻底透明。
+                    // 关闭玻璃时连兜底实色也不画，顶栏彻底透明。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -600,9 +597,9 @@ fun LargeTitlePage(
                     )
                 }
             } else if (topBarGlassEnabled) {
-                // v560：M3E 逐层渐变模糊（MCGA 同款，经 Nevelvlek 验证）。
+                // M3E 逐层渐变模糊（MCGA 同款，经 Nevelvlek 验证）。
                 //   单层 hazeEffect 就把模糊从顶部（强度 1，全糊）渐变到底部（强度 0，透出
-                //   清晰内容），真机「上糊下淡」——不再是 miuix 的整条均匀磨砂，也不是
+                //   清晰内容），真机「上糊下淡」——不是 miuix 的整条均匀磨砂，也不是
                 //   6 段独立 effect 叠加的全模糊。
                 //   ★ 关键：这个内层 Box 的高度固定为**折叠栏高**（glassBarHeight），
                 //     而不是外层 ② 的展开高度——progressive 的 1→0 必须压缩在折叠高度内，
@@ -628,7 +625,7 @@ fun LargeTitlePage(
             }
         }
 
-        // ③ 之前的透明点击拦截层：覆盖当前顶栏（含 barArea）实际占用的区域，
+        // ③ 透明点击拦截层：覆盖当前顶栏（含 barArea）实际占用的区域，
         // 仅消费「点按」，不消费拖拽/滚动 —— 既防止透过全透明顶栏误触下方卡片，
         // 又不阻断从顶栏区发起的滚动（拖拽会下传到内容层触发栏体折叠）。
         Box(
@@ -660,24 +657,24 @@ fun LargeTitlePage(
             restartEnabled = restartEnabled,
             onRestartClick = onRestartClick,
             isMoreAvailable = isMoreAvailable,
-            // v544：M3E 强制折叠页直接渲染 64dp 小标题栏，避免 LargeTopAppBar 的
+            // M3E 强制折叠页直接渲染 64dp 小标题栏，避免 LargeTopAppBar 的
             // heightOffsetLimit 反推把标题停在半折叠位置。COUI 分支忽略。
             forceCollapsed = forceCollapsed,
             moreMenuContent = moreMenuContent,
             moreMenuItems = moreMenuItems
         )
 
-        // ③′ v348：顶栏下沿附加区（吸顶，随栏体收缩一起上移）。
+        // ③′ 顶栏下沿附加区（吸顶，随栏体收缩一起上移）。
         //
         // 位置：`expandedBarHeight` + `heightOffset`
         //   · 展开态 heightOffset=0 → 落在大标题正下方（152dp 处）；
         //   · 折叠态 heightOffset=−(展开−折叠) → 落到折叠栏正下方（64dp 处）。
-        // v346 写成 `padding(top = collapsedBarHeight)`，展开态就固定停在 64dp，
+        // 写成 `padding(top = collapsedBarHeight)`，展开态就固定停在 64dp，
         // 正好压在大标题文字上 —— 这就是截图里「作用域」被盖住一半的原因。
         //
-        // 背景：v353 起**不再自带玻璃** —— 整条顶栏（栏体 + 本区）的磨砂由 ②
-        // 那一块统一提供，本区只是叠在它上面。之前的做法是这里再铺一块自己的
-        // 玻璃，与 ② 首尾相接，结果就是用户看到的「顶栏模糊分层了两块」。
+        // 背景：**不自带玻璃** —— 整条顶栏（栏体 + 本区）的磨砂由 ②
+        // 那一块统一提供，本区只是叠在它上面。若这里再铺一块自己的玻璃与 ② 首尾相接，
+        // 两条各自采样的玻璃接缝处就会出现用户所见「顶栏模糊分层了两块」。
         if (barArea != null) {
             Box(
                 modifier = Modifier

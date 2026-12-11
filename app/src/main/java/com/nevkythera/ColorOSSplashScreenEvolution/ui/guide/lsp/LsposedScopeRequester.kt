@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * v556：引导页 LSPosed 状态桥（严格复刻 ONextBox C17 引导的页面契约，
+ * 引导页 LSPosed 状态桥（严格复刻 ONextBox C17 引导的页面契约，
  * 底层改用 CSE 自己的 [XposedRepo] 激活检测）。
  *
  * 字段/枚举与原版逐一对齐，OnboardingScreen 无需改动即可编译；

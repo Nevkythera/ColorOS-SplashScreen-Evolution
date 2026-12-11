@@ -169,12 +169,6 @@ private enum class Tab(
  *    ├ LargeTopAppBar（大标题 + 首页显示应用图标 + 设置页右上角重启按钮）
  *    ├ HorizontalPager（三页签：首页 / 设置 / 关于）
  *    └ NavigationBar（底部三页签，选中态用 filled 图标）
- *
- * 本次改动：
- *   1. 删除「执行热重载」全部相关代码（无效功能）；
- *   2. 设置页新增「图标 / 背景 / 杂项」三个功能入口，共享元素过渡跳转；
- *   3. 「关闭截图覆盖」从设置页移除，迁入图标页；
- *   4. 「强制原生启动遮罩」升级为总开关，关闭时置灰所有小开关。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +177,7 @@ fun MainScreen() {
     val repo = remember { XposedRepo.getInstance(context) }
     val store = remember { ConfigStore(context) }
 
-    // v538：GitHub 正式版更新检测。控制器随 MainScreen 存活，
+    // GitHub 正式版更新检测。控制器随 MainScreen 存活，
     // 自动检查带 6h 冷却；手动入口在关于页。以 versionName（如 2.2.14）为检测基准。
     val updateScope = rememberCoroutineScope()
     val currentVersionName = remember {
@@ -199,7 +193,7 @@ fun MainScreen() {
     var rootLoading by remember { mutableStateOf(true) }
     var isActive by remember { mutableStateOf(repo.isActive) }
     var framework by remember { mutableStateOf(repo.frameworkInfo()) }
-    // v284：LSPosed 作用域缺失列表（空 = 完整）。期望表见 XposedRepo.EXPECTED_SCOPE。
+    // LSPosed 作用域缺失列表（空 = 完整）。期望表见 XposedRepo.EXPECTED_SCOPE。
     var missingScope by remember { mutableStateOf(repo.missingScope()) }
 
     //   真正的语言落地交给 AppCompatDelegate（见 LocaleManager），
@@ -215,7 +209,7 @@ fun MainScreen() {
     val pagerState = rememberPagerState(initialPage = 0) { Tab.entries.size }
     val scope = rememberCoroutineScope()
 
-    // v537：底栏随容器滚动显隐的驱动（COUI 原生 FloatingNavigationBar 的 visible）。
+    // 底栏随容器滚动显隐的驱动（COUI 原生 FloatingNavigationBar 的 visible）。
     // 滚动增量由各页 LargeTitlePage 上报；切页时强制恢复显示，避免残留上滑隐藏态。
     val navBarAutoHide = rememberNavBarAutoHideState()
     LaunchedEffect(pagerState.currentPage) {
@@ -248,7 +242,7 @@ fun MainScreen() {
         }
     }
 
-    // v284：回到前台时重读作用域 —— 覆盖「用户在 LSPosed 管理器里补完作用域
+    // 回到前台时重读作用域 —— 覆盖「用户在 LSPosed 管理器里补完作用域
     // （或刚装完框架）再返回 App」的路径；框架侧的状态推送（onServiceBind）
     // 只覆盖本进程存活期间的变更。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -256,10 +250,10 @@ fun MainScreen() {
         framework = repo.frameworkInfo()
     }
 
-    // v552：每次启动 App 自动检查更新（受「自动检查更新」开关控制，默认开）。
+    // 每次启动 App 自动检查更新（受「自动检查更新」开关控制，默认开）。
     // 用 LaunchedEffect(Unit) 而非 ON_RESUME：只在 MainScreen 首次进入组合时跑一次，
     // 避免「前往更新 → 从检查更新页返回」时重复弹提醒。force=true 跳过 6h 冷却，
-    // 兑现「每次启动都检查」；无新版本 / 失败时 visible=false，不打扰用户。
+    // 保证每次启动都检查；无新版本 / 失败时 visible=false，不打扰用户。
     LaunchedEffect(Unit) {
         if (store.read().autoCheckUpdate) {
             updateController.check(manual = false, force = true)
@@ -305,7 +299,7 @@ fun MainScreen() {
         }
     }
 
-    // v284：向 LSPosed 申请缺失的作用域（首页黄色提醒卡片的点击动作）。
+    // 向 LSPosed 申请缺失的作用域（首页黄色提醒卡片的点击动作）。
     // requestScope 会让框架弹审批对话框，结果经 XposedRepo 回调（已切主线程）。
     fun requestMissingScope() {
         val missing = missingScope
@@ -338,10 +332,10 @@ fun MainScreen() {
         )
     }
 
-    //   二级页（图标/背景/杂项）改为**独立 Activity**（PanelActivity），
+    //   二级页（图标/背景/杂项）是**独立 Activity**（PanelActivity），
     //   转场交给系统原生的 Activity 动画。
     //
-    //   ★ 顶栏不再共用：三个页签各自持有一条大标题栏 + 自己的 backdrop
+    //   ★ 顶栏不共用：三个页签各自持有一条大标题栏 + 自己的 backdrop
     //   （见 [LargeTitlePage]）。本层的 HorizontalPager 只服务**底栏** ——
     //   它是底栏的采样记录层（底栏 overlay 是它的兄弟节点，不构成自引用），
     //   与页内那套互不相干。
@@ -354,18 +348,18 @@ fun MainScreen() {
     val couiMaterialBackdrop = remember(couiBackdrop) { couiMaterialBackdropProvider(couiBackdrop) }
     val couiPopupBlur = remember(couiBackdrop) { couiPopupMaterialBlurProvider(couiBackdrop) }
 
-    // v561：M3E 底栏玻璃改走 haze。Pager 内容层标 hazeSource、底栏是 hazeEffect，
+    // M3E 底栏玻璃改走 haze。Pager 内容层标 hazeSource、底栏是 hazeEffect，
     //   共享一个 HazeState（兄弟节点）。
-    // v565：底栏改为**单片均匀模糊**，不再用渐变模糊 —— blurEffect 的 progressive
+    // 底栏用**单片均匀模糊** —— blurEffect 的 progressive
     //   保持默认 null 即 uniform blur（haze 源码：progressive=null → uniform blurring effect）。
-    //   整条底栏模糊强度一致，无「上浅下糊」过渡。COUI 分支不走这里（继续 coui-blur）。
+    //   整条底栏模糊强度一致，无「上浅下糊」过渡。COUI 分支不走这里（走 coui-blur）。
     val navHazeState = rememberHazeState()
     val navHazeBlurStyle = topBarHazeBlurStyle(containerColor = barSurfaceColor)
     // 悬浮底栏占位 = 底栏高 + 导航条 inset；内容从栏后穿过。
     val bottomBarSpace = 76.dp +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // v523：根容器垫一层与页面同色的底 —— window 背景是 transparent（themes.xml），
+    // 根容器垫一层与页面同色的底 —— window 背景是 transparent（themes.xml），
     // HorizontalPager 左右 overscroll 超出限度时会把「页间/边缘空隙」透出来，没有底色就露黑。
     // 底色用 surfaceContainer，与三个 LargeTitlePage 的默认 pageBackgroundColor（= surfaceContainer）
     // 完全一致；M3E 走 M3 token、COUI 走桥接后的 backgroundWithCard，深浅色均随主题自动适配。
@@ -374,8 +368,8 @@ fun MainScreen() {
             .fillMaxSize()
             .background(barSurfaceColor)
     ) {
-        // v530：顶栏按钮按下期间暂时关闭 pager 用户滚动 —— 从按钮起手的横向拖拽
-        // 不再被 pager 截走，按钮的 COUI 拖拽形变（press scale / 橡皮筋 / 回弹）完整保留。
+        // 顶栏按钮按下期间暂时关闭 pager 用户滚动 —— 从按钮起手的横向拖拽
+        // 不被 pager 截走，按钮的 COUI 拖拽形变（press scale / 橡皮筋 / 回弹）完整保留。
         // 不消费任何触摸事件，只切换开关；抬起/取消后自动恢复滚动。
         val topBarTouchCaptured = remember { mutableStateOf(false) }
         CompositionLocalProvider(
@@ -385,11 +379,10 @@ fun MainScreen() {
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !topBarTouchCaptured.value,
-            // v562：三页全部常驻组合。此前只删掉了 key(settledPage == page) 这层显式重建，
-            // 但 HorizontalPager 默认 beyondViewportPageCount=0 —— 页面一旦滑出视口
+            // 三页全部常驻组合。HorizontalPager 默认 beyondViewportPageCount=0 —— 页面一旦滑出视口
             // 仍会被 Pager 自身 dispose，切回来时整页重组：ScrollState(0) 令滚动回顶、
             // couiBarState/m3eBarState 重置令 topbar 回展开态、haze/backdrop 采样端
-            // 重建导致顶栏模糊脱钩（即本次「旧 bug 回归」）。
+            // 重建导致顶栏模糊脱钩。
             // 把常驻页数量设为「总页数 - 1」，等于三页永不离屏销毁；这样既保住
             // 「切页不强制重建」的诉求，又让顶栏玻璃的记录端/采样端始终同源。
             beyondViewportPageCount = Tab.entries.size - 1,
@@ -402,7 +395,7 @@ fun MainScreen() {
                     else Modifier.hazeSource(navHazeState)
                 )
         ) { page ->
-            // 页面内容常驻组合：切页不再因 settledPage 变化而整体销毁重建，
+            // 页面内容常驻组合：切页不因 settledPage 变化而整体销毁重建，
             // 保留各页滚动位置与组件状态。Pager 顶层 backdrop 记录在整个 Pager 上，
             // 不依赖页面重建，顶栏模糊仍随滚动正常采样。
             when (Tab.entries[page]) {
@@ -437,21 +430,21 @@ fun MainScreen() {
                     store = store,
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
-                    // v538：改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
+                    // 改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
                     onCheckUpdate = { UpdateActivity.start(context) }
                 )
             }
         }
-        } // v530：CompositionLocalProvider(LocalTopBarTouchCaptured)
+        } // CompositionLocalProvider(LocalTopBarTouchCaptured)
 
         // 悬浮底栏（overlay）。内容从它背后穿过，所以它必须画在 Pager 之后、
         // 且与 Pager 平级（记录端/Pager 与采样端/底栏是兄弟）。
-        // v520：COUI 主题下换成 ColorOS 17 悬浮胶囊底栏（自带材质，不用 miuix blur）；
+        // COUI 主题下换成 ColorOS 17 悬浮胶囊底栏（自带材质，不用 miuix blur）；
         //       M3E 维持原整条磨砂玻璃栏。
-        // v522：COUI 原生导航栏的材质/拖拽动效依赖 LocalMaterialBackdrop / LocalPopupMaterialBlur。
+        // COUI 原生导航栏的材质/拖拽动效依赖 LocalMaterialBackdrop / LocalPopupMaterialBlur。
         // 在导航栏子树内注入基于 couiBackdrop（记录端 = 上方 Pager，二者兄弟）的 provider。
         if (isCouiUiNow) {
-            // v522：换成 COUI 原生 FloatingNavigationBar（自带 reorder 拖拽 + 胶囊弹簧 + 背景模糊）；
+            // 换成 COUI 原生 FloatingNavigationBar（自带 reorder 拖拽 + 胶囊弹簧 + 背景模糊）；
             //       M3E 维持原整条磨砂玻璃栏。
             CompositionLocalProvider(
                 LocalMaterialBackdrop provides couiMaterialBackdrop,
@@ -473,8 +466,8 @@ fun MainScreen() {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .then(
-                    // v565：M3E 底栏走 haze 单片均匀模糊（progressive 默认 null）——
-                    // 整条强度一致，不再做「上浅下糊」渐变。haze 2.0 minSdk 33 走 RenderEffect。
+                    // M3E 底栏走 haze 单片均匀模糊（progressive 默认 null）——
+                    // 整条强度一致，不做「上浅下糊」渐变。haze 2.0 minSdk 33 走 RenderEffect。
                     Modifier.hazeEffect(state = navHazeState) {
                         blurEffect {
                             style = navHazeBlurStyle
@@ -500,7 +493,7 @@ fun MainScreen() {
                             scope.launch { pagerState.animateScrollToPage(index) }
                         },
                         icon = {
-                            // v345：显式 tint —— 图标矢量本身是写死的白色，
+                            // 显式 tint —— 图标矢量本身是写死的白色，
                             // 深色模式下未选中项会被 NavigationBarItemDefaults 交给
                             // LocalContentColor，若上游未正确下发就会残留黑色/不可见。
                             Icon(
@@ -516,7 +509,7 @@ fun MainScreen() {
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                             selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            // v345：补齐未选中文字/图标颜色，避免深色模式反色失效。
+                            // 补齐未选中文字/图标颜色，避免深色模式反色失效。
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -527,7 +520,7 @@ fun MainScreen() {
         }
         }
 
-        // v535：COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
+        // COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         if (LocalAppUiStyle.current == AppUiStyle.COUI) {
             CouiRestartMenu(
                 visible = showRestartMenu,
@@ -544,8 +537,8 @@ fun MainScreen() {
             )
         }
 
-        // v538：更新检测对话框挂在根层，不受导航与页签切换影响。
-        // v552：自动检查命中新版本时改弹轻量提醒（稍后 / 前往更新），
+        // 更新检测对话框挂在根层，不受导航与页签切换影响。
+        // 自动检查命中新版本时弹轻量提醒（稍后 / 前往更新），
         // 与检查更新页的手动检测/下载弹窗（UpdateDialog，位于 UpdateActivity）分工。
         val reminderRelease = updateState.release?.takeIf { updateState.visible }
         if (reminderRelease != null) {
@@ -582,7 +575,7 @@ private fun HomePage(
 ) {
     val context = LocalContext.current
 
-    // v535：外观入口下沉到首页「应用配置」组。isCouiNow 只用于下拉回显与莫奈展开门控，
+    // 外观入口下沉到首页「应用配置」组。isCouiNow 只用于下拉回显与莫奈展开门控，
     // 真正的主题生效仍由 AppTheme 读配置 + ThemeSwitcher.recreateAll 完成。
     val isCouiNow = config.uiTheme == CseConfig.UI_THEME_COUI
     val themeDepthSwitcher = LocalThemeDepthSwitcher.current
@@ -678,8 +671,8 @@ private fun HomePage(
         SplicedColumnGroup(
             title = stringResource(R.string.group_app_config),
             entries = buildList {
-                // v535：原「外观」Activity 删除，两个选项直接落到本组最上面。
-                // 主题选择改为 dropdown 卡片（ChoiceWidget 已按 COUI / M3E 原生分流）。
+                // 原「外观」Activity 删除，两个选项直接落到本组最上面。
+                // 主题选择为 dropdown 卡片（ChoiceWidget 已按 COUI / M3E 原生分流）。
                 entry("ui_theme") {
                     ChoiceWidget(
                         iconRes = R.drawable.format_color_fill,
@@ -705,7 +698,7 @@ private fun HomePage(
                         }
                     )
                 }
-                // v535：莫奈取色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
+                // 莫奈取色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
                 entry("coui_monet", visible = isCouiNow && monetRevealed) {
                     SwitchWidget(
                         iconRes = R.drawable.blur_on,
@@ -713,7 +706,7 @@ private fun HomePage(
                         description = stringResource(R.string.coui_monet_desc),
                         checked = config.couiMonet,
                         onCheckedChange = { checked ->
-                            // v536：莫奈开关与主题切换共用同一套 ONextBox 式景深过渡。
+                            // 莫奈开关与主题切换共用同一套 ONextBox 式景深过渡。
                             val applyChange = {
                                 store.setCouiMonet(checked)
                                 onConfigChange(config.copy(couiMonet = checked))
@@ -730,7 +723,7 @@ private fun HomePage(
                         title = stringResource(R.string.show_launcher_icon),
                         checked = config.showLauncherIcon,
                         onCheckedChange = { on ->
-                            // v298：重新显示时恢复到用户当前选定的图标（主/备用）
+                            // 重新显示时恢复到用户当前选定的图标（主/备用）
                             if (LauncherIconController.setIconVisible(context, on, config.useBackupIcon)) {
                                 store.setShowLauncherIcon(on)
                                 onConfigChange(config.copy(showLauncherIcon = on))
@@ -744,7 +737,7 @@ private fun HomePage(
                         }
                     )
                 }
-                // v298：备用桌面图标（MD3 四叶草 + 中心 CSE）。
+                // 备用桌面图标（MD3 四叶草 + 中心 CSE）。
                 // 真正的桌面切换走 LauncherIconController.setBackupIcon（两个
                 // 互斥 activity-alias 的启用态）；此处仅持久化 UI 态供回显。
                 entry("use_backup_icon") {
@@ -933,7 +926,7 @@ private fun ConfigBackupGroup(store: ConfigStore) {
  *   - 已激活但 root 不可用 → tertiaryContainer + info_filled
  *   - 一切正常          → primary         + check_circle
  *
- * v284 新增第四态「**作用域不完整**」：模块已激活，但 LSPosed 侧的作用域缺项
+ * 第四态「**作用域不完整**」：模块已激活，但 LSPosed 侧的作用域缺项
  * （期望表见 [XposedRepo.EXPECTED_SCOPE]）→ **tertiary（莫奈黄）+ warning_filled**，
  * 且整卡可点击：点击即 `XposedService.requestScope()` 向框架申请缺失作用域
  * （LSPosed 弹审批对话框，结果经回调刷新）。
@@ -949,7 +942,7 @@ private fun StatusCard(
     framework: XposedRepo.FrameworkInfo?,
     onRequestScope: () -> Unit
 ) {
-    // v284：作用域缺失（仅模块已激活时才谈得上；未激活由上一态兜住）。
+    // 作用域缺失（仅模块已激活时才谈得上；未激活由上一态兜住）。
     val scopeMissing = isActive && missingScope.isNotEmpty()
 
     val container = when {
@@ -966,8 +959,8 @@ private fun StatusCard(
         !isRootAvailable -> MaterialTheme.colorScheme.onTertiaryContainer
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    // v512+：M3E 几何装饰取色 = 直接读取导航栏图标背景色块（secondaryContainer）的实际颜色，
-    // 深/浅随主题自动切换，不再用种子色重新派生。详见 ui/theme/M3eSeedTint.kt。
+    // M3E 几何装饰取色 = 直接读取导航栏图标背景色块（secondaryContainer）的实际颜色，
+    // 深/浅随主题自动切换，不用种子色重新派生。详见 ui/theme/M3eSeedTint.kt。
     val shapeTint = m3eSeedTint(
         cardBackground = container
     )
@@ -999,12 +992,12 @@ private fun StatusCard(
         else -> stringResource(R.string.activation_hint)
     }
 
-    // v526：COUI 下其它卡片（SplicedColumnGroup）左右边距是 16dp，StatusCard 此前固定
-    // 12dp，导致它比下面的分组卡片各宽出 4dp、左右边缘不齐。按主题对齐：COUI=16dp，
-    // M3E 维持原 12dp（SegmentedColumn 的 contentPadding 就是 12dp）。
+    // COUI 下其它卡片（SplicedColumnGroup）左右边距是 16dp，StatusCard 按主题对齐：
+    // COUI=16dp，M3E=12dp（SegmentedColumn 的 contentPadding 就是 12dp），
+    // 保证与下方分组卡片左右边缘齐平。
     val statusCardHorizontal = if (LocalAppUiStyle.current == AppUiStyle.COUI) 16.dp else 12.dp
     // COUI 卡片圆角对齐 COUI 原生 Card：使用真超椭圆 Path，而不是普通 RoundedCornerShape。
-    // M3E 继续沿用原来的胶囊近似圆角，避免影响 M3E 分支观感。
+    // M3E 沿用胶囊近似圆角，避免影响 M3E 分支观感。
     val statusCardShape: androidx.compose.ui.graphics.Shape =
         if (LocalAppUiStyle.current == AppUiStyle.COUI) {
             SquircleShape(24.dp, COUIRoundCorner.Normal.Weight)
@@ -1016,7 +1009,7 @@ private fun StatusCard(
             .padding(start = statusCardHorizontal, end = statusCardHorizontal, bottom = 16.dp)
             .fillMaxWidth()
             .clip(statusCardShape)
-            // v284：仅作用域缺失态可点击（ ripple 被上面的 clip 收进圆角）。
+            // 仅作用域缺失态可点击（ ripple 被上面的 clip 收进圆角）。
             .then(
                 if (scopeMissing) {
                     Modifier.clickable(onClick = onRequestScope)
@@ -1025,7 +1018,7 @@ private fun StatusCard(
                 }
             )
             .background(container)
-            // v504：卡片右下角（左上各 2dp）的 M3E 几何加载动画。drawBehind 不参与测量，
+            // 卡片右下角（左上各 2dp）的 M3E 几何加载动画。drawBehind 不参与测量，
             // 卡片高度不变；图形画在背景之上、图标/文字之下；超出卡片的部分
             // 被外层 .clip(statusCardShape) 裁切。
             .m3eMorphStatusDecoration(shapeTint)
@@ -1068,7 +1061,7 @@ private fun SettingPage(
     onRestartClick: () -> Unit
 ) {
 
-    // v268：「返回指示器」是 ColorOS 17 / Android 17 专属功能。非 17 的机型点
+    // 「返回指示器」是 ColorOS 17 / Android 17 专属功能。非 17 的机型点
     // 击入口时不进 Activity，而是弹对话框引导去 COE App —— 这里只管显隐。
 
     //     本 Composable 的宿主就是 MainActivity，二者解析到同一个实例；
@@ -1089,7 +1082,7 @@ private fun SettingPage(
         SplicedColumnGroup(
             title = stringResource(R.string.group_module_function),
             entries = buildList {
-                // v338：总开关已删除（模块始终启用），作用域入口放最上方。
+                // 总开关已删除（模块始终启用），作用域入口放最上方。
                 entry("scope") { shape ->
                     OptionWidget(
                         modifier = Modifier.clip(shape),
@@ -1149,11 +1142,11 @@ private fun SettingPage(
             }
         )
 
-        // ---- 附加功能（v234：由原独立入口改为独立列表组，内含 AOSP 过渡动画）----
+        // ---- 附加功能（独立列表组，内含 AOSP 过渡动画）----
         SplicedColumnGroup(
             title = stringResource(R.string.group_extra_features),
             entries = buildList {
-                // v390：「系统界面」页承载原「还原AOSP过渡动画」功能。
+                // 「系统界面」页承载原「还原AOSP过渡动画」功能。
                 entry("feature_systemui") { shape ->
                     OptionWidget(
                         modifier = Modifier.clip(shape),
@@ -1165,8 +1158,8 @@ private fun SettingPage(
                         }
                     )
                 }
-                // v283：仿Pixel桌面动画（hook 挂桌面进程，入口图标用桌面形）。
-                // v285：入口改名「仿Pixel桌面动画」（该页后续还会塞其他桌面功能），
+                // 仿Pixel桌面动画（hook 挂桌面进程，入口图标用桌面形）。
+                // 入口改名「仿Pixel桌面动画」（该页后续还会塞其他桌面功能），
                 // 并按用户要求去掉 description 注释，只保留主标题。
                 entry("feature_launcher_unlock_anim") { shape ->
                     OptionWidget(
@@ -1193,7 +1186,7 @@ private fun AboutPage(
     barSurfaceColor: Color,
     onCheckUpdate: () -> Unit = {},
 ) {
-    // v344：作者卡片彩蛋对话框。
+    // 作者卡片彩蛋对话框。
     var showAuthorDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var showDonate by remember { mutableStateOf(false) }
@@ -1214,15 +1207,15 @@ private fun AboutPage(
     }
     val comingSoon = stringResource(R.string.coming_soon)
 
-    // v531：COUI 下关于页背景换成 miuix OS3 官方混色背景（SukiSU/compose-miuix-ui 默认
-    // 参数），M3E 仍保留原双 MD 图形。v530 的手写 Canvas 近似 + DstIn 镂空标题（导致
+    // COUI 下关于页背景换成 miuix OS3 官方混色背景（SukiSU/compose-miuix-ui 默认
+    // 参数），M3E 仍保留原双 MD 图形。的手写 Canvas 近似 + DstIn 镂空标题（导致
     // 标题完全不显示）一并撤销。
     val isCouiAbout = LocalAppUiStyle.current == AppUiStyle.COUI
 
-    // v532：关于页标题的 Logo Blend 前景模糊采样源。
+    // 关于页标题的 Logo Blend 前景模糊采样源。
     // 该 backdrop 单独录制 OS3 背景（不掺列表内容），标题是它的兄弟采样端 ——
     // 若把采样端塞进被录制子树会「一边录一边读同一层」触发 RenderThread SIGSEGV。
-    // onDraw 先垫一层不透明页面底色，保证模糊采样恒定有色（v530 标题消失的根因
+    // onDraw 先垫一层不透明页面底色，保证模糊采样恒定有色（标题消失的根因
     // 就是裸 DstIn 挖出了一层接近全透明的模糊）。
     val heroLogoBaseColor = COUITheme.colorScheme.background
     val heroLogoBackdrop = rememberLayerBackdrop {
@@ -1234,11 +1227,11 @@ private fun AboutPage(
         title = stringResource(Tab.ABOUT.labelRes),
         bottomSpacer = bottomSpacer,
         glassTintColor = barSurfaceColor,
-        // v505+：背景装饰层，落在卡片之下、顶栏模糊采样之内。
+        // 背景装饰层，落在卡片之下、顶栏模糊采样之内。
         // 透传 scrollState：M3E 图形随列表带阻尼上移（视差）并随滚动淡出。
         backgroundContent = { scrollState ->
             if (isCouiAbout) {
-                // v531：官方 OS3 混色流光背景，随滚动淡出（只在关于页头段展示）。
+                // 官方 OS3 混色流光背景，随滚动淡出（只在关于页头段展示）。
                 val bgAlpha = (1f - scrollState.value / 900f).coerceIn(0f, 1f)
                 Os3MixedBackground(
                     modifier = Modifier
@@ -1328,7 +1321,7 @@ private fun AboutPage(
                     )
                 }
                 entry("check_update") {
-                    // v538：手动检测 GitHub 正式版更新。
+                    // 手动检测 GitHub 正式版更新。
                     // 图标使用 Material Symbols 官方 system_update，语义比通用 refresh 更贴近“软件更新”。
                     OptionWidget(
                         iconRes = R.drawable.ic_system_update,
@@ -1407,7 +1400,7 @@ private fun AboutPage(
                 entry("material_you_acardia") {
                     OptionWidget(
                         //   图标由作者提供原图（放 drawable-nodpi），保持原样不染色、不改 XML。
-                        //   v564：移除 iconSize=40dp 覆盖，回到列表标准 24dp —— 图标槽位
+                        //   移除 iconSize=40dp 覆盖，回到列表标准 24dp —— 图标槽位
                         //   与本组其它卡片一致，标题起始位置对齐。
                         iconRes = R.drawable.ic_material_you_acardia,
                         title = MATERIAL_YOU_ACARDIA_TITLE,
@@ -1419,7 +1412,7 @@ private fun AboutPage(
                 entry("material_you_1dot") {
                     OptionWidget(
                         //   图标由作者提供原图（放 drawable-nodpi），保持原样不染色、不改 XML。
-                        //   v564：同上，图标统一为标准 24dp 槽位。
+                        //   同上，图标统一为标准 24dp 槽位。
                         iconRes = R.drawable.ic_material_you_1dot,
                         title = MATERIAL_YOU_1DOT_TITLE,
                         description = stringResource(R.string.telegram_group_desc),
@@ -1431,7 +1424,7 @@ private fun AboutPage(
             }
         )
 
-        // ---- 调试（v565：移到「喜欢 Material You 设计？」组正下方）----
+        // ---- 调试（移到「喜欢 Material You 设计？」组正下方）----
         //   便于测试启动引导：重置后下次启动应用会重新显示四页向导。
         SplicedColumnGroup(
             title = stringResource(R.string.debug_group_title),
@@ -1468,7 +1461,7 @@ private fun AboutPage(
             DonateDialog(onDismiss = { showDonate = false })
         }
 
-        // v344：作者卡片彩蛋对话框 —— 标题为空，正文为对话脚本（按行列表展示，
+        // 作者卡片彩蛋对话框 —— 标题为空，正文为对话脚本（按行列表展示，
         // 不一次性铺开），底部仅「确定」。
         if (showAuthorDialog) {
             AuthorScriptDialog(onDismiss = { showAuthorDialog = false })
@@ -1476,7 +1469,7 @@ private fun AboutPage(
     }
 }
 
-/** v344：作者卡片彩蛋对话框（v523：按主题分流 M3E AlertDialog / COUI 标准 Dialog 承载 + COUI 内容）。 */
+/** 作者卡片彩蛋对话框（按主题分流 M3E AlertDialog / COUI 标准 Dialog 承载 + COUI 内容）。 */
 @Composable
 private fun AuthorScriptDialog(onDismiss: () -> Unit) {
     val script = stringResource(R.string.author_dialog_script)
@@ -1485,7 +1478,7 @@ private fun AuthorScriptDialog(onDismiss: () -> Unit) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         val backdrop = LocalCouiOverlayBackdrop.current
         val hasBlur = backdrop != null
-        // v529：两阶段关闭，保证 COUI 官方退出动画完整播放后再移除对话框。
+        // 两阶段关闭，保证 COUI 官方退出动画完整播放后再移除对话框。
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         var visible by remember { mutableStateOf(true) }
         fun requestDismiss() {
@@ -1595,7 +1588,7 @@ private fun ThanksIllustration() {
             if (showThanks2) R.drawable.thanks2 else R.drawable.thanks1
         ),
         contentDescription = null,
-        // v317：新素材 800×520 = 20:13，按此比例铺满宽度。
+        // 新素材 800×520 = 20:13，按此比例铺满宽度。
         contentScale = ContentScale.FillWidth,
         modifier = Modifier
             .fillMaxWidth()
@@ -1617,11 +1610,11 @@ private fun ThanksIllustration() {
 private fun DonateDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
 
-    // v523：COUI 主题用标准 Dialog 承载 + COUI 内容组件，M3E 保持原 Surface 对话框。
+    // COUI 主题用标准 Dialog 承载 + COUI 内容组件，M3E 保持原 Surface 对话框。
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         val backdrop = LocalCouiOverlayBackdrop.current
         val hasBlur = backdrop != null
-        // v529：两阶段关闭，保证 COUI 官方退出动画完整播放后再移除对话框。
+        // 两阶段关闭，保证 COUI 官方退出动画完整播放后再移除对话框。
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         var visible by remember { mutableStateOf(true) }
         fun requestDismiss() {
@@ -1744,9 +1737,9 @@ private fun AboutHero(
     version: String,
     logoBlendBackdrop: io.github.suqi8.coui.kmp.blur.LayerBackdrop? = null,
 ) {
-    // v531：撤销 v529 的「COUI 左对齐 displayS 大标题」排版改动 —— 关于页排版退回
+    // 撤销 的「COUI 左对齐 displayS 大标题」排版改动 —— 关于页排版退回
     // 原 Pixel 向导风格（居中应用图标 + 标题 + 副标题 + 版本胶囊），COUI / M3E 一致。
-    // v530 的 DstIn 镂空标题（导致标题完全不显示）已撤销，标题正常显示。
+    // 的 DstIn 镂空标题（导致标题完全不显示）已撤销，标题正常显示。
 
     Column(
         modifier = Modifier
@@ -1754,16 +1747,16 @@ private fun AboutHero(
             .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // ---- 应用图标：v309 起运行时莫奈取色合成（primaryContainer 背景 +
-        // primary 图形，随系统动态色实时取色），替代 v297 写死的烘焙背景。
+        // ---- 应用图标：运行时莫奈取色合成（primaryContainer 背景 +
+        // primary 图形，随系统动态色实时取色）。
         // 桌面静态图标资源无法实时取色（其取色通道是系统主题图标的
-        // monochrome 层，v309 已按规范改为纯白剪影）；应用内展示走动态分层
+        // monochrome 层，为纯白剪影）；应用内展示走动态分层
         // 合成，见 util/DynamicLauncherIcon.kt。用原生 ImageView 承载，
         // 避免 Compose painterResource 对 AdaptiveIconDrawable 的兼容问题
         // 导致闪退。----
         val context = LocalContext.current
         val heroIconBackup = LauncherIconController.isBackupIcon(context)
-        // v527：Hero 应用图标固定直取系统莫奈（壁纸派生），不再读 MaterialTheme.colorScheme。
+        // Hero 应用图标固定直取系统莫奈（壁纸派生），不读 MaterialTheme.colorScheme。
         // COUI 主题把 MD3 全角色交给 mapMd3RolesToCOUIColorsCommon 重建后，primary /
         // primaryContainer 可能被 COUI 单色规则钉成固定纯色 —— 这正是用户看到的
         // 「关于/首页应用图标变纯色」。这里独立用系统 seed 重算一套 SPEC_2026：
@@ -1772,7 +1765,7 @@ private fun AboutHero(
         val heroMonet = rememberSystemMonetColorScheme(isSystemInDarkTheme())
         val heroBgArgb = heroMonet.primaryContainer.toArgb()
         val heroGlyphArgb = heroMonet.primary.toArgb()
-        // v310：不再自加圆角裁剪 —— AdaptiveIconDrawable 自己按设备
+        // 不自加圆角裁剪 —— AdaptiveIconDrawable 自己按设备
         // config_icon_mask 画掩码（与桌面启动器同源），几何与桌面逐像素对齐。
         Box(
             modifier = Modifier
@@ -1804,10 +1797,10 @@ private fun AboutHero(
         Spacer(modifier = Modifier.height(16.dp))
 
         // ---- 主标题：应用中文名 ----
-        // v532：COUI 下给标题加官方 Demo 同款「Logo Blend」前景模糊 ——
+        // COUI 下给标题加官方 Demo 同款「Logo Blend」前景模糊 ——
         // textureBlur(contentBlendMode=DstIn) 让文字成为模糊层的 Alpha 遮罩，
         // 再用 ColorBurn/LinearLight/Lab 三条染色把采样到的 OS3 背景压成 logo 色，
-        // 文字因此「可见且高饱和」（v530 只挖 DstIn、无染色 → 标题消失）。
+        // 文字因此「可见且高饱和」。
         // M3E 主题完全不碰，保留原文字色。
         val activeBlendBackdrop = if (
             LocalAppUiStyle.current == AppUiStyle.COUI && isRuntimeShaderSupported()
@@ -1945,7 +1938,7 @@ private fun openUrl(context: Context, url: String) {
 }
 
 /**
- * v268：Android 17 的 SDK 版本号 —— 「返回指示器」入口的版本校验阈值。
+ * Android 17 的 SDK 版本号 —— 「返回指示器」入口的版本校验阈值。
  *
  * 这里**不引用** Hook 侧 `CoSSplashModule.SDK_ANDROID_17`：UI 进程不应触碰
  * Xposed 模块类（未激活时该类的静态初始化可能触发类加载异常）。

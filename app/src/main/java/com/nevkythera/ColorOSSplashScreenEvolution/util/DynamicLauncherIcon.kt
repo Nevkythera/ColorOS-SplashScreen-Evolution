@@ -9,14 +9,14 @@ import androidx.core.content.ContextCompat
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 
 /**
- * 运行时莫奈取色的应用内图标合成（v309 初版 → v310 几何对齐）。
+ * 运行时莫奈取色的应用内图标合成。
  *
  * 背景（用户反馈）：
- *  ①「两个新图标都没有跟随系统颜色取色的效果，都是墨蓝色」→ v309 修复：
+ *  ①「两个新图标都没有跟随系统颜色取色的效果，都是墨蓝色」→ 修复：
  *     桌面取色通道（系统主题图标 `<monochrome>` 层）改规范纯白剪影；
  *     应用内展示改运行时莫奈取色分层合成。
- *  ②「模块内图标显示的像素小人和桌面显示的位置和大小都不一致」→ v310 修复：
- *     v309 用裸 `LayerDrawable` 满边界绘制，而桌面启动器走
+ *  ②「模块内图标显示的像素小人和桌面显示的位置和大小都不一致」→ 修复：
+ *     用裸 `LayerDrawable` 满边界绘制，而桌面启动器走
  *     `AdaptiveIconDrawable` —— AOSP 源码实证其把图层画到 **1.5 倍边界**
  *     （`EXTRA_INSET_PERCENTAGE = 1/4`，视口缩放 1/1.5 ≈ 66.7%），再用设备
  *     `config_icon_mask` 自掩码。两者几何差 1.5 倍 → 应用内小人明显偏大、
@@ -30,7 +30,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
  *  - 备用图标：background = `primaryContainer`；foreground = 四叶草染
  *    `primary` + CSE knockout 染背景色（knockout 语义：与背景同色透字母）。
  *
- * 色角色映射与 v296–v300 烘焙设计逐档对齐（Material 3 tone）：
+ * 色角色映射与 –烘焙设计逐档对齐（Material 3 tone）：
  *  - 浅色：背景 tone90 `#C2E8FC` ↔ `primaryContainer`；图形 tone40
  *    `#1A708E` ↔ `primary`；
  *  - 暗色：背景 tone30 `#0B3E50` ↔ `primaryContainer`；图形 tone80

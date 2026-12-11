@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
  *
  * 内容：
  *  1. **退出动画** 分组：一个对话框样式的选择器（默认 / 粒子消失）。
- *     点它弹出 [ExitAnimDialog]（RadioButton 两态），不再是 ChoiceWidget 的浮动列表。
+ *     点它弹出 [ExitAnimDialog]（RadioButton 两态），而非 ChoiceWidget 的浮动列表。
  *  2. **粒子参数** 分组：动画时长拖拽条。仅在选了「粒子消失」时可用，
  *     选「默认」时置灰（值保留，切回粒子即复用）。
  */

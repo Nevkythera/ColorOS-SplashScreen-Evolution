@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 
 /**
- * v556：ONextBox 原版 ColorOS 17 对话框依赖一整套私有视觉 View / 动画类，
+ * ONextBox 原版 ColorOS 17 对话框依赖一整套私有视觉 View / 动画类，
  * CSE 严格复刻的引导流程并不显示该对话框，只有 [SettingsComponents] 通过
  * [LocalColorOsDialogContent] / [ColorOsDialogChoice] 保留了结构兼容入口。
  *

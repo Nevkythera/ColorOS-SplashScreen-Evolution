@@ -40,18 +40,17 @@ import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
- * 通用对话框外壳 —— 对应 MCGA 的 `BaseDialog`（v521 按主题分流）。
+ * 通用对话框外壳 —— 对应 MCGA 的 `BaseDialog`。
  *
  * - **M3E**：原样 M3E Card + Icon + TextButton；
- * - **COUI 17**：v524 起完全照搬官方 `OverlayDialog` —— 宿主是 AppTheme 的 COUI
+ * - **COUI 17**：完全照搬官方 `OverlayDialog` —— 宿主是 AppTheme 的 COUI
  *   `Scaffold` popup host，自带 COUI 17 进退场弹簧、返回手势 predict-back、窗口遮罩、
  *   对话框级凝光模糊与材质描边；标题/摘要走官方槽位，按钮栏用官方 `DialogButtonBar`。
- *   （v522 曾用窗口级 `WindowDialog` 导致 dispatcher 冲突崩溃；v523 退回标准 Dialog
- *   承载虽稳定，但观感/动效不对，v524 改用 overlay 方案兼顾稳定与完整效果。）
+ *   采用 overlay 方案：宿主在 COUI Scaffold 的 popup host 而非独立窗口或标准 Dialog，
+ *   兼顾稳定（不触发 dispatcher 冲突）与完整的观感/动效。
  *
- * 由 `ColorPickDialog` 里原先的私有实现提取而来，并把顶部图标 [iconRes] 参数化：
- * 原实现把图标硬编码成 `format_color_fill`，而「退出动画」对话框需要同一套外壳
- * 但换成动画图标 —— 不抽出来就只能复制粘贴，两处必然漂移。
+ * 作为通用外壳供各对话框复用，顶部图标 [iconRes] 参数化：不同对话框传入各自图标，
+ * 避免复制粘贴导致两处漂移。
  *
  * @param iconRes 顶部图标（无默认值：显式传，避免又变成隐式硬编码）
  * @param content 标题/图标与底部按钮之间的内容区
@@ -65,20 +64,20 @@ fun BaseDialog(
     description: String? = null,
     /** 是否显示左下角「取消」按钮（纯提示框传 false，只留确认键）。 */
     showDismiss: Boolean = true,
-    /** v552：自定义否定/肯定按钮文案；null = 用默认「取消」「确定」。 */
+    /** 自定义否定/肯定按钮文案；null = 用默认「取消」「确定」。 */
     dismissText: String? = null,
     confirmText: String? = null,
     content: @Composable () -> Unit
 ) {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
-        // v524：完全照搬 COUI 官方 OverlayDialog —— 宿主是 AppTheme 里的 COUI Scaffold
+        // 完全照搬 COUI 官方 OverlayDialog —— 宿主是 AppTheme 里的 COUI Scaffold
         // 的 popup host（不是窗口、也不是标准 Compose Dialog），自带 COUI 17 进退场
         // 弹簧动画、返回手势 predict-back 缩放、窗口遮罩与材质描边。
         val backdrop = LocalCouiOverlayBackdrop.current
         val hasBlur = backdrop != null
 
-        // v529：COUI 退出动画由 show 的 true→false 驱动。调用方原是直接移除组合，
-        // 这里改为内部两阶段关闭：先播官方退出动画，结束再回调调用方。
+        // COUI 退出动画由 show 的 true→false 驱动。这里内部两阶段关闭：先播官方退出动画，
+        // 结束再回调调用方。
         val currentOnDismiss by rememberUpdatedState(onDismissRequest)
         val currentOnConfirm by rememberUpdatedState(onConfirmation)
         var visible by remember { mutableStateOf(true) }

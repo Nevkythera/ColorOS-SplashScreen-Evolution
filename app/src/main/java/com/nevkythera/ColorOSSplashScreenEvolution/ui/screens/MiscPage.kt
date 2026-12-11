@@ -88,7 +88,7 @@ fun MiscPage(
                             }
                         )
                     },
-                    // v455：「应用获取 SplashScreen 界面」独立作用域入口。
+                    // 「应用获取 SplashScreen 界面」独立作用域入口。
                     StableEntry("splash_acquire_scope") { shape ->
                         OptionWidget(
                             modifier = Modifier.clip(shape),
@@ -98,7 +98,7 @@ fun MiscPage(
                             onClick = { SplashAcquireScopeActivity.start(context) }
                         )
                     },
-                    // v494：「强制显示遮罩」。入口形态参照 splash_acquire_scope，
+                    // 「强制显示遮罩」。入口形态参照 splash_acquire_scope，
                     // 但语义是纯名单（勾选 = 强制显示），名单页无模式切换。
                     StableEntry("force_show_splash") {
                         SwitchWidget(

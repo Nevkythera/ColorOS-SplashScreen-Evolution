@@ -8,8 +8,7 @@ import androidx.compose.ui.unit.dp
  * 连续圆角（squircle / continuous corner）形状。
  *
  * MCGA 使用第三方库 `io.github.kyant0:capsule` 提供的 `ContinuousRoundedRectangle`。
- * 这里不引入额外依赖，改为自实现的 [ContinuousCornerShape]：
- * 通过 Material 3 Expressive 的 `RoundedCornerShape` 做近似，
+ * 这里不引入额外依赖，通过 Material 3 Expressive 的 `RoundedCornerShape` 做近似，
  * 并统一收敛圆角取值，保证各个卡片视觉一致。
  *
  * 说明：Android 15+ 的 `RoundedCornerShape` 已支持渲染层级的平滑圆角

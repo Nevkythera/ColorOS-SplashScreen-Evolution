@@ -58,14 +58,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 「作用域（splashscreen）」页（v338）。
+ * 「作用域（splashscreen）」页。
  *
  * 用户在这里按应用控制 splashscreen 是否被本模块接管：
  *  - 白名单模式：仅勾选的应用接管，其余走系统默认；
  *  - 黑名单模式：勾选的应用不接管，其余全部接管。
  *
- * 右上角是「更多」菜单（含「显示系统应用」开关），取代其他页面的重启按钮 ——
- * 本页改动立即生效（每次 splash 事件实时读配置），无需重启 SystemUI。
+ * 右上角是「更多」菜单（含「显示系统应用」开关）；本页无需重启按钮 ——
+ * 改动立即生效（每次 splash 事件实时读配置），无需重启 SystemUI。
  */
 class ScopeActivity : ComponentActivity() {
 
@@ -128,7 +128,7 @@ private fun ScopePage(
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(showSystemApps) {
         apps = withContext(Dispatchers.IO) {
-            // v339：列出设备上**所有**已安装应用（不再按「有启动入口」过滤，
+            // 列出设备上**所有**已安装应用（不按「有启动入口」过滤，
             // 否则无 launcher 入口的应用会被漏掉）。
             val self = context.packageName
             pm.getInstalledApplications(0)
@@ -155,9 +155,9 @@ private fun ScopePage(
         )
     }
 
-    // v340：应用搜索（匹配应用名称或包名，大小写不敏感）。
+    // 应用搜索（匹配应用名称或包名，大小写不敏感）。
     var query by remember { mutableStateOf("") }
-    // v343：已勾选的应用**始终**显示在列表里 —— 即使被搜索词过滤掉、
+    // 已勾选的应用**始终**显示在列表里 —— 即使被搜索词过滤掉、
     // 或关闭了「显示系统应用」，勾选项也不能凭空消失（否则用户没法取消勾选）。
     val filteredApps = remember(displayApps, query, selected) {
         val list = displayApps ?: return@remember null
@@ -186,7 +186,7 @@ private fun ScopePage(
         moreMenuContent = {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.scope_show_system_apps)) },
-                // v343：✓ 文本改为独立控件（Checkbox），视觉与交互更明确。
+                // ✓ 文本用独立控件（Checkbox），视觉与交互更明确。
                 trailingIcon = {
                     Checkbox(
                         checked = showSystemApps,
@@ -202,7 +202,7 @@ private fun ScopePage(
                 }
             )
         },
-        // v522：COUI 原生菜单项 —— selected 由 COUI 渲染勾选态动效，无需手写 Checkbox。
+        // COUI 原生菜单项 —— selected 由 COUI 渲染勾选态动效，无需手写 Checkbox。
         moreMenuItems = listOf(
             io.github.suqi8.coui.kmp.basic.DropdownItem(
                 text = stringResource(R.string.scope_show_system_apps),
@@ -213,10 +213,10 @@ private fun ScopePage(
                 },
             ),
         ),
-        // v346：模式分段按钮 + 搜索栏放进顶栏下沿（BarArea），
+        // 模式分段按钮 + 搜索栏放进顶栏下沿（BarArea），
         // 视觉上属于顶栏、且不参与内容区滚动。
-        // v348：BarArea 的定位口径改为「大标题正下方」（见 LargeTitlePage KDoc），
-        // 并自带 miuix 玻璃底；此处不再需要给 BarArea 自身垫背景。
+        // BarArea 定位在「大标题正下方」（见 LargeTitlePage KDoc），
+        // 自带 miuix 玻璃底；此处无需给 BarArea 自身垫背景。
         barArea = {
             val whitelistSelected = config.scopeMode == CseConfig.SCOPE_MODE_WHITELIST
             Column(
@@ -224,9 +224,9 @@ private fun ScopePage(
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
             ) {
-                // v522：COUI 主题用 COUI 原生 SegmentButton —— 带 COUI 17 材质
+                // COUI 主题用 COUI 原生 SegmentButton —— 带 COUI 17 材质
                 // （materialEffect 开启 TYPE_CONTENT_SEGMENT_BUTTON 背板模糊 + 边缘光）、
-                // 原生拖拽 indicator + haptic tick，不再是 M3E 的 animateWidth 模拟。
+                // 原生拖拽 indicator + haptic tick，而非 animateWidth 模拟。
                 if (LocalAppUiStyle.current == AppUiStyle.COUI) {
                     SegmentButton(
                         items = listOf(
@@ -251,17 +251,17 @@ private fun ScopePage(
                         hapticFeedbackEnabled = true,
                     )
                 } else {
-                // v348：分段按钮改用 M3E 的「按下拉伸」控件形变（Amalor 同款写法）。
+                // 分段按钮改用 M3E 的「按下拉伸」控件形变（Amalor 同款写法）。
                 //   要点：每个按钮各持一个 MutableInteractionSource，并以
                 //   `Modifier.weight(1f).animateWidth(src)` 收尾 —— 按下时按钮
                 //   会横向撑开、把相邻按钮挤窄，松手回弹。若直接写 ToggleButton
                 //   （没有 interactionSource + animateWidth）就只有普通缩放。
                 //
-                // v350：必须用**带 overflowIndicator 的新重载**。material3
+                // 必须用**带 overflowIndicator 的重载**。material3
                 //   1.4.0-alpha16 的废弃重载（无 overflowIndicator）只会把用户
                 //   content 直接塞进 Layout —— customItem 登记进 scope.items 的
-                //   项永远不会被渲染（v349「分段按钮整个消失」的根因：真正逐项
-                //   渲染 ButtonGroupContent 的包装器只被新重载创建）。
+                //   项永远不会被渲染（「分段按钮整个消失」的根因：真正逐项
+                //   渲染 ButtonGroupContent 的包装器只由该重载创建）。
                 //   两个 weight(1f) 的按钮永远排得下，overflowIndicator 传空即可。
                 val blacklistInteraction = remember { MutableInteractionSource() }
                 val whitelistInteraction = remember { MutableInteractionSource() }
@@ -327,7 +327,7 @@ private fun ScopePage(
 
                 Spacer(Modifier.height(8.dp))
 
-                // 搜索栏（v522：按主题分流 M3E TextField / COUI 原生 InputField 材质）
+                // 搜索栏（按主题分流 M3E TextField / COUI 原生 InputField 材质）
                 ThemedSearchField(
                     query = query,
                     onQueryChange = { query = it },
@@ -336,8 +336,8 @@ private fun ScopePage(
                 )
             }
         },
-        // v350：应用列表改走 LargeTitlePage 的 lazyContent 通道 —— LazyColumn
-        //   自己当唯一滚动容器。v349 及以前把它塞进骨架的 verticalScroll
+        // 应用列表改走 LargeTitlePage 的 lazyContent 通道 —— LazyColumn
+        //   自己当唯一滚动容器。把它塞进骨架的 verticalScroll
         //   Column 里，列表以 Infinity 最大高度被测量，加载完成切到列表分支的
         //   瞬间必抛 IllegalStateException（「加载完毕后开始加载控件时崩溃」）。
         //   加载中 / 空列表两个分支同样作为 item 放进同一个 LazyColumn。
@@ -372,7 +372,7 @@ private fun ScopePage(
                         // —— 与设置页的连续卡片（SegmentedColumn）同一套形状语言。
                         isFirst = index == 0,
                         isLast = index == list.lastIndex,
-                        // v540：勾选置顶重排走连贯位移，不瞬间跳变。
+                        // 勾选置顶重排走连贯位移，不瞬间跳变。
                         modifier = Modifier.animateItem(),
                         onClick = { toggle(app.packageName) }
                     )
@@ -382,7 +382,7 @@ private fun ScopePage(
         // 列表首尾呼吸感（骨架已负责顶栏/底栏留白）。
         lazyContentPadding = PaddingValues(top = M3ePageTopGap, bottom = 24.dp)
     ) {
-        // v350：内容全部走 lazyContent，这里只留空实现（LargeTitlePage 二选一）。
+        // 内容全部走 lazyContent，这里只留空实现（LargeTitlePage 二选一）。
     }
 }
 

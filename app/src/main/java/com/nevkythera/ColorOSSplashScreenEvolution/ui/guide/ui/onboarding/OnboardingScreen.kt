@@ -187,7 +187,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * v559 — 引导页配色统一从 COUI 官方 [COUITheme.colorScheme] 读取（视觉层官方化）。
+ * — 引导页配色统一从 COUI 官方 [COUITheme.colorScheme] 读取（视觉层官方化）。
  * 引导页固定 ColorSchemeMode.Light 且背景是浅色图，官方 token 的深色文字能正确呈现。
  * 各函数保留原名，调用点零改动，核心功能与流程完全不受影响。
  */
@@ -216,8 +216,8 @@ private val ActivationCapsuleSurfaceDisabled = Color.Black.copy(alpha = 0.04f)
 /**
  * C17 引导页控件交互状态。
  *
- * v558：形变与高光全部交给 COUI 官方实现，这里只保留 pressed 状态来源
- * （由官方 `clickable` 的 `interactionSource` 驱动），不再自绘 scale / drag / spring。
+ * 形变与高光全部交给 COUI 官方实现，这里只保留 pressed 状态来源
+ * （由官方 `clickable` 的 `interactionSource` 驱动），不自绘 scale / drag / spring。
  */
 private class GuideInteractionState(
     val interactionSource: MutableInteractionSource,
@@ -229,7 +229,7 @@ private fun rememberGuideInteractionState(): GuideInteractionState = remember {
 }
 
 /**
- * C17 引导页自绘控件的统一交互层（v558：官方默认参数）。
+ * C17 引导页自绘控件的统一交互层（官方默认参数）。
  *
  * 严格对齐 ONextBox / COUI 17 官方控件手感：
  * - **形变**：[couiPressScale] 是 COUI 官方区域按压形变，target / spring 全部由
@@ -237,7 +237,7 @@ private fun rememberGuideInteractionState(): GuideInteractionState = remember {
  * - **高光**：官方 `clickable` 携带的 `LocalIndication` 高光波纹（由 COUITheme 提供）；
  * - **点击**：官方 `clickable`（interactionSource 驱动按压态），禁用态不响应。
  *
- * 形变幅度完全交给 COUI 官方公式，不再暴露自绘 scale / drag / spring 参数，
+ * 形变幅度完全交给 COUI 官方公式，不暴露自绘 scale / drag / spring 参数，
  * 避免自定义参数导致的异常手感。
  */
 @Composable
@@ -2434,7 +2434,7 @@ private fun migrationSmoothStep(start: Float, end: Float, value: Float): Float {
 
 @Composable
 private fun C17RadioIndicator(selected: Boolean) {
-    // v559：替换为 COUI 官方 RadioButton（视觉层官方化）。
+    // 替换为 COUI 官方 RadioButton（视觉层官方化）。
     // onClick = null 表示只读展示，点击仍由父级 BasicComponent / AppearanceStylePoster 处理，
     // 选择状态与全部回调逻辑保持不变。
     RadioButton(
@@ -2451,7 +2451,7 @@ private fun ActivationBackButton(onBack: () -> Unit) {
         color = ActivationInk(),
         onClickLabel = stringResource(R.string.onboarding_back),
         // COUI TextButton 默认 minWidth=132dp，且内容居中；用在左上角返回时文字会被推到
-        // 约 64dp 处，比 ONextBox 原版的 34dp 明显偏右。这里恢复原版的按钮尺寸：
+        // 约 64dp 处，比 ONextBox 的 34dp 明显偏右。这里沿用 ONextBox 的按钮尺寸：
         // 页面 24dp 外边距 + 按钮内边距 10dp，文字从 34dp 起。
         minWidth = 0.dp,
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -2470,7 +2470,7 @@ private fun ActivationTextButton(
     minWidth: Dp = ButtonDefaults.MinWidth,
     insideMargin: PaddingValues = ButtonDefaults.InsideMargin,
 ) {
-    // v559：改用 COUI 官方 TextButton（官方按压形变、高光、材质与字体），
+    // 改用 COUI 官方 TextButton（官方按压形变、高光、材质与字体），
     // color 参数继续决定文字色，enabled / onClick 与调用点保持不变。
     TextButton(
         text = text,
@@ -3030,7 +3030,7 @@ private fun CompletePage(
             modifier = Modifier.fillMaxSize(),
         )
         // ONextBox 官方完成页撒花：左右半幅颜色/遮罩视频，由 matte sandwich 合成播放。
-        // 播放器与资源均对齐官方 H.264 Main@Level 6.0；不再叠加自定义前景变换，
+        // 播放器与资源均对齐官方 H.264 Main@Level 6.0；不叠加自定义前景变换，
         // 否则 matte alpha 的发射点会偏离官方轨迹。
         BootregMatteVideoSandwich(
             videoResId = R.raw.c17_anim_of_complete_page,
@@ -3230,7 +3230,7 @@ private fun C17MorphArrowButton(
 
     // 首末页的特殊大箭头按钮改用 COUI 官方 Button：按压缩放、拖拽橡皮筋、面积守恒形变、
     // 官方 press/hover 遮罩与焦点描边全部由官方实现提供（内部 couiTouchMotion），
-    // 不再用 guideInteractive 的近似实现。material=None 关闭材质层，保留官方按压语义，
+    // 不用 guideInteractive 的近似实现。material=None 关闭材质层，保留官方按压语义，
     // 同时避开 COUI 材质 backdrop 采样导致的 RenderThread 自引用环。
     Box(modifier = modifier.fillMaxSize()) {
         Button(
@@ -3356,7 +3356,7 @@ private fun ActivationCapsuleButton(
             alpha.animateTo(1f, tween(200))
         }
     }
-    // v559：按钮主体改用 COUI 官方 Button（官方材质、按压形变、高光与配色），
+    // 按钮主体改用 COUI 官方 Button（官方材质、按压形变、高光与配色），
     // 外层保留原有的入场/位移动画与 visible/enabled 语义，onClick 与调用点零改动。
     Button(
         onClick = onClick,

@@ -3,7 +3,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.xposed.anim
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * v491 建立 / v493 精简：可插拔效果注册表（**空壳**）。
+ * 建立 / 精简：可插拔效果注册表（**空壳**）。
  *
  * 由 [SplashAnimStageConfig.effectId] 查工厂、按阶段构造 [SplashAnimEffect]；
  * 未注册的 id 直接跳过。注册表为空时 [SplashAnimHost.attach] 会因为
@@ -32,7 +32,7 @@ object SplashAnimRegistry {
     fun ids(): Set<String> = factories.keys.toSet()
 
     /**
-     * v493：v492 的 18 个效果实现整体移除 —— 观感未达预期，待重新设计。
+     * 的 18 个效果实现整体移除 —— 观感未达预期，待重新设计。
      *
      * 阶段状态机 / 逐帧驱动 / 宿主层 / 配置模型 / 三处接线点都已就绪，
      * 后续推进只需在这里按 id 注册工厂：
@@ -45,7 +45,7 @@ object SplashAnimRegistry {
      *
      * 两条铁律（别在重做时踩回去）：
      *  ① 效果必须是**叠加式绘制** —— 不截屏、不隐藏原生内容、不改子 View 层级。
-     *     v483 修过的「作用域外显示 hook 过的界面截图」正是截屏式效果踩的坑；
+     *     修过的「作用域外显示 hook 过的界面截图」正是截屏式效果踩的坑；
      *     需要改原生图标属性时，detach 必须完整 restore。
      *  ② effectId 为空串的阶段保持 disabled，系统原生 splash / 退出动画原样回落；
      *     三段全空则整个层都不创建。

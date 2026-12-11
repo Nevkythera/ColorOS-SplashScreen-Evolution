@@ -45,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 「强制显示遮罩」应用名单页（v494）。
+ * 「强制显示遮罩」应用名单页。
  *
  * 交互形态参照 `SplashAcquireScopeActivity`（「阻止应用获取 SplashScreen 界面」）：
  * 独立 Activity、大标题页、应用搜索、右上角「显示系统应用」、勾选置顶、
@@ -197,7 +197,7 @@ private fun ForceShowScopePage(
                 }
             )
         },
-        // v522：COUI 原生菜单项 —— selected 由 COUI 渲染勾选态动效。
+        // COUI 原生菜单项 —— selected 由 COUI 渲染勾选态动效。
         moreMenuItems = listOf(
             io.github.suqi8.coui.kmp.basic.DropdownItem(
                 text = stringResource(R.string.scope_show_system_apps),
@@ -215,7 +215,7 @@ private fun ForceShowScopePage(
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
             ) {
-                // v521：按主题分流 M3E / COUI 17 搜索栏
+                // 按主题分流 M3E / COUI 17 搜索栏
                 ThemedSearchField(
                     query = query,
                     onQueryChange = { query = it },
@@ -253,7 +253,7 @@ private fun ForceShowScopePage(
                         checked = app.packageName in selected,
                         isFirst = index == 0,
                         isLast = index == list.lastIndex,
-                        // v540：勾选置顶重排走连贯位移，不瞬间跳变。
+                        // 勾选置顶重排走连贯位移，不瞬间跳变。
                         modifier = Modifier.animateItem(),
                         onClick = { toggle(app.packageName) }
                     )

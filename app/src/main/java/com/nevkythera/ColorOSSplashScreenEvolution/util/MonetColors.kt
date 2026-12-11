@@ -8,15 +8,14 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * 莫奈（Material You）风格取色器 —— 取代旧的 "HSV 压饱和度" 取色器。
+ * 莫奈（Material You）风格取色器。
  *
- * ## 为什么旧的取色器"很奇怪"
+ * ## 为什么不走 Palette + HSV 硬调
  *
- * 旧实现是 `Palette.getDominantColor()` 拿一个"面积最大的颜色"，然后在 **HSV** 空间硬调：
- * 饱和度强行抬到 0.30（灰度图标凭空造一个色相）、明度夹到 0.45~0.92，
- * 背景再把饱和度压到 0.10~0.22。问题在于 **HSV 是感知不均匀空间**：
- * 同一个 `S=0.18`，在黄色上看着很脏、在蓝色上几乎就是白的。
- * 于是"每个应用取出来的背景都怪怪的、彼此风格不统一"。
+ * 不采用 `Palette.getDominantColor()` 取"面积最大的颜色"再在 **HSV** 空间硬调的做法
+ * （把饱和度强行抬到 0.30 会给灰度图标凭空造一个色相、明度夹到 0.45~0.92、
+ * 背景饱和度压到 0.10~0.22）：**HSV 是感知不均匀空间**，同一个 `S=0.18`
+ * 在黄色上看着很脏、在蓝色上几乎就是白的，各应用取出的背景彼此风格不统一。
  *
  * ## 莫奈真正怎么做的
  *
@@ -244,7 +243,7 @@ object MonetColors {
     }
 
     // =====================================================================
-    // 2b. 锁屏键盘用的 tonal 角色（v403）
+    // 2b. 锁屏键盘用的 tonal 角色
     // =====================================================================
     //
     // 这些角色**不读系统 dynamicColorScheme**——那套是「莫奈强调色」（运行时
@@ -277,7 +276,7 @@ object MonetColors {
         tonalFromSeed(seed, dark, 30.0, 80.0, 4.0)
 
     /**
-     * v424：error 角色（图案错误 / 密码指示器错误态）——M3E 规范 error
+     * error 角色（图案错误 / 密码指示器错误态）——M3E 规范 error
      * 调色板：**固定色相 25°**（与种子色无关，错误必须是"那个红"），
      * tone 40（浅）/ 80（暗），C* 60。
      */
@@ -285,14 +284,14 @@ object MonetColors {
         if (dark) lchToArgb(80.0, 48.0, 25.0) else lchToArgb(40.0, 60.0, 25.0)
 
     /**
-     * v424：outline 角色（图案空点环 / 分隔线）——M3E outline：tone 50（浅）/
+     * outline 角色（图案空点环 / 分隔线）——M3E outline：tone 50（浅）/
      * 60（暗），低彩度 C* 8，随种子色相微偏，保持与整体 Monet 调子一致。
      */
     fun outlineFromSeed(seed: Int, dark: Boolean): Int =
         tonalFromSeed(seed, dark, 50.0, 60.0, 8.0)
 
     /**
-     * v424：success 角色（图案正确 / 指纹匹配）——M3E 无 success 角色，
+     * success 角色（图案正确 / 指纹匹配）——M3E 无 success 角色，
      * 取 tertiary 思路：种子色相 +120°，tone 40（浅）/ 80（暗），C* 48。
      */
     fun successFromSeed(seed: Int, dark: Boolean): Int {
@@ -301,7 +300,7 @@ object MonetColors {
     }
 
     /**
-     * v412：primary（种子色派生的**有彩**角色）：tone 30 / 75，C* 56。
+     * primary（种子色派生的**有彩**角色）：tone 30 / 75，C* 56。
      *
      * 一路试过来：
      *   · on-surface（tone 10 / 95，C* 4）→ 彩度压到 4，看着就是纯黑纯白，
@@ -315,7 +314,7 @@ object MonetColors {
         tonalFromSeed(seed, dark, 30.0, 75.0, 56.0)
 
     /**
-     * v412：把系统给的 primary 按上面的 tone 重新定调。
+     * 把系统给的 primary 按上面的 tone 重新定调。
      * 保住系统那套的**色相**（这才是"取色"的来源），只把亮度和彩度
      * 按我们自己的标准重算——不然拿到的是 ColorOS 那版偏淡的 primary。
      */
@@ -343,7 +342,7 @@ object MonetColors {
         return ((Math.toDegrees(kotlin.math.atan2(lab[2], lab[1]).toDouble())) + 360.0) % 360.0
     }
 
-    /** v427：取颜色的 CIELCh 彩度 C*（感知饱和度），供跨亮度复用同源彩度。 */
+    /** 取颜色的 CIELCh 彩度 C*（感知饱和度），供跨亮度复用同源彩度。 */
     fun chromaOf(argb: Int): Double {
         val lab = argbToLab(argb)
         return kotlin.math.hypot(lab[1], lab[2])

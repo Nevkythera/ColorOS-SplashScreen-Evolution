@@ -33,7 +33,7 @@ class SplashParticleView(
 
     /**
      * GPU 硬件位图副本：源截图一次性拷贝到 GPU 显存，之后每帧的 drawBitmap 变成 GPU 纹理采样，
-     * 几乎不再走 CPU 拷贝，缓解逐粒子（最多 2.4 万次/帧）绘制掉帧。转换失败则回退 null，
+     * 几乎不走 CPU 拷贝，缓解逐粒子（最多 2.4 万次/帧）绘制掉帧。转换失败则回退 null，
      * 走原 source。注意：硬件位图无法 getPixels，故 [buildParticles] 仍读原始 source。
      */
     private val gpuSource: Bitmap? = runCatching {
@@ -146,7 +146,7 @@ class SplashParticleView(
                     } else {
                         0f
                     }
-                    // 单个粒子的运动时长 = 「粒子速度」设置（毫秒），不再被扫描时长截断
+                    // 单个粒子的运动时长 = 「粒子速度」设置（毫秒），不被扫描时长截断
                     val life = lifeCapMs.coerceAtLeast(1f)
 
                     xs[n] = gx.toFloat()
@@ -251,7 +251,7 @@ class SplashParticleView(
             val f = raw
             val x = x0[i] + (x0[i] - centerX) / centerX * tx[i] * f
             val y = y0[i] + (y0[i] - centerY) / centerY * ty[i] * f - (f * vY[i]) * (f * vY[i])
-            // 飞出屏幕后立即销毁（不再绘制），省掉无意义的绘制开销
+            // 飞出屏幕后立即销毁（不绘制），省掉无意义的绘制开销
             if (x < 0f || y < 0f || x > w || y > h) continue
             val r = (r0[i] * (1f - f)).coerceAtLeast(0.5f)
             val a = alpha0[i] * min(1.2f - f, 1f)

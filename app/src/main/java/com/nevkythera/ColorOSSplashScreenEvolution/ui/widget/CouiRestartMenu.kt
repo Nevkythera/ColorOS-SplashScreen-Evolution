@@ -31,9 +31,9 @@ private const val STAGE_MENU_EXITING = 3
 private const val STAGE_CONFIRM_EXITING = 4
 
 /**
- * COUI 17 专用重启菜单（v536）。
+ * COUI 17 专用重启菜单。
  *
- * 全程用 COUI **原生对话框**，不再自绘列表按钮：
+ * 全程用 COUI **原生对话框**（不自绘列表按钮）：
  *  - 「选项」阶段：[OverlayListDialog]（= COUI `setItems` 列表对话框）。每行是全宽
  *    secondary 胶囊按钮，官方 `CellPaddingEdge` 左右边距 + `StackedButtonMinHeight`
  *    行高，纯文字不带图标；

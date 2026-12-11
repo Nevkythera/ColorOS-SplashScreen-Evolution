@@ -14,7 +14,7 @@ import io.github.suqi8.coui.kmp.blur.BlurDefaults
  *
  * 这张配方是 foreground blur 能同时做到「文字可见 + 强染色」的关键：
  * 三条 blend 依次叠加 ColorBurn / LinearLight / Lab，把采样到的背景色
- * 压暗、提亮再映射成高饱和的 logo 色。v530 只用了裸 `BlendMode.DstIn`
+ * 压暗、提亮再映射成高饱和的 logo 色。只用了裸 `BlendMode.DstIn`
  * 而没有这张配方，结果镂空出的模糊层接近全透明 —— 标题才「完全不显示」。
  */
 @Composable

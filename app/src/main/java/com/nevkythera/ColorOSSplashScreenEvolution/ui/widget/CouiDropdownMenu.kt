@@ -9,14 +9,14 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 
 /**
- * COUI 17 原生下拉菜单（v523 崩溃修复版）。
+ * COUI 17 原生下拉菜单。
  *
- * v522 用 COUI `WindowListPopup` 作为 popup host，但它是窗口级组件、内部强制切换
+ * 用 COUI `WindowListPopup` 作为 popup host，但它是窗口级组件、内部强制切换
  * `WindowNavigationEventScope`（navigationevent dispatcher），并且被放在 top bar 的
  * actions row 里（违反 COUI 官方「popup 必须与触发按钮共享 Box」规则）—— 在真机上
  * 调用即崩溃。
  *
- * v523：popup host 换成稳定的标准 Compose `Popup`（只负责定位/关闭），菜单内容全部
+ * popup host 换成稳定的标准 Compose `Popup`（只负责定位/关闭），菜单内容全部
  * 用 COUI 官方的纯内容组件 `ListPopupColumn` + `DropdownImpl` + `Card`（这三者都不
  * 依赖 navigationevent，已在 DEX 中确认）—— 行按压态、勾选态动效、squircle 卡片
  * 外壳与 COUI 排版全部保留。模糊背板因跨 window 无法采样页面内容而退化为不透明，

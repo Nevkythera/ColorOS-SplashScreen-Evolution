@@ -9,7 +9,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * GitHub 正式版更新检测（v538 起）。
+ * GitHub 正式版更新检测。
  *
  * 参考 NevBuddy-wear 的精简范式：**零第三方网络/JSON 依赖**
  * （[HttpURLConnection] + [org.json]），只走 GitHub 公开 API，前台/下载均在调用方的 IO 协程。
@@ -92,7 +92,7 @@ internal object AppUpdate {
     }
 
     /**
-     * 读取**当前版本**的 Release 更新说明（v547）。
+     * 读取**当前版本**的 Release 更新说明。
      *
      * 检查更新页刚进入时还没有「新版本」Release 可展示，这里按 versionName
      * 请求 `releases/tags/v<当前版本>` 的 body，作为「更新内容」默认内容；
@@ -107,8 +107,8 @@ internal object AppUpdate {
         )
         val root = JSONObject(raw)
         if (root.optBoolean("draft") || root.optBoolean("prerelease")) return ""
-        // v548：原样返回 body；空说明交给 UI 统一显示「获取失败」文案，
-        // 不再在这里塞占位串，避免与网络失败两条路径出现两套文案。
+        // 原样返回 body；空说明交给 UI 统一显示「获取失败」文案，
+        // 不在这里塞占位串，避免与网络失败两条路径出现两套文案。
         return root.optString("body").trim()
     }
 

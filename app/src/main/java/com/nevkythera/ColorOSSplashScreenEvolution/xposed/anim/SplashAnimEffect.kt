@@ -3,7 +3,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.xposed.anim
 import android.widget.FrameLayout
 
 /**
- * v491：可插拔的自定义动画效果契约。
+ * 可插拔的自定义动画效果契约。
  *
  * 一个效果只声明自己关心哪些阶段（[phases]），其余阶段的帧不会分发给它，
  * 空闲开销为零。所有回调都运行在 SystemUI 主线程，且被 Host 的 runCatching

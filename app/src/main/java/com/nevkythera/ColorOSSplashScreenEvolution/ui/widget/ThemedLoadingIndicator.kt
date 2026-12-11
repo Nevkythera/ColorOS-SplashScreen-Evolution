@@ -17,7 +17,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import io.github.suqi8.coui.kmp.basic.CompProgressIndicator
 
 /**
- * 应用列表加载指示器（v524 按主题分流）。
+ * 应用列表加载指示器。
  *
  * - COUI：COUI 官方 [CompProgressIndicator]（ColorOS 17 旋转环 + 阻尼动画）；
  * - M3E：保留原 M3E [LoadingIndicator]。
@@ -35,13 +35,13 @@ fun ThemedLoadingIndicator(modifier: Modifier = Modifier) {
 private val M3eLoadingBarHeight = 8.dp
 
 /**
- * v544：检查更新页专用的 **M3E 变形加载条**。
+ * 检查更新页专用的 **M3E 变形加载条**。
  *
  * 底层直接走 Material 3 Expressive 的 [LinearWavyProgressIndicator]：
  * - [progress] 为 null：不确定态（检测更新中），波浪往返；
  * - [progress] 非 null：确定态（下载中），按 0..1 推进并保留波浪形变。
  *
- * v544：确定态进度经弹簧缓动后再喂给组件，避免分块下载回调导致进度条跳跃。
+ * 确定态进度经弹簧缓动后再喂给组件，避免分块下载回调导致进度条跳跃。
  * 只用于 M3E 主题；COUI 的下载进度仍走 `CouiButton` 背后的自绘色块条。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -56,7 +56,7 @@ fun M3eMorphLoadingBar(
     val indicatorColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
 
-    // v544：确定态进度走弹簧缓动；不确定态不需要。
+    // 确定态进度走弹簧缓动；不确定态不需要。
     val animatedProgress by animateFloatAsState(
         targetValue = (progress ?: 0f).coerceIn(0f, 1f),
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),

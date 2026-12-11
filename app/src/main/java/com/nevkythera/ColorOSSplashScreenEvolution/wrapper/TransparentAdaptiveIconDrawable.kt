@@ -21,11 +21,11 @@ import android.graphics.drawable.Drawable
  * 原项目用 YukiHookAPI 反射访问 AdaptiveIconDrawable 的私有字段，
  * 这里改用标准 Java 反射。
  *
- * ## v242 修复：异形 / 不规则图标「强制放大 + 圆角裁切框 + 黑块」
+ * ## 修复：异形 / 不规则图标「强制放大 + 圆角裁切框 + 黑块」
  *
  * 主题商店的异形图标（不规则轮廓、四周透明）走的是"整张图就是形状"的模型，
- * 而 AdaptiveIconDrawable 走的是"外框里装内容"的模型。旧实现把前景**拉伸填满
- * 整个外框**（`setBounds(0,0,w,h)`），于是：
+ * 而 AdaptiveIconDrawable 走的是"外框里装内容"的模型，不能把前景**拉伸填满
+ * 整个外框**（`setBounds(0,0,w,h)`），否则：
  *
  *   · **强制放大** —— 图标被拉到和外框等大，比系统原生尺寸明显大一圈；
  *   · **变形** —— 非正方形的前景被非等比拉伸，轮廓走样；
@@ -36,9 +36,9 @@ import android.graphics.drawable.Drawable
  *     尺寸不对的位图拉伸铺满，边缘像素被 clamp 出来、未清干净的残留像素
  *     直接显形。
  *
- * 现在改为：
+ * 当前做法：
  *   1. 内容盒 = `min(w,h) * contentScale`（`contentScale` 取系统自己算出的
- *      归一化比例），**与系统原生尺寸一致**，不再放大；
+ *      归一化比例），**与系统原生尺寸一致**，不放大；
  *   2. 前景在内容盒内 **FIT_CENTER 等比居中**，绝不拉伸；
  *   3. `mLayersBitmap` **尺寸必须与 bounds 严格一致**，不符就重建；
  *   4. 拿不到图层位图（ROM 改了字段名）时直接把前景画到画布，绝不空白。

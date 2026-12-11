@@ -8,11 +8,11 @@ import android.util.Log
  *
  * 所有命令都经 `su -c` 下发（与 [RootManagerDetector] 同一套机制）。
  *
- * **不要**再用 `File("/system/bin/su").exists()` 这类路径探测判断有没有 root：
+ * **不要**用 `File("/system/bin/su").exists()` 这类路径探测判断有没有 root：
  * Magisk 的 su 是运行时挂载进 mount namespace 的，KernelSU 的在
  * `/data/adb/ksu/bin`，APatch 的在 `/data/adb/ap` —— 这些在普通应用进程里
- * 常常根本看不到。旧实现就因此被判成“没有 root”，静默回落到普通 `sh`，
- * 命令全被拒绝，而函数照样返回 true：用户看到“已重启”，实际什么都没发生。
+ * 常常根本看不到，据此判断会把有 root 的设备误判成"没有 root"并静默回落到
+ * 普通 `sh`，命令全被拒绝，而函数照样返回 true：用户看到"已重启"，实际什么都没发生。
  */
 object SystemUiRestarter {
 
@@ -77,7 +77,7 @@ object SystemUiRestarter {
      *
      * 桌面是常驻进程：杀掉的瞬间系统会把它重新拉起，用户侧观感是
      * 「桌面闪一下、回到默认桌屏页」，设置随即生效。仅对 launcher 进程内
-     * 生效的 hook（如 v283 锁屏进入桌面动画）必须用这个入口重启。
+     * 生效的 hook（如 锁屏进入桌面动画）必须用这个入口重启。
      *
      * @return true 表示确认杀到了桌面进程；false 表示没有 root、或命令都没生效。
      */

@@ -26,7 +26,7 @@ import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * v531：ColorOS 17 / miuix OS3 官方「背景特效」——混色流光背景。
+ * ColorOS 17 / miuix OS3 官方「背景特效」——混色流光背景。
  *
  * 端口自 SukiSU-Nova 管理器的 `ui/component/miuix/effect`（其本身标注
  * "Mirrored from compose-miuix-ui example"），即 COUI/miuix 官方默认实现：
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * - [Os3BgConfig] 保存官方默认的颜色/坐标/动画参数（手机浅色/深色两套）；
  * - 用 COUI 的 [RuntimeShader] + [asBrush] 生成 brush，逐帧推流 uAnimTime 动画。
  *
- * 与 v529/v530 手写 Canvas 的近似实现相比，这是官方默认参数，颜色更饱满、
+ * 与 /手写 Canvas 的近似实现相比，这是官方默认参数，颜色更饱满、
  * 混色更自然，解决用户反馈的「太淡 + 颜色单一」。
  */
 @Composable

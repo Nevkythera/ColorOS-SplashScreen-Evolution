@@ -165,7 +165,7 @@ private fun BackgroundPageContent(
     }
 
     if (showLightPicker) {
-        // v263：`allowAlpha = false` —— 这是「自定义颜色」替换启动遮罩背景的模式
+        // `allowAlpha = false` —— 这是「自定义颜色」替换启动遮罩背景的模式
         // （[CseConfig.changeBgColorType] == 3），背景是纯色填充，alpha 位不参与
         // 消费，透明度和「染色浓度 / 颜色模式」是两套语义，留着只会误导。
         ColorPickDialog(
@@ -182,7 +182,7 @@ private fun BackgroundPageContent(
         )
     }
     if (showDarkPicker) {
-        // v263：同上 —— 暗色自定义背景同为纯色填充，去除透明度。
+        // 同上 —— 暗色自定义背景同为纯色填充，去除透明度。
         ColorPickDialog(
             title = stringResource(R.string.set_custom_bg_color_dark),
             initialColor = parseColorOrBlack(config.customBgColorNight),

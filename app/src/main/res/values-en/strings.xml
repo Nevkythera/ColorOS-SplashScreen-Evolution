@@ -569,8 +569,9 @@
     <string name="per_app_bg_status_custom">Custom</string>
     <string name="per_app_bg_reset_done">Restored to default</string>
     <string name="per_app_bg_scope_title">Per-app background</string>
-    <string name="per_app_bg_view_image">Tap to view image</string>
-    <string name="per_app_bg_view_failed">Cannot open image viewer</string>
+    <string name="per_app_bg_view_image">Tap the image above to view</string>
+    <string name="per_app_bg_viewer_title">Image viewer · %1$s</string>
+    <string name="per_app_bg_view_failed">Cannot display this image</string>
     <string name="per_app_bg_replace">Replace background</string>
     <string name="per_app_bg_remove">Remove background</string>
     <string name="per_app_bg_configured">Customized</string>

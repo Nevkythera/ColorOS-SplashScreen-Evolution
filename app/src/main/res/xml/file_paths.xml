@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    应用内文件共享路径：更新检测安装包与单应用背景媒体，
-    通过 FileProvider 临时授权给系统安装器 / 图片查看器读取。
+    应用内文件共享路径：更新检测安装包通过 FileProvider 临时授权给系统安装器读取。
 -->
 <paths>
     <files-path name="updates" path="updates/" />
-    <files-path name="per_app_bg" path="per_app_bg/" />
 </paths>

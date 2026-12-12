@@ -19,16 +19,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +44,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -53,13 +60,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
@@ -167,6 +180,8 @@ private fun PerAppBgScopePage(
     var pickBusy by remember { mutableStateOf(false) }
     // 当前打开详情对话框的包名；null 表示未打开。
     var detailPkg by remember { mutableStateOf<String?>(null) }
+    // 当前全屏查看图片的应用包名；null 表示查看浮层未显示。
+    var viewingPkg by remember { mutableStateOf<String?>(null) }
     // 「全部恢复默认」二次确认对话框。
     var confirmResetAll by remember { mutableStateOf(false) }
 
@@ -425,6 +440,7 @@ private fun PerAppBgScopePage(
                 detailPkg = null
                 remove(pkg)
             },
+            onViewImage = { viewingPkg = pkg },
             onConfirmAlpha = { alpha ->
                 detailPkg = null
                 setAlpha(pkg, alpha)
@@ -450,13 +466,26 @@ private fun PerAppBgScopePage(
             }
         ) {}
     }
+
+    // 单应用背景全屏查看浮层：脱离详情对话框，直接覆盖在当前 Activity 之上。
+    val viewerPkg = viewingPkg
+    if (viewerPkg != null) {
+        val viewerLabel = filteredApps?.firstOrNull { it.packageName == viewerPkg }?.label
+            ?: viewerPkg
+        PerAppBgImageViewerOverlay(
+            title = viewerLabel,
+            pkg = viewerPkg,
+            metaJson = config.perAppBgMeta,
+            onDismiss = { viewingPkg = null }
+        )
+    }
 }
 
 /**
  * 单应用背景详情对话框。
  *
- * - 已配置：顶部显示缩略图与全屏查看入口，中部是不透明度调节，再下方是
- *   「选取图片 / 清空选择」分段按钮；
+ * - 已配置：顶部缩略图可点击打开全屏查看浮层，下方文字仅作提示；
+ *   中部是不透明度调节，再下方是「选取图片 / 清空选择」分段按钮；
  * - 未配置：显示「未选取任何图片」提示 + 选取图片按钮。
  * 选图期间保持对话框状态，裁切完成后直接刷新为本应用的新媒体；底部只保留「确定」。
  * 两套主题分别走 COUI 原生按钮 / 滑块与 M3E 组件。
@@ -470,6 +499,7 @@ private fun PerAppBgDetailDialog(
     onDismiss: () -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onViewImage: () -> Unit,
     onConfirmAlpha: (Int) -> Unit
 ) {
     val initialAlpha = remember(pkg, metaJson) { readPerAppAlpha(metaJson, pkg) }
@@ -502,11 +532,10 @@ private fun PerAppBgDetailDialog(
                             modifier = Modifier
                                 .padding(top = 4.dp)
                                 .size(width = 220.dp, height = 120.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(12.dp)),
+                            onClick = onViewImage
                         )
-                        ThemedViewImageText(
-                            onClick = { openPerAppBackground(context, pkg, metaJson) }
-                        )
+                        ThemedViewImageText()
                     }
                     ThemedAlphaSlider(
                         value = alpha,
@@ -577,26 +606,22 @@ private fun ThemedAlphaSlider(value: Float, onValueChange: (Float) -> Unit) {
     }
 }
 
-/** 缩略图下方的全屏查看入口，双主题分流。 */
+/** 缩略图下方的查看提示，仅作说明；点击缩略图才打开全屏查看浮层。 */
 @Composable
-private fun ThemedViewImageText(onClick: () -> Unit) {
+private fun ThemedViewImageText() {
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         CouiText(
             text = stringResource(R.string.per_app_bg_view_image),
             color = COUITheme.colorScheme.labelSecondary,
             style = COUITheme.textStyles.bodyS,
-            modifier = Modifier
-                .padding(top = 4.dp, bottom = 12.dp)
-                .clickable(onClick = onClick)
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
     } else {
         Text(
             text = stringResource(R.string.per_app_bg_view_image),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(top = 4.dp, bottom = 12.dp)
-                .clickable(onClick = onClick)
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
     }
 }
@@ -626,9 +651,11 @@ private fun ThemedImageActionSegment(onPick: () -> Unit, onClear: () -> Unit) {
         } else {
             Button(
                 onClick = onPick,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)),
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(
+                    topStart = 20.dp, bottomStart = 20.dp,
+                    topEnd = 0.dp, bottomEnd = 0.dp
+                ),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -636,12 +663,13 @@ private fun ThemedImageActionSegment(onPick: () -> Unit, onClear: () -> Unit) {
             ) {
                 Text(stringResource(R.string.per_app_bg_pick))
             }
-            Spacer(Modifier.width(2.dp))
             Button(
                 onClick = onClear,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)),
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(
+                    topStart = 0.dp, bottomStart = 0.dp,
+                    topEnd = 20.dp, bottomEnd = 20.dp
+                ),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -673,15 +701,47 @@ private fun PerAppBgThumbnail(
     context: Context,
     pkg: String,
     metaJson: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
+    val bmp = rememberPerAppBitmap(context, pkg, metaJson)
+    Box(
+        modifier = modifier
+            .background(
+                if (LocalAppUiStyle.current == AppUiStyle.COUI)
+                    COUITheme.colorScheme.surfaceContainerHighest
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.image),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(40.dp)
+            )
+        }
+    }
+}
+
+/** 在 IO 线程缓存单应用背景的首帧位图，详情页与全屏查看浮层共用。 */
+@Composable
+private fun rememberPerAppBitmap(context: Context, pkg: String, metaJson: String): Bitmap? {
     var bitmap by remember(pkg, metaJson) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(pkg, metaJson) {
         bitmap = withContext(Dispatchers.IO) {
             val file = SplashImageStore.perAppImageFile(context, pkg)
             if (!file.exists()) return@withContext null
-            val kind = runCatching { JSONObject(metaJson).optJSONObject(pkg)?.optString("k") }
-                .getOrDefault(null)
+            val kind = readPerAppKind(metaJson, pkg)
             val fromVideo = { path: String ->
                 val retriever = MediaMetadataRetriever()
                 try {
@@ -703,29 +763,120 @@ private fun PerAppBgThumbnail(
             }.getOrNull()
         }
     }
-    val bmp = bitmap
-    Box(
-        modifier = modifier.background(
-            if (LocalAppUiStyle.current == AppUiStyle.COUI)
-                COUITheme.colorScheme.surfaceContainerHighest
-            else MaterialTheme.colorScheme.surfaceVariant
-        ),
-        contentAlignment = Alignment.Center
+    return bitmap
+}
+
+/**
+ * 单应用背景全屏查看浮层：直接在当前 Activity 上覆盖，不拉起外部 Activity。
+ * COUI / M3E 各自的顶栏底色、文字与关闭按钮配色，手势缩放与双击复位共用。
+ */
+@Composable
+private fun PerAppBgImageViewerOverlay(
+    title: String,
+    pkg: String,
+    metaJson: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val bitmap = rememberPerAppBitmap(context, pkg, metaJson)
+    var scale by remember(pkg) { mutableStateOf(1f) }
+    var offset by remember(pkg) { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(pkg) {
+        scale = 1f
+        offset = Offset.Zero
+    }
+
+    val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+    val barColor = if (isCoui) {
+        COUITheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+    }
+    val contentColor = if (isCoui) {
+        COUITheme.colorScheme.labelPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        )
     ) {
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            androidx.compose.material3.Icon(
-                painter = painterResource(R.drawable.image),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp)
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF08090B))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(pkg) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val next = (scale * zoom).coerceIn(1f, 6f)
+                                scale = next
+                                val maxX = size.width * (next - 1f) / 2f
+                                val maxY = size.height * (next - 1f) / 2f
+                                offset = Offset(
+                                    (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
+                            }
+                        }
+                        .pointerInput(pkg) {
+                            detectTapGestures(onDoubleTap = {
+                                scale = 1f
+                                offset = Offset.Zero
+                            })
+                        }
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.per_app_bg_view_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentColor
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(barColor)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.close),
+                        contentDescription = stringResource(R.string.dialog_cancel),
+                        tint = contentColor
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.per_app_bg_viewer_title, title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -768,33 +919,7 @@ private fun removePerAppMeta(json: String, pkg: String): String {
     return root.toString()
 }
 
-/** 用系统查看器全屏查看已配置的单应用背景媒体。 */
-private fun openPerAppBackground(context: Context, pkg: String, metaJson: String) {
-    val file = SplashImageStore.perAppImageFile(context, pkg)
-    if (!file.exists()) {
-        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
-        return
-    }
-    val mime = when (readPerAppKind(metaJson, pkg)) {
-        SplashMedia.KIND_GIF -> "image/gif"
-        SplashMedia.KIND_VIDEO -> "video/*"
-        else -> "image/*"
-    }
-    val uri = runCatching {
-        FileProvider.getUriForFile(context, "${context.packageName}.updatefiles", file)
-    }.getOrElse {
-        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
-        return
-    }
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, mime)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { context.startActivity(intent) }.onFailure {
-        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
-    }
-}
-
-/** 读取单应用背景媒体类型，供系统查看器选择 MIME。 */
+/** 读取单应用背景媒体类型，供首帧解码分流。 */
 private fun readPerAppKind(metaJson: String, pkg: String): String =
     runCatching { JSONObject(metaJson).optJSONObject(pkg)?.optString("k").orEmpty() }
         .getOrDefault("")

@@ -601,6 +601,14 @@ class CoSSplashModule : XposedModule() {
         @Volatile
         var DRAW_ROUND_CORNER = false
 
+        /** 图标圆角程度（0~100，100 = 正圆）。 */
+        @Volatile
+        var ROUND_CORNER_RATE = 25
+
+        /** 圆角方式：0=普通圆角（圆弧），1=G2 连续圆角（squircle）。 */
+        @Volatile
+        var ROUND_CORNER_MODE = 0
+
         @Volatile
         var ICON_SCALE = 100   // 图标大小百分比（100 = 原始大小）
 
@@ -854,6 +862,8 @@ class CoSSplashModule : XposedModule() {
 
         const val KEY_DISABLE_PREVIEW = "disable_preview"
         const val KEY_DRAW_ROUND_CORNER = "draw_round_corner"
+        const val KEY_ROUND_CORNER_RATE = "round_corner_rate"
+        const val KEY_ROUND_CORNER_MODE = "round_corner_mode"
         const val KEY_SHRINK_ICON = "shrink_icon"
         const val KEY_ICON_SCALE = "icon_scale"
         const val KEY_REPLACE_ICON = "replace_icon"
@@ -1906,8 +1916,8 @@ class CoSSplashModule : XposedModule() {
     @Volatile
     private var mTmpAttrsInstance: Any? = null
 
-    /** 图标圆角程度（百分比，0~100）。沿用 RestoreSplashScreen 的 dev 默认值 25。 */
-    private val iconRoundCornerRate: Int = 25
+    // 图标圆角程度/方式已移到 companion 的 ROUND_CORNER_RATE / ROUND_CORNER_MODE，
+    // 由 refreshConfigSilently 从远端配置读取（0~100 / 0=普通 1=G2）。
 
     /** 图标处理去重标记：阻止 getIconExt 4 参 → 6 参的级联重复处理。 */
     private val iconProcessing = ThreadLocal<Boolean>()
@@ -2229,6 +2239,8 @@ class CoSSplashModule : XposedModule() {
             //（companion 初始化），逐 splash 的修正只在 extractCurrentPackageName 做。
             DISABLE_PREVIEW = prefs.getBoolean(KEY_DISABLE_PREVIEW, false)
             DRAW_ROUND_CORNER = prefs.getBoolean(KEY_DRAW_ROUND_CORNER, false)
+            ROUND_CORNER_RATE = prefs.getInt(KEY_ROUND_CORNER_RATE, 25).coerceIn(0, 100)
+            ROUND_CORNER_MODE = prefs.getInt(KEY_ROUND_CORNER_MODE, 0).coerceIn(0, 1)
             //   老配置只有「缩小图标」两态开关；开启时近似映射成 67%（/1.5）。
             val legacyShrink = prefs.getInt(KEY_SHRINK_ICON, 0)
             ICON_SCALE = prefs.getInt(KEY_ICON_SCALE, if (legacyShrink == 2) 67 else 100)
@@ -7125,6 +7137,91 @@ class CoSSplashModule : XposedModule() {
         return false
     }
 
+    /**
+     * G2 连续圆角（squircle）矩形路径。
+     *
+     * ① 优先用 ColorOS 官方 `OplusPathAdapter.addSmoothRoundRect`（SystemUI 进程
+     *    自带，真 G2 连续曲率，与系统弹窗/卡片同一套），weight 沿用系统默认 2.5；
+     * ② 反射失败（非 ColorOS 或 ROM 改类名）时降级为超椭圆 n=4 逐点采样，
+     *    曲率同样连续，只是没有官方那套精确控制点。
+     */
+    private fun g2RoundRectPath(
+        l: Float, t: Float, r: Float, b: Float, rad: Float
+    ): android.graphics.Path {
+        val path = android.graphics.Path()
+        val rect = android.graphics.RectF(l, t, r, b)
+        val applied = runCatching {
+            val cls = Class.forName("com.oplus.graphics.OplusPathAdapter")
+            val adapter = cls.getConstructor(
+                android.graphics.Path::class.java, Int::class.javaPrimitiveType
+            ).newInstance(path, 1)
+            val dir = android.graphics.Path.Direction::class.java
+            val byRect = runCatching {
+                cls.getMethod(
+                    "addSmoothRoundRect", android.graphics.RectF::class.java,
+                    Float::class.javaPrimitiveType, Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType, dir
+                )
+            }.getOrNull()
+            if (byRect != null) {
+                byRect.invoke(adapter, rect, rad, rad, 2.5f, android.graphics.Path.Direction.CCW)
+            } else {
+                cls.getMethod(
+                    "addSmoothRoundRect",
+                    Float::class.javaPrimitiveType, Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType, Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType, Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType, Float::class.javaPrimitiveType, dir
+                ).invoke(adapter, l, t, r, b, rad, rad, 2.5f, android.graphics.Path.Direction.CCW)
+            }
+        }.isSuccess
+        if (applied) return path
+
+        // ② 超椭圆 n=4 采样（|x|^4 + |y|^4 = 1 的圆角版），指数 e = 2/n = 0.5。
+        path.reset()
+        if (rad <= 0f) {
+            path.addRect(rect, android.graphics.Path.Direction.CW)
+            return path
+        }
+        val rr = rad.coerceAtMost(minOf(r - l, b - t) / 2f)
+        val e = 0.5
+        val steps = 16
+        val hp = Math.PI / 2.0
+        fun sx(th: Double): Float {
+            val c = Math.cos(th)
+            val v = Math.pow(Math.abs(c), e).toFloat()
+            return if (c < 0) -v else v
+        }
+        fun sy(th: Double): Float {
+            val s = Math.sin(th)
+            val v = Math.pow(Math.abs(s), e).toFloat()
+            return if (s < 0) -v else v
+        }
+        path.moveTo(l + rr, t)
+        path.lineTo(r - rr, t)
+        for (i in 0..steps) { // 右上 θ: π/2 → 0
+            val th = hp - hp * i / steps
+            path.lineTo((r - rr) + rr * sx(th), (t + rr) + rr * sy(th))
+        }
+        path.lineTo(r, b - rr)
+        for (i in 0..steps) { // 右下 θ: 0 → π/2
+            val th = hp * i / steps
+            path.lineTo((r - rr) + rr * sx(th), (b - rr) + rr * sy(th))
+        }
+        path.lineTo(l + rr, b)
+        for (i in 0..steps) { // 左下 θ: π/2 → π
+            val th = hp + hp * i / steps
+            path.lineTo((l + rr) + rr * sx(th), (b - rr) + rr * sy(th))
+        }
+        path.lineTo(l, t + rr)
+        for (i in 0..steps) { // 左上 θ: π → 3π/2
+            val th = Math.PI + hp * i / steps
+            path.lineTo((l + rr) + rr * sx(th), (t + rr) + rr * sy(th))
+        }
+        path.close()
+        return path
+    }
+
     private fun drawIconRoundCorner(
         cl: ClassLoader,
         splashScreenView: Any?
@@ -7191,23 +7288,53 @@ class CoSSplashModule : XposedModule() {
                 return
             }
 
-            val cornerRate = iconRoundCornerRate / 100f
+            val rate = ROUND_CORNER_RATE.coerceIn(0, 100) / 100f
+            val mode = ROUND_CORNER_MODE.coerceIn(0, 1)
+            //   rate=0 时无需裁剪（直角矩形），直接撤掉已有的 outline 避免残留圆角。
+            if (rate <= 0f) {
+                iconView.outlineProvider = null
+                iconView.clipToOutline = false
+                cseLog(
+                    Log.INFO, TAG,
+                    "event=hook_hit id=draw_icon_round_corner decision=no_round rate=0"
+                )
+                return
+            }
             iconView.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
                     val border = dp2px(appContext, 1.5f)
                     val w = (view.width - border * 2).coerceAtLeast(0)
                     val h = (view.height - border * 2).coerceAtLeast(0)
-                    //   半径按 **View 实际尺寸**（而非系统 iconSize）计算：
-                    //   图标被缩放时 View 尺寸 ≠ iconSize，用 iconSize 会让圆角
-                    //   与实际矩形比例失衡，裁切边框更加明显。
-                    val radius = minOf(w, h) * cornerRate
-                    outline.setRoundRect(border, border, border + w, border + h, radius)
+                    if (w == 0 || h == 0) {
+                        outline.setEmpty()
+                        return
+                    }
+                    //   半径按 **View 实际尺寸**（而非系统 iconSize）计算：图标被缩放时
+                    //   View 尺寸 ≠ iconSize，用 iconSize 会让圆角与实际矩形比例失衡。
+                    //   上限取短边的一半：rate=100% → 正圆；旧版用 min*rate 会在
+                    //   rate>50% 后被系统 clamp 饱和，导致 50~100% 视觉上毫无差别。
+                    val radius = minOf(w, h) / 2f * rate
+                    if (mode == 1) {
+                        // G2 连续圆角：squircle 路径（曲率连续），clipToOutline 走 path。
+                        val gp = g2RoundRectPath(
+                            border.toFloat(), border.toFloat(),
+                            (border + w).toFloat(), (border + h).toFloat(), radius
+                        )
+                        runCatching { outline.setPath(gp) }.onFailure {
+                            // 某些 ROM 的 Outline 不接受 path，回退普通圆角。
+                            outline.setRoundRect(border, border, border + w, border + h, radius)
+                        }
+                    } else {
+                        // 普通圆角：圆弧，直线交界处曲率突变。
+                        outline.setRoundRect(border, border, border + w, border + h, radius)
+                    }
                 }
             }
             iconView.clipToOutline = true
             cseLog(
                 Log.INFO, TAG,
-                "event=hook_hit id=draw_icon_round_corner iconSize=$iconSize rate=$cornerRate"
+                "event=hook_hit id=draw_icon_round_corner iconSize=$iconSize " +
+                    "rate=$rate mode=${if (mode == 1) "g2" else "normal"}"
             )
         }.onFailure {
             log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner", it)

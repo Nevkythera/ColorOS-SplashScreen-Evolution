@@ -22,9 +22,10 @@ import kotlin.math.roundToInt
  * 搬运「绘制图标圆角 / 缩小图标 / 忽略应用SplashScreen动画 / 替换图标获取方式」
  * 的配置入口（两个图标开关在 hook 层解耦、各归各的接线，见 CoSSplashModule）。
  *
- * 「替换图标获取方式」是「忽略应用SplashScreen动画」的**子开关** —— 只有上层
- * 打开时才展开显示（[SplicedColumnGroup] 的 visible → AnimatedVisibility 展开动画），
- * 上层关闭时该项隐藏且功能一并不生效（hook 层用 REPLACE_ICON && DISABLE_PREVIEW 门控）。
+ * 「忽略应用SplashScreen动画」与「替换图标获取方式」是**两个独立开关**，可任意
+ * 单独开关。圆角相关的「圆角大小滑块 / 圆角实现方式下拉」仅在圆角功能开启、
+ * 且未被「替换图标获取方式」顶掉时展开显示（[SplicedColumnGroup] 的 visible →
+ * AnimatedVisibility 展开动画）。
  *
  * 所有图标开关都在 Hook 层受总开关（masterSwitch）门控；UI 层在总开关关闭时
  * 也会把整页置灰禁用（见 [enabled]）。
@@ -95,6 +96,45 @@ private fun IconPageContent(
                         onCheckedChange = {
                             store.setDrawRoundCorner(it)
                             onConfigChange(config.copy(drawRoundCorner = it))
+                        }
+                    )
+                }
+                // 圆角调节卡片：仅当「绘制图标圆角」开启、且未被「替换图标获取方式」
+                // 顶掉时才展开。关闭圆角功能时曲度滑块与方式下拉一并隐藏（visible 门控
+                // 走 SplicedColumnGroup 的 AnimatedVisibility 展开/收起动画）。
+                val roundCornerActive = config.drawRoundCorner && !config.replaceIcon
+                entry("round_corner_rate", visible = roundCornerActive) {
+                    SliderWidget(
+                        iconRes = R.drawable.architecture,
+                        title = stringResource(R.string.round_corner_rate),
+                        description = stringResource(R.string.round_corner_rate_desc),
+                        value = config.roundCornerRate.toFloat(),
+                        valueRange = CseConfig.ROUND_CORNER_RATE_MIN.toFloat()..
+                            CseConfig.ROUND_CORNER_RATE_MAX.toFloat(),
+                        valueText = "${config.roundCornerRate}%",
+                        enabled = enabled,
+                        steps = 99,
+                        onValueChange = { v ->
+                            val pct = v.roundToInt()
+                            store.setRoundCornerRate(pct)
+                            onConfigChange(config.copy(roundCornerRate = pct))
+                        }
+                    )
+                }
+                entry("round_corner_mode", visible = roundCornerActive) {
+                    ChoiceWidget(
+                        iconRes = R.drawable.architecture,
+                        title = stringResource(R.string.round_corner_mode),
+                        description = stringResource(R.string.round_corner_mode_desc),
+                        options = listOf(
+                            stringResource(R.string.round_corner_mode_normal),
+                            stringResource(R.string.round_corner_mode_g2)
+                        ),
+                        selectedIndex = config.roundCornerMode,
+                        enabled = enabled,
+                        onSelect = { idx ->
+                            store.setRoundCornerMode(idx)
+                            onConfigChange(config.copy(roundCornerMode = idx))
                         }
                     )
                 }

@@ -31,7 +31,11 @@ data class CseConfig(
     val masterSwitch: Boolean = true,
     val disablePreview: Boolean = false,
     val drawRoundCorner: Boolean = false,
-    
+    /** 图标圆角程度（0~100，100 = 正圆）。仅在 [drawRoundCorner] 开启时有意义。 */
+    val roundCornerRate: Int = ROUND_CORNER_RATE_DEFAULT,
+    /** 圆角计算方式：0 = 普通圆角（圆弧），1 = G2 连续圆角（squircle）。 */
+    val roundCornerMode: Int = ROUND_CORNER_MODE_DEFAULT,
+
     val iconScale: Int = ICON_SCALE_DEFAULT,
     val replaceIcon: Boolean = false,
     /** 还原 AOSP 应用过渡动画。 */
@@ -331,6 +335,14 @@ data class CseConfig(
         const val ICON_SCALE_MAX = 150
         const val ICON_SCALE_DEFAULT = 100
 
+        // 图标圆角：程度 0~100（100 = 正圆），方式 0=普通 / 1=G2 连续圆角。
+        const val ROUND_CORNER_RATE_MIN = 0
+        const val ROUND_CORNER_RATE_MAX = 100
+        const val ROUND_CORNER_RATE_DEFAULT = 25
+        const val ROUND_CORNER_MODE_NORMAL = 0
+        const val ROUND_CORNER_MODE_G2 = 1
+        const val ROUND_CORNER_MODE_DEFAULT = ROUND_CORNER_MODE_NORMAL
+
         // 总开关沿用旧 key，保证老用户升级后配置不丢
         const val KEY_MASTER_SWITCH = "force_native"
 
@@ -349,6 +361,8 @@ data class CseConfig(
         const val SCOPE_MODE_BLACKLIST = "blacklist"
         const val KEY_DISABLE_PREVIEW = "disable_preview"
         const val KEY_DRAW_ROUND_CORNER = "draw_round_corner"
+        const val KEY_ROUND_CORNER_RATE = "round_corner_rate"
+        const val KEY_ROUND_CORNER_MODE = "round_corner_mode"
         const val KEY_SHRINK_ICON = "shrink_icon"
         const val KEY_ICON_SCALE = "icon_scale"
         const val KEY_REPLACE_ICON = "replace_icon"
@@ -562,6 +576,14 @@ class ConfigStore(context: Context) {
         masterSwitch = true,
         disablePreview = repo.getBoolean(CseConfig.KEY_DISABLE_PREVIEW, false),
         drawRoundCorner = repo.getBoolean(CseConfig.KEY_DRAW_ROUND_CORNER, false),
+        roundCornerRate = repo.getInt(
+            CseConfig.KEY_ROUND_CORNER_RATE,
+            CseConfig.ROUND_CORNER_RATE_DEFAULT
+        ).coerceIn(CseConfig.ROUND_CORNER_RATE_MIN, CseConfig.ROUND_CORNER_RATE_MAX),
+        roundCornerMode = repo.getInt(
+            CseConfig.KEY_ROUND_CORNER_MODE,
+            CseConfig.ROUND_CORNER_MODE_DEFAULT
+        ).coerceIn(CseConfig.ROUND_CORNER_MODE_NORMAL, CseConfig.ROUND_CORNER_MODE_G2),
         iconScale = run {
             // 老配置只有「缩小图标」两态开关；开启时近似映射成 67%（/1.5）。
             val legacy = repo.getInt(CseConfig.KEY_SHRINK_ICON, 0)
@@ -751,6 +773,14 @@ class ConfigStore(context: Context) {
     fun setMasterSwitch(value: Boolean) = update(CseConfig.KEY_MASTER_SWITCH, value)
     fun setDisablePreview(value: Boolean) = update(CseConfig.KEY_DISABLE_PREVIEW, value)
     fun setDrawRoundCorner(value: Boolean) = update(CseConfig.KEY_DRAW_ROUND_CORNER, value)
+    fun setRoundCornerRate(value: Int) = update(
+        CseConfig.KEY_ROUND_CORNER_RATE,
+        value.coerceIn(CseConfig.ROUND_CORNER_RATE_MIN, CseConfig.ROUND_CORNER_RATE_MAX)
+    )
+    fun setRoundCornerMode(value: Int) = update(
+        CseConfig.KEY_ROUND_CORNER_MODE,
+        value.coerceIn(CseConfig.ROUND_CORNER_MODE_NORMAL, CseConfig.ROUND_CORNER_MODE_G2)
+    )
     fun setIconScale(value: Int) = update(
         CseConfig.KEY_ICON_SCALE,
         value.coerceIn(CseConfig.ICON_SCALE_MIN, CseConfig.ICON_SCALE_MAX)

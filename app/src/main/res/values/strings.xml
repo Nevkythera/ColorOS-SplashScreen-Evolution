@@ -91,6 +91,12 @@
     <string name="draw_round_corner">绘制图标圆角</string>
     <string name="draw_round_corner_desc">为启动遮罩上的图标绘制圆角</string>
     <string name="draw_round_corner_disabled_by_replace_icon">请先关闭“替换图标获取方式”功能（launcher 图标已自带圆角）</string>
+    <string name="round_corner_rate">圆角大小</string>
+    <string name="round_corner_rate_desc">0% 为直角，100% 为正圆</string>
+    <string name="round_corner_mode">圆角实现方式</string>
+    <string name="round_corner_mode_desc">选择圆角曲线的计算方式</string>
+    <string name="round_corner_mode_normal">普通圆角</string>
+    <string name="round_corner_mode_g2">G2 连续圆角</string>
     <string name="icon_size">图标大小</string>
     <string name="icon_size_desc">更改图标大小</string>
     <string name="value_input_hint">输入数值</string>

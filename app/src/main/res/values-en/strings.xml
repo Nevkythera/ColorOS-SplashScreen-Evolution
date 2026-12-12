@@ -103,6 +103,12 @@
     <string name="draw_round_corner">Round icon corners</string>
     <string name="draw_round_corner_desc">Draw rounded corners on the icon shown on the SplashScreen</string>
     <string name="draw_round_corner_disabled_by_replace_icon">Please turn off \"Replace icon source\" first (launcher icons already have rounded corners)</string>
+    <string name="round_corner_rate">Corner radius</string>
+    <string name="round_corner_rate_desc">0% is square, 100% is a full circle</string>
+    <string name="round_corner_mode">Corner style</string>
+    <string name="round_corner_mode_desc">Choose how the corner curve is calculated</string>
+    <string name="round_corner_mode_normal">Normal corner</string>
+    <string name="round_corner_mode_g2">G2 continuous corner</string>
     <string name="icon_size">Icon size</string>
     <string name="icon_size_desc">Change the icon size</string>
     <string name="value_input_hint">Enter a value</string>

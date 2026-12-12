@@ -752,7 +752,18 @@ class CoSSplashModule : XposedModule() {
         @Volatile
         var SPLASH_MEDIA_VERSION = 0L
 
-        
+        /** 单应用自定义背景：总开关。 */
+        @Volatile
+        var PER_APP_BG_ENABLED = false
+
+        /** 单应用自定义背景：已设置的包名集合。 */
+        @Volatile
+        var PER_APP_BG_PACKAGES: Set<String> = HashSet()
+
+        /** 单应用自定义背景：元数据 JSON（包名 → {k,t,v}）。 */
+        @Volatile
+        var PER_APP_BG_META: org.json.JSONObject = org.json.JSONObject()
+
         @Volatile
         var ENABLE_HOT_START_SPLASH = false
 
@@ -1106,6 +1117,11 @@ class CoSSplashModule : XposedModule() {
 
         /** 背景媒体版本号（换图时更新）。 */
         const val KEY_SPLASH_MEDIA_VERSION = "splash_media_version"
+
+        /** 单应用自定义背景：总开关 / 包名名单 / 元数据 JSON。 */
+        const val KEY_PER_APP_BG_ENABLED = "per_app_bg_enabled"
+        const val KEY_PER_APP_BG_PACKAGES = "per_app_bg_packages"
+        const val KEY_PER_APP_BG_META = "per_app_bg_meta"
 
         /** SystemUI 侧媒体缓存文件名与版本记录。 */
         const val MEDIA_CACHE_FILE = "cse_splash_media"
@@ -2338,6 +2354,13 @@ class CoSSplashModule : XposedModule() {
                 ?: SplashMedia.KIND_IMAGE
             SPLASH_MEDIA_TRANSFORM = prefs.getString(KEY_SPLASH_MEDIA_TRANSFORM, "") ?: ""
             SPLASH_MEDIA_VERSION = prefs.getLong(KEY_SPLASH_MEDIA_VERSION, 0L)
+            PER_APP_BG_ENABLED = prefs.getBoolean(KEY_PER_APP_BG_ENABLED, false)
+            PER_APP_BG_PACKAGES = prefs.getString(KEY_PER_APP_BG_PACKAGES, "")
+                ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toHashSet()
+                ?: HashSet()
+            PER_APP_BG_META = runCatching {
+                org.json.JSONObject(prefs.getString(KEY_PER_APP_BG_META, "") ?: "")
+            }.getOrDefault(org.json.JSONObject())
             if (logResult) {
                 cseLog(
                     Log.INFO, TAG,
@@ -5904,7 +5927,12 @@ class CoSSplashModule : XposedModule() {
         //   必须在 iconDecorApplied / REMOVE_ICON 早退之前执行）。
         clearWhiteIconPlate(view, "apply_icon_decor/$source")
 
-        if (SPLASH_IMAGE_ENABLED) {
+        // 单应用自定义背景优先：总开关开启且当前包名命中名单 → 用该应用独立媒体；
+        // 否则回退到全局背景（仍由 SPLASH_IMAGE_ENABLED 门控）。
+        val perAppPkg = resolvePerAppBgPackage(view)
+        if (perAppPkg != null) {
+            addSplashBackgroundImage(view, source, perAppPkg)
+        } else if (SPLASH_IMAGE_ENABLED) {
             addSplashBackgroundImage(view, source)
         }
 
@@ -5995,30 +6023,77 @@ class CoSSplashModule : XposedModule() {
      *  - GIF：原始 GIF + 归一化变换（ImageView MATRIX）→ 循环播放；
      *  - 视频：原始 MP4 + 归一化变换（TextureView + MediaPlayer）→ 静音循环播放。
      */
-    private fun addSplashBackgroundImage(view: FrameLayout, source: String) {
+    /** 背景媒体的来源参数：全局或某个单应用，各自带独立的类型/变换/版本/URI/缓存键。 */
+    private data class BgSource(
+        val kind: String,
+        val transform: String,
+        val version: Long,
+        val uri: android.net.Uri?,
+        val cacheKey: String
+    )
+
+    /**
+     * 判定当前启动应用是否命中单应用自定义背景。
+     * 命中条件：总开关开 + 包名在名单内 + 元数据 JSON 里存在该包名的条目。
+     */
+    private fun resolvePerAppBgPackage(view: android.view.View): String? {
+        if (!PER_APP_BG_ENABLED || PER_APP_BG_PACKAGES.isEmpty()) return null
+        // 启动遮罩视图由目标应用 Context 创建，view.context.packageName 是当前 splash 的
+        // 目标应用（比进程级 currentPackageName 在多窗口场景下更可靠）；失败再回退后者。
+        val fromView = runCatching { view.context?.packageName }.getOrNull()
+        val candidates = listOfNotNull(fromView, currentPackageName.takeIf { it.isNotBlank() })
+        val pkg = candidates.firstOrNull { it in PER_APP_BG_PACKAGES && PER_APP_BG_META.has(it) }
+            ?: return null
+        return pkg
+    }
+
+    /** 由来源参数取背景媒体：全局读全局字段；单应用从元数据 JSON + 独立 Provider URI 读。 */
+    private fun bgSourceFor(perAppPkg: String?): BgSource {
+        if (perAppPkg == null) {
+            return BgSource(
+                kind = SPLASH_MEDIA_KIND,
+                transform = SPLASH_MEDIA_TRANSFORM,
+                version = SPLASH_MEDIA_VERSION,
+                uri = null,
+                cacheKey = ""
+            )
+        }
+        val entry = runCatching { PER_APP_BG_META.getJSONObject(perAppPkg) }.getOrNull()
+        val modulePkg = getModuleApplicationInfo().packageName
+        return BgSource(
+            kind = entry?.optString("k", SplashMedia.KIND_IMAGE) ?: SplashMedia.KIND_IMAGE,
+            transform = entry?.optString("t", "") ?: "",
+            version = entry?.optLong("v", 0L) ?: 0L,
+            uri = SplashImageStore.perAppContentUri(modulePkg, perAppPkg),
+            cacheKey = perAppPkg
+        )
+    }
+
+    private fun addSplashBackgroundImage(view: FrameLayout, source: String, perAppPkg: String? = null) {
         if (findTagView(view, TAG_SPLASH_IMAGE) != null) return
-        val kind = SPLASH_MEDIA_KIND
-        val transform = SplashMedia.Transform.decode(SPLASH_MEDIA_TRANSFORM)
+        val bg = bgSourceFor(perAppPkg)
+        val kind = bg.kind
+        val transform = SplashMedia.Transform.decode(bg.transform)
         runCatching {
             // 注意：view.context 是**被启动应用**的 Context（启动遮罩视图由目标应用 Context 创建），
             // 其 filesDir 指向该应用私有目录，SystemUI 无法写入。缓存必须用**本进程（SystemUI）**
             // 自己的 Application Context。
             val ctx = hostAppContext() ?: view.context
             if (kind == SplashMedia.KIND_VIDEO) {
-                val file = obtainVideoFile(ctx)
+                val file = obtainVideoFile(ctx, bg)
                     ?: throw java.io.FileNotFoundException("media_unavailable")
                 addSplashVideo(view, file, transform, source)
                 return
             }
             // 先试 SystemUI 缓存（不依赖 App 进程），失败/未命中再回 App 的 Provider。
-            var resolved = cachedMediaBytes(ctx)?.let { b ->
+            var resolved = cachedMediaBytes(ctx, bg)?.let { b ->
                 runCatching { decodeSplashDrawable(b) }.getOrNull()?.also {
                     cseLog(Log.INFO, TAG, "event=media_source result=cache")
                 }
             }
             if (resolved == null) {
-                providerMediaBytes(ctx)?.let { fromApp ->
-                    refreshMediaCache(ctx, fromApp)
+                providerMediaBytes(ctx, bg)?.let { fromApp ->
+                    refreshMediaCache(ctx, bg, fromApp)
                     resolved = runCatching { decodeSplashDrawable(fromApp) }.getOrNull()?.also {
                         cseLog(Log.INFO, TAG, "event=media_source result=provider")
                     }
@@ -6054,53 +6129,58 @@ class CoSSplashModule : XposedModule() {
             cseLog(
                 Log.INFO, TAG,
                 "event=hook_hit id=add_splash_image source=$source kind=$kind " +
-                    "drawable=${drawable.javaClass.simpleName} alpha=$SPLASH_IMAGE_ALPHA"
+                    "drawable=${drawable.javaClass.simpleName} alpha=$SPLASH_IMAGE_ALPHA " +
+                    "perApp=${perAppPkg ?: "global"}"
             )
         }.onFailure {
             log(Log.WARN, TAG, "event=hook_error id=add_splash_image source=$source", it)
         }
     }
 
-    private fun mediaCacheFile(ctx: android.content.Context): java.io.File =
-        java.io.File(ctx.filesDir, MEDIA_CACHE_FILE)
+    /** 全局媒体沿用原文件名；单应用按包名后缀隔离缓存，避免多应用互相覆盖。 */
+    private fun mediaCacheFile(ctx: android.content.Context, cacheKey: String): java.io.File =
+        java.io.File(ctx.filesDir, if (cacheKey.isEmpty()) MEDIA_CACHE_FILE else "${MEDIA_CACHE_FILE}_$cacheKey")
 
-    private fun mediaCacheVersionFile(ctx: android.content.Context): java.io.File =
-        java.io.File(ctx.filesDir, MEDIA_CACHE_VERSION_FILE)
+    private fun mediaCacheVersionFile(ctx: android.content.Context, cacheKey: String): java.io.File =
+        java.io.File(
+            ctx.filesDir,
+            if (cacheKey.isEmpty()) MEDIA_CACHE_VERSION_FILE else "${MEDIA_CACHE_VERSION_FILE}_$cacheKey"
+        )
 
-    /** 读 SystemUI 本地缓存（仅当旁路版本文件与当前版本一致时）。失败返回 null，绝不影响显示。 */
-    private fun cachedMediaBytes(ctx: android.content.Context): ByteArray? = runCatching {
-        val f = mediaCacheFile(ctx)
-        val vf = mediaCacheVersionFile(ctx)
+    /** 读 SystemUI 本地缓存（仅当旁路版本文件与当前来源版本一致时）。失败返回 null，绝不影响显示。 */
+    private fun cachedMediaBytes(ctx: android.content.Context, bg: BgSource): ByteArray? = runCatching {
+        val f = mediaCacheFile(ctx, bg.cacheKey)
+        val vf = mediaCacheVersionFile(ctx, bg.cacheKey)
         if (!f.exists() || !vf.exists()) return@runCatching null
         val ver = vf.readText().trim().toLongOrNull() ?: return@runCatching null
-        if (ver != SPLASH_MEDIA_VERSION) return@runCatching null
+        if (ver != bg.version) return@runCatching null
         f.readBytes()
     }.getOrNull()
 
     /** 同上，但返回缓存文件本身（视频需路径）。 */
-    private fun cachedMediaFile(ctx: android.content.Context): java.io.File? = runCatching {
-        val f = mediaCacheFile(ctx)
-        val vf = mediaCacheVersionFile(ctx)
+    private fun cachedMediaFile(ctx: android.content.Context, bg: BgSource): java.io.File? = runCatching {
+        val f = mediaCacheFile(ctx, bg.cacheKey)
+        val vf = mediaCacheVersionFile(ctx, bg.cacheKey)
         if (!f.exists() || !vf.exists()) return@runCatching null
         val ver = vf.readText().trim().toLongOrNull() ?: return@runCatching null
-        if (ver != SPLASH_MEDIA_VERSION) return@runCatching null
+        if (ver != bg.version) return@runCatching null
         f
     }.getOrNull()
 
     /** 从模块 App 的 ContentProvider 读原始字节（App 被杀 / 未启动时为 null）。 */
-    private fun providerMediaBytes(ctx: android.content.Context): ByteArray? = runCatching {
-        val pkg = getModuleApplicationInfo().packageName
-        ctx.contentResolver.openInputStream(SplashImageStore.contentUri(pkg))?.use { it.readBytes() }
+    private fun providerMediaBytes(ctx: android.content.Context, bg: BgSource): ByteArray? = runCatching {
+        val uri = bg.uri ?: SplashImageStore.contentUri(getModuleApplicationInfo().packageName)
+        ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
     }.getOrNull()
 
     /** 把字节写进 SystemUI 缓存（尽力而为，失败不影响显示）。 */
-    private fun refreshMediaCache(ctx: android.content.Context, bytes: ByteArray) {
+    private fun refreshMediaCache(ctx: android.content.Context, bg: BgSource, bytes: ByteArray) {
         runCatching {
-            mediaCacheFile(ctx).writeBytes(bytes)
-            mediaCacheVersionFile(ctx).writeText(SPLASH_MEDIA_VERSION.toString())
+            mediaCacheFile(ctx, bg.cacheKey).writeBytes(bytes)
+            mediaCacheVersionFile(ctx, bg.cacheKey).writeText(bg.version.toString())
             cseLog(
                 Log.INFO, TAG,
-                "event=media_cache result=ok size=${bytes.size} ver=$SPLASH_MEDIA_VERSION dir=${ctx.filesDir}"
+                "event=media_cache result=ok size=${bytes.size} ver=${bg.version} key=${bg.cacheKey} dir=${ctx.filesDir}"
             )
         }.onFailure {
             log(Log.WARN, TAG, "event=media_cache result=fail", it)
@@ -6114,11 +6194,11 @@ class CoSSplashModule : XposedModule() {
         }
 
     /** 取视频文件：缓存命中直接用，否则从 App 拉一份落到缓存；全程防御，失败返回 null。 */
-    private fun obtainVideoFile(ctx: android.content.Context): java.io.File? =
-        cachedMediaFile(ctx) ?: run {
-            val bytes = providerMediaBytes(ctx) ?: return null
-            refreshMediaCache(ctx, bytes)
-            cachedMediaFile(ctx)
+    private fun obtainVideoFile(ctx: android.content.Context, bg: BgSource): java.io.File? =
+        cachedMediaFile(ctx, bg) ?: run {
+            val bytes = providerMediaBytes(ctx, bg) ?: return null
+            refreshMediaCache(ctx, bg, bytes)
+            cachedMediaFile(ctx, bg)
         }
 
     /** 视频背景：TextureView + MediaPlayer，静音循环，按归一化变换摆放。 */

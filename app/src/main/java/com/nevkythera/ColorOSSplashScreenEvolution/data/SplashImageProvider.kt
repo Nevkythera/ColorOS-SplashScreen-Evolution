@@ -27,14 +27,33 @@ class SplashImageProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException("read-only provider: $uri")
         val context: Context = context ?: throw FileNotFoundException(uri.toString())
-        val file = when (uri.lastPathSegment) {
-            SplashImageStore.FILE_NAME -> SplashImageStore.imageFile(context)
-            AppNameFontStore.FILE_NAME -> AppNameFontStore.fontFile(context)
-            else -> throw FileNotFoundException(uri.toString())
-        }
+        val file = resolveFile(context, uri) ?: throw FileNotFoundException(uri.toString())
         if (!file.exists()) throw FileNotFoundException(uri.toString())
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
+
+    /**
+     * 按 URI 解析到只读文件：全局背景 / 字体 / 单应用背景。
+     * 单应用路径形如 `per_app_bg/<包名>`，包名做白名单字符校验，杜绝路径穿越。
+     */
+    private fun resolveFile(context: Context, uri: Uri): java.io.File? {
+        val segments = uri.pathSegments
+        if (segments.size >= 2 && segments[0] == SplashImageStore.PER_APP_DIR) {
+            val target = segments[1]
+            if (!isSafePackageName(target)) return null
+            return SplashImageStore.perAppImageFile(context, target)
+        }
+        return when (uri.lastPathSegment) {
+            SplashImageStore.FILE_NAME -> SplashImageStore.imageFile(context)
+            AppNameFontStore.FILE_NAME -> AppNameFontStore.fontFile(context)
+            else -> null
+        }
+    }
+
+    /** 包名只允许字母、数字、点、下划线、连字符（Android 包名 charset）。 */
+    private fun isSafePackageName(value: String): Boolean =
+        value.isNotEmpty() && value.length <= 255 &&
+            value.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
 
     override fun getType(uri: Uri): String? = when (uri.lastPathSegment) {
         AppNameFontStore.FILE_NAME -> "font/*"

@@ -67,6 +67,8 @@ class ImageCropActivity : ComponentActivity() {
         val sourcePath = intent?.getStringExtra(EXTRA_SOURCE_PATH)
         val displayUri = intent?.getStringExtra(EXTRA_DISPLAY_URI).orEmpty()
         val kind = intent?.getStringExtra(EXTRA_KIND) ?: SplashMedia.KIND_IMAGE
+        // 非空 = 单应用自定义背景：裁切结果落到该应用的独立媒体文件。
+        val targetPackage = intent?.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
         if (sourcePath == null) {
             setResult(RESULT_CANCELED)
             finish()
@@ -74,13 +76,13 @@ class ImageCropActivity : ComponentActivity() {
         }
         setContent {
             AppTheme {
-                CropScreen(sourcePath, displayUri, kind)
+                CropScreen(sourcePath, displayUri, kind, targetPackage)
             }
         }
     }
 
     @Composable
-    private fun CropScreen(sourcePath: String, displayUri: String, kind: String) {
+    private fun CropScreen(sourcePath: String, displayUri: String, kind: String, targetPackage: String) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
@@ -146,7 +148,7 @@ class ImageCropActivity : ComponentActivity() {
                             busy = true
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    save(view, context, sourcePath, kind)
+                                    save(view, context, sourcePath, kind, targetPackage)
                                 }
                                 busy = false
                                 if (result) {
@@ -160,6 +162,9 @@ class ImageCropActivity : ComponentActivity() {
                                                 if (kind == SplashMedia.KIND_IMAGE) ""
                                                 else view.transform().encode()
                                             )
+                                            if (targetPackage.isNotBlank()) {
+                                                putExtra(EXTRA_RESULT_TARGET_PACKAGE, targetPackage)
+                                            }
                                         }
                                     )
                                     finish()
@@ -180,21 +185,27 @@ class ImageCropActivity : ComponentActivity() {
         }
     }
 
-    /** 静态图：烘成 PNG；GIF / 视频：原样拷贝。 */
+    /** 静态图：烘成 PNG；GIF / 视频：原样拷贝。[targetPackage] 非空时写入单应用媒体文件。 */
     private fun save(
         view: CropImageView,
         context: Context,
         sourcePath: String,
-        kind: String
+        kind: String,
+        targetPackage: String
     ): Boolean = runCatching {
+        val dest = if (targetPackage.isNotBlank()) {
+            SplashImageStore.perAppImageFile(context, targetPackage).also { it.parentFile?.mkdirs() }
+        } else {
+            SplashImageStore.imageFile(context)
+        }
         if (kind == SplashMedia.KIND_IMAGE) {
             val bmp = view.bake()
-            FileOutputStream(SplashImageStore.imageFile(context)).use { out ->
+            FileOutputStream(dest).use { out ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
         } else {
             File(sourcePath).inputStream().use { input ->
-                SplashImageStore.imageFile(context).outputStream().use { input.copyTo(it) }
+                dest.outputStream().use { input.copyTo(it) }
             }
         }
         true
@@ -231,15 +242,23 @@ class ImageCropActivity : ComponentActivity() {
         private const val EXTRA_SOURCE_PATH = "source_path"
         private const val EXTRA_DISPLAY_URI = "display_uri"
         private const val EXTRA_KIND = "kind"
+        private const val EXTRA_TARGET_PACKAGE = "target_package"
 
-        /** 回传：媒体类型与归一化裁切变换。 */
+        /** 回传：媒体类型与归一化裁切变换，以及单应用背景的目标包名。 */
         const val EXTRA_RESULT_KIND = "result_kind"
         const val EXTRA_RESULT_TRANSFORM = "result_transform"
+        const val EXTRA_RESULT_TARGET_PACKAGE = "result_target_package"
 
-        fun intent(context: Context, sourcePath: String, displayUri: String, kind: String): Intent =
-            Intent(context, ImageCropActivity::class.java)
-                .putExtra(EXTRA_SOURCE_PATH, sourcePath)
-                .putExtra(EXTRA_DISPLAY_URI, displayUri)
-                .putExtra(EXTRA_KIND, kind)
+        fun intent(
+            context: Context,
+            sourcePath: String,
+            displayUri: String,
+            kind: String,
+            targetPackage: String = ""
+        ): Intent = Intent(context, ImageCropActivity::class.java)
+            .putExtra(EXTRA_SOURCE_PATH, sourcePath)
+            .putExtra(EXTRA_DISPLAY_URI, displayUri)
+            .putExtra(EXTRA_KIND, kind)
+            .putExtra(EXTRA_TARGET_PACKAGE, targetPackage)
     }
 }

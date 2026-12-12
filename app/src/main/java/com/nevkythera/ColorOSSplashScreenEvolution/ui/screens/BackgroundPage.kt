@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ImageCropActivity
+import com.Nevkythera.ColorOSSplashScreenEvolution.PerAppBgScopeActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
@@ -323,6 +324,15 @@ private fun BackgroundPageContent(
                     store.setSplashImageAlpha(alpha)
                     onConfigChange(config.copy(splashImageAlpha = alpha))
                 }
+            )
+        }
+        entry("per_app_bg_manage") {
+            OptionWidget(
+                iconRes = R.drawable.image,
+                title = stringResource(R.string.per_app_bg_manage),
+                description = stringResource(R.string.per_app_bg_manage_desc),
+                enabled = enabled,
+                onClick = { PerAppBgScopeActivity.start(context) }
             )
         }
         entry(

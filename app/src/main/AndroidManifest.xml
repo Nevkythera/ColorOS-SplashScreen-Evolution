@@ -3,20 +3,20 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        v339：作用域页需要列出设备上**全部**已安装应用。
+        作用域页需要列出设备上**全部**已安装应用。
         Android 11+ 的包可见性过滤会把 getInstalledApplications 截断成
         一小撮应用 —— 必须声明 QUERY_ALL_PACKAGES 才能看到完整列表。
     -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
-    <!-- v538：GitHub 正式版更新检测（查询 Release + 下载 APK）。 -->
+    <!-- GitHub 正式版更新检测（查询 Release + 下载 APK）。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
-        v558：C17 引导动画震动（RichTap HE / 波形 fallback）。
+        C17 引导动画震动（RichTap HE / 波形 fallback）。
         Vibrator.vibrate() 缺少此权限时会静默失败（不抛异常、只是不震动），
-        这正是此前「震动坏了」的根因 —— oshin 原版同样声明了它。
+        必须显式声明。
     -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -68,7 +68,7 @@
         </activity-alias>
 
         <!--
-            备用图标别名（v298）。默认 enabled=false：
+            备用图标别名。默认 enabled=false：
               · 与 LauncherAlias 互斥 —— 任一时刻**有且仅有一个** alias 处于启用态，
                 桌面才恰好显示一个图标。
               · 切换由 LauncherIconController.setBackupIcon() 用
@@ -131,7 +131,7 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
-            「系统界面」页（v390）：承载原「还原AOSP过渡动画」功能，
+            「系统界面」页：承载「还原AOSP过渡动画」功能，
             独立 Activity 承载，理由同上。
         -->
         <activity
@@ -141,7 +141,7 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
-            「检查更新」页（v538）：独立的 GitHub 正式版检测界面，
+            「检查更新」页：独立的 GitHub 正式版检测界面，
             COUI / M3E 各一套原生样式，复用 BasePanelPage 骨架。
         -->
         <activity
@@ -151,7 +151,7 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
-            锁屏进入桌面动画页（v283）。与上面几个二级页同为独立 Activity：
+            锁屏进入桌面动画页。与上面几个二级页同为独立 Activity：
             右上角重启浮层是「重启桌面」（杀 com.android.launcher 常驻进程），
             与重启系统界面的语义不同，必须独立承载。
         -->
@@ -168,7 +168,7 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
-            作用域（splashscreen）页（v338）。右上角是「更多」菜单
+            作用域（splashscreen）页。右上角是「更多」菜单
             （显示系统应用），没有重启按钮 —— 配置实时读取，改动即生效。
         -->
         <activity
@@ -184,12 +184,19 @@
             android:theme="@style/Theme.CSE" />
 
         <!--
-            「强制显示遮罩」应用名单页（v494）。与 SplashAcquireScopeActivity
+            「强制显示遮罩」应用名单页。与 SplashAcquireScopeActivity
             同为独立 Activity、无重启按钮：名单写入远程偏好后由 system_server
             每次启动实时重读。（安装新版本 APK 后仍需重启手机以装载 Hook。）
         -->
         <activity
             android:name=".ForceShowSplashScopeActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.CSE" />
+
+        <!-- 单应用自定义背景名单页：为每个应用设置独立的启动遮罩背景。 -->
+        <activity
+            android:name=".PerAppBgScopeActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.CSE" />
@@ -212,7 +219,7 @@
             tools:ignore="ExportedContentProvider" />
 
         <!--
-            v538：更新检测安装包 FileProvider。仅暴露 filesDir/updates/，
+            更新检测安装包 FileProvider。仅暴露 filesDir/updates/，
             exported=false，通过 FLAG_GRANT_READ_URI_PERMISSION 临时授权系统安装器。
         -->
         <provider
@@ -269,7 +276,7 @@
                 android:value="true" />
         </service>
 
-        <!-- v553：ONextBox C17 引导页震动（RichTap HE）播放服务，独立进程避免阻塞主进程。 -->
+        <!-- ONextBox C17 引导页震动（RichTap HE）播放服务，独立进程避免阻塞主进程。 -->
         <service
             android:name=".ui.widget.GuideHapticService"
             android:exported="false"

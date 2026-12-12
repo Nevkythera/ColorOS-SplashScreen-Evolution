@@ -141,6 +141,16 @@ data class CseConfig(
     /** 背景媒体版本号（换图/换视频时更新，供 SystemUI 侧判断缓存是否过期）。 */
     val splashMediaVersion: Long = 0L,
 
+    /**
+     * 单应用自定义背景总开关。关闭时全部应用回退到全局背景；开启后，
+     * [perAppBgPackages] 中的应用用各自的媒体，其余仍用全局背景。
+     */
+    val perAppBgEnabled: Boolean = false,
+    /** 已单独设置背景的应用包名（换行分隔，勾选态与 Hook 命中判定共用）。 */
+    val perAppBgPackages: String = "",
+    /** 单应用背景元数据 JSON：包名 → {kind, transform, version}。 */
+    val perAppBgMeta: String = "",
+
     /** 单个粒子自身的运动时长（毫秒，100~2000，默认 600）。 */
     val particleTimeMs: Int = PARTICLE_TIME_DEFAULT,
     /** 加载动画模式：0 = 不启用 / 1 = 几何图形 / 2 = 加载条。 */
@@ -441,6 +451,10 @@ data class CseConfig(
         const val KEY_SPLASH_MEDIA_KIND = "splash_media_kind"
         const val KEY_SPLASH_MEDIA_TRANSFORM = "splash_media_transform"
         const val KEY_SPLASH_MEDIA_VERSION = "splash_media_version"
+        /** 单应用自定义背景：总开关 / 包名名单（换行分隔）/ 元数据 JSON。 */
+        const val KEY_PER_APP_BG_ENABLED = "per_app_bg_enabled"
+        const val KEY_PER_APP_BG_PACKAGES = "per_app_bg_packages"
+        const val KEY_PER_APP_BG_META = "per_app_bg_meta"
         const val KEY_ENABLE_MORPH_SHAPE = "enable_morph_shape"
         const val KEY_LOADING_ANIM_MODE = "loading_anim_mode"
         const val KEY_MORPH_SHAPE_SCALE = "morph_shape_scale"
@@ -622,6 +636,9 @@ class ConfigStore(context: Context) {
         splashMediaKind = repo.getString(CseConfig.KEY_SPLASH_MEDIA_KIND, "image") ?: "image",
         splashMediaTransform = repo.getString(CseConfig.KEY_SPLASH_MEDIA_TRANSFORM, "") ?: "",
         splashMediaVersion = repo.getLong(CseConfig.KEY_SPLASH_MEDIA_VERSION, 0L),
+        perAppBgEnabled = repo.getBoolean(CseConfig.KEY_PER_APP_BG_ENABLED, false),
+        perAppBgPackages = repo.getString(CseConfig.KEY_PER_APP_BG_PACKAGES, "") ?: "",
+        perAppBgMeta = repo.getString(CseConfig.KEY_PER_APP_BG_META, "") ?: "",
         particleTimeMs = CseConfig.normalizeParticleTime(
             repo.getInt(CseConfig.KEY_PARTICLE_TIME_MS, CseConfig.PARTICLE_TIME_DEFAULT)
         ),
@@ -762,6 +779,46 @@ class ConfigStore(context: Context) {
         update(CseConfig.KEY_SPLASH_MEDIA_TRANSFORM, value)
 
     fun setSplashMediaVersion(value: Long) = update(CseConfig.KEY_SPLASH_MEDIA_VERSION, value)
+
+    fun setPerAppBgEnabled(value: Boolean) = update(CseConfig.KEY_PER_APP_BG_ENABLED, value)
+
+    /**
+     * 记录某个应用的单应用背景元数据，并保证包名进入名单。
+     * 元数据用 JSON 对象按包名索引，Hook 侧按当前启动包名取出 kind/transform/version。
+     */
+    fun setPerAppBgMedia(
+        currentMetaJson: String,
+        currentPackages: String,
+        pkg: String,
+        kind: String,
+        transform: String,
+        version: Long
+    ) {
+        val root = runCatching { org.json.JSONObject(currentMetaJson) }
+            .getOrDefault(org.json.JSONObject())
+        val entry = org.json.JSONObject().apply {
+            put("k", kind)
+            put("t", transform)
+            put("v", version)
+        }
+        root.put(pkg, entry)
+        val packages = currentPackages.split('\n').map { it.trim() }
+            .filter { it.isNotEmpty() }.toMutableSet()
+        packages.add(pkg)
+        update(CseConfig.KEY_PER_APP_BG_META, root.toString())
+        update(CseConfig.KEY_PER_APP_BG_PACKAGES, packages.joinToString("\n"))
+    }
+
+    /** 移除某个应用的单应用背景（删元数据 + 移出名单）。媒体文件由调用方单独删除。 */
+    fun removePerAppBg(currentMetaJson: String, currentPackages: String, pkg: String) {
+        val root = runCatching { org.json.JSONObject(currentMetaJson) }
+            .getOrDefault(org.json.JSONObject())
+        root.remove(pkg)
+        val packages = currentPackages.split('\n').map { it.trim() }
+            .filter { it.isNotEmpty() && it != pkg }.toMutableSet()
+        update(CseConfig.KEY_PER_APP_BG_META, root.toString())
+        update(CseConfig.KEY_PER_APP_BG_PACKAGES, packages.joinToString("\n"))
+    }
 
     fun setAospTransition(value: Boolean) = update(CseConfig.KEY_AOSP_TRANSITION, value)
 

@@ -10,7 +10,7 @@
     <string name="root_not_available">Root 权限不可用</string>
     <string name="activation_hint">请在 LSPosed 中启用本模块，并勾选作用域：com.android.systemui、系统框架、com.android.launcher（桌面）</string>
 
-    <!-- v284：LSPosed 作用域完整性检测（首页状态卡黄色态） -->
+    <!-- LSPosed 作用域完整性检测（首页状态卡黄色态） -->
     <string name="scope_incomplete">作用域不完整</string>
     <string name="scope_incomplete_hint">缺失：%1$s，点击卡片向 LSPosed 申请作用域</string>
     <string name="scope_request_approved">作用域申请已通过</string>
@@ -295,7 +295,7 @@
     <string name="aosp_transition_note">恢复 AOSP 跨 Activity 动画和预返回动画。实验性功能；开关即时生效，首次安装或更新后需重启系统界面。</string>
     <string name="feature_module_group">模块功能</string>
 
-    <!-- v285：仿Pixel桌面动画（v283 时名为「锁屏进入桌面动画」，单开关无档位） -->
+    <!-- 仿 Pixel 桌面动画（单开关无档位） -->
     <string name="feature_systemui">系统界面</string>
     <string name="feature_lockscreen">锁屏界面</string>
     <string name="pin_m3e_title">M3E密码输入盘</string>
@@ -339,14 +339,14 @@
     <string name="author_dialog_title"></string>
     <string name="ok">确定</string>
 
-    <!-- v494：强制显示遮罩 -->
+    <!-- 强制显示遮罩 -->
     <string name="force_show_splash_title">强制显示遮罩</string>
     <string name="force_show_splash_desc">为勾选的应用强制显示启动遮罩，即使应用声明了不显示预览。作用于系统框架，安装新版本后需重启手机。</string>
     <string name="force_show_splash_scope_title">选择强制显示遮罩的应用</string>
     <string name="force_show_splash_scope_desc">勾选需要强制显示遮罩的应用，未勾选的应用保持系统默认行为</string>
     <string name="force_show_splash_reduce">减少不必要的遮罩</string>
     <string name="force_show_splash_reduce_desc">仅在从桌面、通知等系统界面启动时显示，避免应用内跳转误弹出遮罩</string>
-    <!-- v518: 应用主题 / 外观 -->
+    <!-- 应用主题 / 外观 -->
     <string name="feature_appearance">外观</string>
     <string name="feature_appearance_desc">应用主题风格与取色方式</string>
     <string name="appearance_title">外观</string>
@@ -356,7 +356,7 @@
     <string name="coui_monet">启用莫奈取色</string>
     <string name="coui_monet_desc">从壁纸动态取色，仅在 COUI 主题下生效</string>
 
-    <!-- v538：GitHub 正式版更新检测 -->
+    <!-- GitHub 正式版更新检测 -->
     <string name="update_check">检测更新</string>
     <string name="update_check_desc">检查 GitHub 上的正式版更新</string>
     <string name="update_title_checking">检测更新</string>
@@ -381,7 +381,7 @@
     <string name="update_err_signature">更新包签名与当前版本不一致，已阻止安装</string>
     <string name="update_err_installer">无法打开系统安装器，请检查权限</string>
 
-    <!-- v538：独立检查更新页 -->
+    <!-- 独立检查更新页 -->
     <string name="update_page_intro">从 GitHub 检测正式版更新。检测到新版本后可在本页下载，安装前会校验包名、版本号与签名证书。</string>
     <string name="update_page_group_version">版本信息</string>
     <string name="update_page_group_status">检测状态</string>
@@ -391,7 +391,7 @@
     <string name="update_page_size">安装包大小</string>
     <string name="update_page_release_page">访问发布页</string>
 
-    <!-- v542：检查更新页新排版 -->
+    <!-- 检查更新页排版 -->
     <string name="update_hero_latest">已是最新版本</string>
     <string name="update_hero_checking">正在检测更新</string>
     <string name="update_hero_downloading">正在下载更新</string>
@@ -401,21 +401,21 @@
     <string name="update_changelog">更新内容</string>
     <string name="update_notes_failed">呃呃获取失败了呢...</string>
 
-    <!-- v543：检查更新页右上角临时调试入口 -->
+    <!-- 检查更新页右上角调试入口 -->
     <string name="update_debug_menu">临时调试：模拟更新并安装</string>
     <string name="update_debug_version">99.0.0</string>
     <string name="update_debug_title">模拟更新</string>
     <string name="update_debug_notes">这是一个临时调试入口，不是正式更新。\n\n当前正在依次模拟：检测更新 → 下载更新 → 安装更新。下载进度来自当前安装包复制到可安装路径的过程，完成后会自动拉起系统安装器。\n\n正式检测更新时，「更新内容」会读取 GitHub Release 的 body（版本说明）。</string>
     <string name="update_debug_source_missing">无法复制当前安装包，调试模拟失败</string>
 
-    <!-- v552：启动自动检查更新 + 更新提醒弹窗 -->
+    <!-- 启动自动检查更新 + 更新提醒弹窗 -->
     <string name="update_auto_check">自动检查更新</string>
     <string name="update_reminder_title">发现新版本</string>
     <string name="update_reminder_msg">新版本 %1$s 已发布，是否前往更新？</string>
     <string name="update_reminder_later">稍后</string>
     <string name="update_reminder_go">前往更新</string>
 
-    <!-- v556：首次启动引导页 -->
+    <!-- 首次启动引导页 -->
     <string name="guide_welcome_title">欢迎使用 COS遮罩进化</string>
     <string name="guide_welcome_subtitle">让每一次点亮屏幕，都成为一场赏心悦目的过渡</string>
     <string name="guide_welcome_start">开始设置</string>
@@ -440,7 +440,7 @@
     <string name="guide_done_content">一切就绪，您现在可以开始使用 COS遮罩进化了。\n\n如果后续需要调整权限，可以随时回到这里修改，或在“关于”页底部的“调试”卡片组中重置启动引导。</string>
     <string name="guide_enter">进入模块</string>
 
-    <!-- v556：关于页底部调试卡片组 -->
+    <!-- 关于页底部调试卡片组 -->
     <string name="debug_group_title">调试</string>
     <string name="debug_reset_wizard_title">重置启动引导状态</string>
     <string name="debug_reset_wizard_desc">重置后，下次启动应用将重新显示启动引导页</string>
@@ -552,4 +552,17 @@
     <string name="theme_mode_system">跟随系统</string>
     <string name="config_refreshing">刷新中</string>
     <string name="config_refresh_done">配置已刷新</string>
+    <string name="per_app_bg">单应用自定义背景</string>
+    <string name="per_app_bg_desc">为每个应用单独设置启动遮罩背景</string>
+    <string name="per_app_bg_master">启用单应用自定义背景</string>
+    <string name="per_app_bg_master_desc">开启后可为单个应用设置独立背景，未设置的应用仍使用全局背景</string>
+    <string name="per_app_bg_manage">管理应用背景</string>
+    <string name="per_app_bg_manage_desc">选择应用并设置其专属启动背景</string>
+    <string name="per_app_bg_scope_title">单应用背景</string>
+    <string name="per_app_bg_set">设置背景</string>
+    <string name="per_app_bg_replace">更换背景</string>
+    <string name="per_app_bg_remove">移除背景</string>
+    <string name="per_app_bg_configured">已自定义</string>
+    <string name="per_app_bg_disabled_hint">请先开启「单应用自定义背景」总开关</string>
+    <string name="per_app_bg_note">图片 / GIF / MP4 文件不会随配置备份，恢复后需重新设置</string>
 </resources>

@@ -68,6 +68,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiLogoNoiseCoeffi
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseShimmerClock
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eWizardFigures
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3eMorphLoadingBar
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.MarkdownText
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.Os3MixedBackground
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.UpdateActionButton
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.couiLogoBlendColors
@@ -86,7 +87,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *  - 居中大标题：随状态给出「已是最新版本 / 发现新版本」等；检测中 / 检测失败时保持模块名，
  *    失败详情改在正文与按钮重试入口展示；
  *  - 版本胶囊：当前版本（检测出新版后显示新版本号）；
- *  - 更新内容：说明文本（有新版本时为 GitHub Release 的 body）；
+ *  - 更新内容：Markdown 富文本说明（有新版本时为 GitHub Release 的 body）；
  *  - 底部高亮大按钮：检测 / 下载 / 安装 / 重试，按压形变见 [UpdateActionButton]；
  *  - 右上角：「自动检查更新」开关（默认开，控制启动 App 时是否静默检查）。
  *
@@ -523,12 +524,11 @@ internal fun UpdatePage(
                         .then(notesCardModifier)
                         .heightIn(min = if (notesShimmerVisible) 96.dp else 0.dp),
                 ) {
-                    ThemedUpdateText(
-                        text = detail,
+                    MarkdownText(
+                        markdown = detail,
                         color = if (isCoui) COUITheme.colorScheme.labelPrimary
                                 else MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Normal,
                         lineHeight = 24.sp,
                         modifier = Modifier
                             .fillMaxWidth()

@@ -22,6 +22,7 @@ import android.graphics.Outline
 import android.graphics.RenderEffect
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaPlayer
 import android.util.Log
@@ -1755,6 +1756,17 @@ class CoSSplashModule : XposedModule() {
     private var iconShrinkApplied: Boolean
         get() = iconShrinkAppliedFlag.get()
         set(value) = iconShrinkAppliedFlag.set(value)
+
+    /**
+     * 当前图标是否按位图链路处理尺寸。
+     *
+     * 位图图标的缩放统一在最终位图出口完成，视图层 mFinalIconSize / fillViewWithIcon
+     * 不参与，避免同一份 ICON_SCALE 被叠加两次。
+     */
+    private val bitmapIconScaleFlag = PerTaskFlag()
+    private var bitmapIconScale: Boolean
+        get() = bitmapIconScaleFlag.get()
+        set(value) = bitmapIconScaleFlag.set(value)
 
     private val iconReplacedFlag = PerTaskFlag()
     private var iconReplaced: Boolean
@@ -3986,6 +3998,7 @@ class CoSSplashModule : XposedModule() {
                                     if (d != null) {
                                         val iconSize = appIconSize(cl)
                                         currentIsNeedShrinkIcon = ICON_SCALE != 100
+                                        bitmapIconScale = d is BitmapDrawable && !isAdaptiveIconLike(d)
                                         iconStateDecided = true
                                         if (!iconReplaced) currentIconDrawable = d
                                         cseLog(
@@ -3994,6 +4007,7 @@ class CoSSplashModule : XposedModule() {
                                                 "iconScale=$ICON_SCALE iconSize=$iconSize " +
                                                 "intrinsic=${d.intrinsicWidth} " +
                                                 "isAdaptive=${d is android.graphics.drawable.AdaptiveIconDrawable} " +
+                                                "bitmapScale=$bitmapIconScale " +
                                                 "needShrink=$currentIsNeedShrinkIcon " +
                                                 "source=create_icon_drawable"
                                         )
@@ -4001,7 +4015,7 @@ class CoSSplashModule : XposedModule() {
                                 }
 
                                 // ---- 3) 缩小：改 mFinalIconSize（同一次生命周期只缩一次） ----
-                                if (currentIsNeedShrinkIcon && !iconShrinkApplied) {
+                                if (currentIsNeedShrinkIcon && !iconShrinkApplied && !bitmapIconScale) {
                                     val cur = fFinalIconSize.get(self) as? Int
                                     if (cur != null && cur > 0) {
                                         val newSize = (cur * ICON_SCALE / 100)
@@ -4056,7 +4070,7 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
 
-                        if (fnGate() && currentIsNeedShrinkIcon && !iconShrinkApplied) {
+                        if (fnGate() && currentIsNeedShrinkIcon && !iconShrinkApplied && !bitmapIconScale) {
                             val args = chain.args.toTypedArray()
                             val cur = args.getOrNull(0) as? Int
                             if (cur != null && cur > 0) {
@@ -4645,13 +4659,17 @@ class CoSSplashModule : XposedModule() {
                         //   · 只认精确纯白 / 纯黑（图标自带彩色/浅色背景不碰）；
                         //   · contentScale 传 1f，且保持原 bounds，不做 FIT_CENTER 缩小。
                         val aid = result as? android.graphics.drawable.AdaptiveIconDrawable
+                        val bitmapInput = input as? BitmapDrawable
+                        if (bitmapInput != null) bitmapIconScale = true
                         val replaced: Drawable? = if (
                             input != null &&
                             input !is android.graphics.drawable.AdaptiveIconDrawable &&
                             aid != null && plateColor != null &&
                             isSystemIconPlateColor(plateColor)
                         ) {
-                            val fg = aid.foreground
+                            // 位图图标走原始输入作为前景，绕开系统 wrapIntoSquareDrawable
+                            // 预先烘进的 LEGACY_ICON_SCALE；自适应图标沿用系统前景。
+                            val fg = bitmapInput ?: aid.foreground
                             if (fg != null) runCatching {
                                 com.Nevkythera.ColorOSSplashScreenEvolution.wrapper
                                     .TransparentAdaptiveIconDrawable(fg, 1f)
@@ -4714,21 +4732,33 @@ class CoSSplashModule : XposedModule() {
                         val bmp = result as? android.graphics.Bitmap
                             ?: return@intercept result
                         if (!fnGate()) return@intercept result
+                        val inputDrawable = chain.args.getOrNull(0) as? Drawable
+                        val finalBitmapInput = inputDrawable as? BitmapDrawable
                         val corner = runCatching { bmp.getPixel(0, 0) }.getOrNull()
                         val center = runCatching {
                             bmp.getPixel(bmp.width / 2, bmp.height / 2)
                         }.getOrNull()
-                        val cleaned = stripSystemIconPlate(bmp)
-                        val finalBmp = cleaned ?: bmp
+                        val bitmapPath = bitmapIconScale && finalBitmapInput != null
+                        val finalBmp = if (finalBitmapInput != null && bitmapIconScale) {
+                            val base = maxOf(bmp.width, bmp.height, appIconSize(cl))
+                                .coerceAtLeast(1)
+                            val target = Math.round(base * ICON_SCALE / 100f).coerceAtLeast(1)
+                            val redrawn = GraphicUtils.drawable2Bitmap(finalBitmapInput, target, 1f)
+                            stripSystemIconPlate(redrawn) ?: redrawn
+                        } else {
+                            stripSystemIconPlate(bmp) ?: bmp
+                        }
                         registerFinalIcon(finalBmp)
                         if (DEBUG_C17_DIAG) cseLog(
                             Log.INFO, TAG,
                             "event=c17_icon_factory id=create_scaled_bitmap " +
                                 "size=${bmp.width}x${bmp.height} " +
+                                "final=${finalBmp.width}x${finalBmp.height} " +
+                                "scale=$ICON_SCALE bitmapPath=$bitmapPath " +
                                 "corner=#${hex(corner)} center=#${hex(center)} " +
                                 "in=${chain.args.getOrNull(0)?.javaClass?.simpleName} " +
                                 "session=${splashIconSessionActive()} " +
-                                "cleared=${cleaned != null} v=${CSE_VERSION}"
+                                "cleared=${finalBmp !== bmp} v=${CSE_VERSION}"
                         )
                         return@intercept finalBmp
                     }
@@ -4847,13 +4877,14 @@ class CoSSplashModule : XposedModule() {
         iconReplaced = drawable !== oriDrawable
         iconStateDecided = true
         currentIsNeedShrinkIcon = ICON_SCALE != 100
+        bitmapIconScale = drawable is BitmapDrawable && !isAdaptiveIconLike(drawable)
         //   这里把缩放判定的全部输入输出打出来，便于从 LSPosed 日志直接确诊。
         cseLog(
             Log.INFO, TAG,
             "event=icon_state pkg=$targetPkg iconScale=$ICON_SCALE " +
                 "iconSize=$iconSize intrinsic=${drawable.intrinsicWidth} " +
                 "isAdaptive=${drawable is android.graphics.drawable.AdaptiveIconDrawable} " +
-                "needShrink=$currentIsNeedShrinkIcon"
+                "bitmapScale=$bitmapIconScale needShrink=$currentIsNeedShrinkIcon"
         )
 
         // ---- 3) 记录当前图标 + 提取主色（供"跟随图标取色"与模糊背景使用） ----

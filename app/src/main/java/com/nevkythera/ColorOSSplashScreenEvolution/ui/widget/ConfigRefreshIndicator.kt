@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,12 +33,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,27 +52,25 @@ import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
 import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.basic.Check
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
  * 顶栏配置刷新状态容器。
  *
  * 刷新中显示文字与圆环，完成后容器收窄、文字淡出、圆环切换为 Material Design
- * 对勾图标并展开；COUI 走官方按钮材质（含拖拽形变），M3E 走 Material 容器，
- * 颜色均由主题角色提供。
+ * 对勾图标并展开；COUI 走与顶栏返回按钮同款的官方按钮材质（含拖拽形变），
+ * M3E 走 Material 容器并对齐屏幕右边距，颜色均由主题角色提供。
  */
 @Composable
 fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     val state by HookConfigRefreshCoordinator.state.collectAsState()
     // 空闲态彻底退出顶栏动作区：动作区按 spacedBy 排布子项，一个宽度为 0 的
     // 占位项仍会分到间距，把右侧重启按钮往内推，右边距就会大于左侧返回按钮。
-    // 用水平收拢动画让对勾有收尾，动画结束后子项被移除，不再占用间距。
+    // 出场改为整体下沉淡出（而非水平收拢），动画结束后子项被移除、不再占间距。
     AnimatedVisibility(
         visible = state != HookConfigRefreshCoordinator.State.IDLE,
-        enter = fadeIn() + expandHorizontally(animationSpec = spring(stiffness = 420f)),
-        exit = fadeOut() + shrinkHorizontally(animationSpec = spring(stiffness = 420f)),
+        enter = fadeIn() + slideInVertically { -it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
     ) {
         ConfigRefreshIndicatorContent(state, modifier)
     }
@@ -99,30 +96,13 @@ private fun ConfigRefreshIndicatorContent(
     val refreshing = state == HookConfigRefreshCoordinator.State.REFRESHING
     val done = state == HookConfigRefreshCoordinator.State.DONE
 
-    val targetWidth by animateDpAsState(
-        targetValue = when (state) {
-            HookConfigRefreshCoordinator.State.REFRESHING -> 112.dp
-            HookConfigRefreshCoordinator.State.DONE -> 40.dp
-            HookConfigRefreshCoordinator.State.IDLE -> 0.dp
-        },
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-    )
-    val containerAlpha by animateFloatAsState(
-        targetValue = if (state == HookConfigRefreshCoordinator.State.IDLE) 0f else 1f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
-    )
     val spinnerAlpha by animateFloatAsState(
         targetValue = if (refreshing) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
     )
-    // 对勾以自身为中心淡入展开；出场时向自身中心缩小并淡出。
     val checkAlpha by animateFloatAsState(
         targetValue = if (done) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
-    )
-    val checkScale by animateFloatAsState(
-        targetValue = if (done) 1f else 0.4f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
     )
 
     val description = if (refreshing) {
@@ -130,11 +110,10 @@ private fun ConfigRefreshIndicatorContent(
     } else {
         stringResource(R.string.config_refresh_done)
     }
+    // 宽度由内容自适应，不再写死：固定宽度会在几何指示器右侧留下大片空白，
+    // 也让容器右缘看起来偏离屏幕。高度固定、宽度随文字进出自然伸缩。
     val containerModifier = modifier
-        .width(targetWidth)
         .height(40.dp)
-        .graphicsLayer(alpha = containerAlpha)
-        .clip(CircleShape)
         .semantics { contentDescription = description }
 
     // COUI 容器内的按钮带拖拽形变，按下期间由外层关闭 pager 用户滚动，
@@ -146,18 +125,22 @@ private fun ConfigRefreshIndicatorContent(
         containerModifier
     }
 
+    // 对勾用项目内置的 Material Symbols rounded 勾；两套主题同一份资源，
+    // 只按主题切图标绘制组件。出场缩放交给外层 AnimatedVisibility 的下沉淡出，
+    // 这里只做透明度切换，不再对勾自身做中心缩放。
+    val checkPainter = painterResource(R.drawable.check)
     val content: @Composable () -> Unit = {
         Row(
             // COUI 的 IconButton 自带内容内边距；M3E 的 Surface 没有，
-            // 需显式补水平边距，否则「刷新中」文字贴着容器左沿、看起来没有屏幕边距。
-            modifier = if (isCoui) Modifier else Modifier.padding(horizontal = 8.dp),
+            // 显式补水平边距，让几何指示器与容器右缘对称、无大片空白。
+            modifier = if (isCoui) Modifier else Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AnimatedVisibility(
                 visible = refreshing,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = fadeIn() + expandHorizontally(animationSpec = spring(stiffness = 420f)),
+                exit = fadeOut() + shrinkHorizontally(animationSpec = spring(stiffness = 420f)),
             ) {
                 RefreshIndicatorLabel(isCoui = isCoui, color = labelColor)
             }
@@ -189,28 +172,20 @@ private fun ConfigRefreshIndicatorContent(
                 }
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
-                        .graphicsLayer(
-                            alpha = checkAlpha,
-                            scaleX = checkScale,
-                            scaleY = checkScale,
-                            transformOrigin = TransformOrigin.Center,
-                        ),
+                        .size(20.dp)
+                        .graphicsLayer(alpha = checkAlpha),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // 两套主题共用 Material Design 官方描边对勾图标，
-                    // 比旧的粗填充勾更精确、缩放后不糊。
-                    val checkIcon = COUIIcons.Basic.Check
                     if (isCoui) {
                         CouiIcon(
-                            imageVector = checkIcon,
+                            painter = checkPainter,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(20.dp),
                         )
                     } else {
                         Icon(
-                            imageVector = checkIcon,
+                            painter = checkPainter,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(20.dp),
@@ -222,15 +197,12 @@ private fun ConfigRefreshIndicatorContent(
     }
 
     if (isCoui) {
-        // 与顶栏其它 action 按钮同款：直接使用官方 IconButton 默认材质与配色，
-        // 不再自定义 secondary 透明度。收窄到 0 / 胶囊圆角通过尺寸参数保证。
+        // 复刻顶栏返回按钮同款材质：ThemedIconButton 的 COUI 分支用官方
+        // IconButton 默认参数，不覆写圆角/最小尺寸，也不额外 clip 或叠透明度层。
         CouiIconButton(
             onClick = {},
             modifier = guardedModifier,
             enabled = true,
-            cornerRadius = 20.dp,
-            minWidth = 0.dp,
-            minHeight = 0.dp,
         ) {
             content()
         }

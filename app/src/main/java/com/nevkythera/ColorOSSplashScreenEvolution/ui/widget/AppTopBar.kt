@@ -194,8 +194,8 @@ fun AppTopBar(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
-    /** 是否在 actions 末尾显示 Hook 配置刷新状态容器。 */
-    configRefreshIndicatorEnabled: Boolean = false,
+    /** 是否在 actions 末尾显示 Hook 配置刷新状态容器；顶栏默认全部显示。 */
+    configRefreshIndicatorEnabled: Boolean = true,
     /** 右上角「更多」图标（替代部分页面的重启按钮位）。 */
     isMoreAvailable: Boolean = false,
     /**

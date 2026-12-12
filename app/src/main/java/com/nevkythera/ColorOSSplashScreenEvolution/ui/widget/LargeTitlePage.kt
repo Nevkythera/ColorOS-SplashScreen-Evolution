@@ -132,8 +132,8 @@ fun LargeTitlePage(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
-    /** 是否在顶栏 actions 末尾显示 Hook 配置刷新状态容器。 */
-    configRefreshIndicatorEnabled: Boolean = false,
+    /** 是否在顶栏 actions 末尾显示 Hook 配置刷新状态容器；页面默认全部显示。 */
+    configRefreshIndicatorEnabled: Boolean = true,
     /** 右上角「更多」图标。 */
     isMoreAvailable: Boolean = false,
     /** 「更多」下拉菜单内容（M3E 分支）。 */

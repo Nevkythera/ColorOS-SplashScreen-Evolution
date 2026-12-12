@@ -107,8 +107,8 @@ private fun IconPageContent(
                         }
                     )
                 }
-                // 父开关：忽略应用 SplashScreen 动画。放在前面，作为下级
-                // 「替换图标获取方式」的门控（其 hook 生效建立在本开关前提上）。
+                // 忽略应用 SplashScreen 动画：独立开关，仅负责停掉应用自带动画，
+                // 不干预图标来源，也不作为其它开关的门控。
                 entry("disable_snapshot") {
                     SwitchWidget(
                         iconRes = R.drawable.tile,
@@ -122,14 +122,9 @@ private fun IconPageContent(
                         }
                     )
                 }
-                // 子开关：仅当父开关（忽略动画）打开时才展开显示。
-                // visible 走 SegmentedColumn 的 AnimatedVisibility（fade + expand/shrink
-                // 竖向推挤过渡）；父关闭时隐藏，且 hook 侧用 REPLACE_ICON &&
-                // DISABLE_PREVIEW 门控保证一并失效（即便 stored 值仍为 true）。
-                entry(
-                    key = "replace_icon",
-                    visible = config.disablePreview
-                ) {
+                // 替换图标获取方式：独立开关，与「忽略动画」互不依赖，
+                // 单独开启即可把图标来源切到系统包服务。
+                entry("replace_icon") {
                     SwitchWidget(
                         iconRes = R.drawable.android,
                         title = stringResource(R.string.replace_icon),

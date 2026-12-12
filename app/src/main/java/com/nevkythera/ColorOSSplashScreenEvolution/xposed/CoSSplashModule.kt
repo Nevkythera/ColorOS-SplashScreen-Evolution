@@ -596,7 +596,7 @@ class CoSSplashModule : XposedModule() {
         val scopeNoPkgCount = java.util.concurrent.atomic.AtomicLong(0)
 
         @Volatile
-        var DISABLE_PREVIEW = true
+        var DISABLE_PREVIEW = false
 
         @Volatile
         var DRAW_ROUND_CORNER = false
@@ -2233,12 +2233,9 @@ class CoSSplashModule : XposedModule() {
             val legacyShrink = prefs.getInt(KEY_SHRINK_ICON, 0)
             ICON_SCALE = prefs.getInt(KEY_ICON_SCALE, if (legacyShrink == 2) 67 else 100)
                 .coerceIn(50, 150)
-            // 父子门控：「替换图标获取方式」以「忽略应用 SplashScreen 动画」为前提
-            // （其 hook 生效建立在大图标回落链路上）。上层关闭时这里直接归一化为 false，
-            // 使下游所有 REPLACE_ICON 判断一并失效，即便 stored 值仍为 true。
-            // 归一化集中在配置读取一处，避免在多处 `REPLACE_ICON || DISABLE_PREVIEW`
-            // 混用、互相引用（解耦）。
-            REPLACE_ICON = prefs.getBoolean(KEY_REPLACE_ICON, false) && DISABLE_PREVIEW
+            // 两个开关彼此独立：忽略动画只清动画/回落原生遮罩，替换图标只改图标来源。
+            // 这里直接读取 stored 值，不再与 DISABLE_PREVIEW 做任何归一化或短路。
+            REPLACE_ICON = prefs.getBoolean(KEY_REPLACE_ICON, false)
             CHANGE_BG_COLOR_TYPE = prefs.getInt(KEY_CHANGE_BG_COLOR_TYPE, 0)
             BG_COLOR_MODE = prefs.getInt(KEY_BG_COLOR_MODE, 2)
             ICON_BG_TINT = prefs.getInt(KEY_ICON_BG_TINT, ICON_BG_TINT_DEFAULT)
@@ -2961,7 +2958,7 @@ class CoSSplashModule : XposedModule() {
                         //   所有应用的图标来源与形状一起接管。
                         //     · DISABLE_PREVIEW 单独开 → 只清动画图标 + 强制原生 splashscreen
                         //       类型，系统走原生大图标遮罩 + 原生取图（loadIcon），不改形状；
-                        //     · REPLACE_ICON 开（已归一化含 DISABLE_PREVIEW）→ 才置这两个字段，
+                        //     · REPLACE_ICON 开（独立开关，与忽略动画无关）→ 才置这两个字段，
                         //       让系统配合走 launcher 图标风格。
                         if (REPLACE_ICON && fForceBigIcon != null) {
                             runCatching {
@@ -5068,8 +5065,8 @@ class CoSSplashModule : XposedModule() {
      *  · [REPLACE_ICON]「替换图标获取方式」→ 接线 = 图标来源（本函数 / getIconExt /
      *    createIconDrawable）。**唯一负责改图标来源**：改由包服务
      *    `PackageManager#getApplicationIcon` 获取（可跟随主题图标包）。
-     *    本开关在配置读取处已按 `REPLACE_ICON && DISABLE_PREVIEW` 归一化（父子门控），
-     *    所以这里只判断 REPLACE_ICON 一个值，完全不引用 DISABLE_PREVIEW。
+     *    本开关与 DISABLE_PREVIEW 完全独立，这里只判断 REPLACE_ICON 一个值，
+     *    不引用 DISABLE_PREVIEW，也不要求其打开。
      *  · [DISABLE_PREVIEW]「忽略应用 SplashScreen 动画」→ 接线 = 动画回落
      *    （builder_build 清 mSplashScreenIcon / mOverlayDrawable、强制原生
      *    splashscreen 类型；installIgnoreSplashAnimHook 在 getWindowAttrs 出口清
@@ -5088,7 +5085,7 @@ class CoSSplashModule : XposedModule() {
         activity: String?,
         original: Drawable? = null,
     ): Pair<Drawable, String>? {
-        // ① 「替换图标获取方式」：唯一改图标来源的接线。已由父子门控归一化，
+        // ① 「替换图标获取方式」：唯一改图标来源的接线。独立开关，
         //    只看 REPLACE_ICON 一个开关，不引用 DISABLE_PREVIEW / hasAnim。
         if (REPLACE_ICON) {
             return runCatching { pm.getApplicationIcon(pkg) }.getOrNull()

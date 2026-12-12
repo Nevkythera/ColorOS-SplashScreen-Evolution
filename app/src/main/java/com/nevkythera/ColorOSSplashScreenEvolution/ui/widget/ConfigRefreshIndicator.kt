@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +67,23 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 @Composable
 fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     val state by HookConfigRefreshCoordinator.state.collectAsState()
+    // 空闲态彻底退出顶栏动作区：动作区按 spacedBy 排布子项，一个宽度为 0 的
+    // 占位项仍会分到间距，把右侧重启按钮往内推，右边距就会大于左侧返回按钮。
+    // 用水平收拢动画让对勾有收尾，动画结束后子项被移除，不再占用间距。
+    AnimatedVisibility(
+        visible = state != HookConfigRefreshCoordinator.State.IDLE,
+        enter = fadeIn() + expandHorizontally(animationSpec = spring(stiffness = 420f)),
+        exit = fadeOut() + shrinkHorizontally(animationSpec = spring(stiffness = 420f)),
+    ) {
+        ConfigRefreshIndicatorContent(state, modifier)
+    }
+}
+
+@Composable
+private fun ConfigRefreshIndicatorContent(
+    state: HookConfigRefreshCoordinator.State,
+    modifier: Modifier = Modifier,
+) {
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
 
     val accentColor = if (isCoui) {

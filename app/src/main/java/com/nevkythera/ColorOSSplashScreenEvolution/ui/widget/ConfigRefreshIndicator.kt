@@ -13,8 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,11 +64,11 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     val state by HookConfigRefreshCoordinator.state.collectAsState()
     // 空闲态彻底退出顶栏动作区：动作区按 spacedBy 排布子项，一个宽度为 0 的
     // 占位项仍会分到间距，把右侧重启按钮往内推，右边距就会大于左侧返回按钮。
-    // 出场改为整体下沉淡出（而非水平收拢），动画结束后子项被移除、不再占间距。
+    // 用水平伸缩动画让对勾有收尾，动画结束后子项被移除、不再占用间距。
     AnimatedVisibility(
         visible = state != HookConfigRefreshCoordinator.State.IDLE,
-        enter = fadeIn() + slideInVertically { -it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = fadeIn() + expandHorizontally(animationSpec = spring(stiffness = 420f)),
+        exit = fadeOut() + shrinkHorizontally(animationSpec = spring(stiffness = 420f)),
     ) {
         ConfigRefreshIndicatorContent(state, modifier)
     }
@@ -126,7 +124,7 @@ private fun ConfigRefreshIndicatorContent(
     }
 
     // 对勾用项目内置的 Material Symbols rounded 勾；两套主题同一份资源，
-    // 只按主题切图标绘制组件。出场缩放交给外层 AnimatedVisibility 的下沉淡出，
+    // 只按主题切图标绘制组件。出场交给外层 AnimatedVisibility 的水平伸缩收拢，
     // 这里只做透明度切换，不再对勾自身做中心缩放。
     val checkPainter = painterResource(R.drawable.check)
     val content: @Composable () -> Unit = {

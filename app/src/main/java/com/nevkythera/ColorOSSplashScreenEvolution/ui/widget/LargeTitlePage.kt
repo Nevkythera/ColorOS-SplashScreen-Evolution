@@ -132,6 +132,8 @@ fun LargeTitlePage(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
+    /** 是否在顶栏 actions 末尾显示 Hook 配置刷新状态容器。 */
+    configRefreshIndicatorEnabled: Boolean = false,
     /** 右上角「更多」图标。 */
     isMoreAvailable: Boolean = false,
     /** 「更多」下拉菜单内容（M3E 分支）。 */
@@ -224,7 +226,7 @@ fun LargeTitlePage(
     topBarGlassEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // v5xx：顶栏滚动行为按主题分流。
+    // 顶栏滚动行为按主题分流。
     //  · COUI：走 COUI ScrollBehavior，栏体在 measure 阶段读 displayedHeightOffset ——
     //    那是「略带自然的 y 拖拽跟随」的临界阻尼弹簧值。本页所有跟随位移（内容/玻璃/
     //    barArea/点击拦截层）必须读同一个值，才能与栏体逐帧同步、不脱节。
@@ -656,6 +658,7 @@ fun LargeTitlePage(
             isRestartAvailable = isRestartAvailable,
             restartEnabled = restartEnabled,
             onRestartClick = onRestartClick,
+            configRefreshIndicatorEnabled = configRefreshIndicatorEnabled,
             isMoreAvailable = isMoreAvailable,
             // M3E 强制折叠页直接渲染 64dp 小标题栏，避免 LargeTopAppBar 的
             // heightOffsetLimit 反推把标题停在半折叠位置。COUI 分支忽略。

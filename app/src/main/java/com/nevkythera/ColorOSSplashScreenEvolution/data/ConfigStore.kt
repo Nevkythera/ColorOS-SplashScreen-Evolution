@@ -538,13 +538,15 @@ data class CseConfig(
 class ConfigStore(context: Context) {
 
     private val repo = XposedRepo.getInstance(context)
+    private val appContext = context.applicationContext
 
     private val _state = MutableStateFlow(read())
     val state: StateFlow<CseConfig> = _state.asStateFlow()
 
-    /** 配置被外部批量导入后调用，刷新 UI 持有的 StateFlow。 */
+    /** 配置被外部批量导入后调用，刷新 UI 持有的 StateFlow 并安排 Hook 配置刷新。 */
     fun refresh() {
         _state.value = read()
+        HookConfigRefreshCoordinator.schedule(appContext)
     }
 
     fun read(): CseConfig = CseConfig(
@@ -940,20 +942,24 @@ class ConfigStore(context: Context) {
     private fun update(key: String, value: Boolean) {
         repo.setBoolean(key, value)
         _state.value = read()
+        HookConfigRefreshCoordinator.schedule(appContext)
     }
 
     private fun update(key: String, value: Int) {
         repo.setInt(key, value)
         _state.value = read()
+        HookConfigRefreshCoordinator.schedule(appContext)
     }
 
     private fun update(key: String, value: Long) {
         repo.setLong(key, value)
         _state.value = read()
+        HookConfigRefreshCoordinator.schedule(appContext)
     }
 
     private fun update(key: String, value: String) {
         repo.setString(key, value)
         _state.value = read()
+        HookConfigRefreshCoordinator.schedule(appContext)
     }
 }

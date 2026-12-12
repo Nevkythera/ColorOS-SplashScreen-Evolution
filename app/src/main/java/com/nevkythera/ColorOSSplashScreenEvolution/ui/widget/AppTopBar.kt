@@ -185,7 +185,7 @@ fun AppTopBar(
     title: String,
     /** M3E 分支的滚动行为（COUI 分支忽略）。 */
     scrollBehavior: TopAppBarScrollBehavior,
-    /** v5xx：COUI 分支的滚动行为（M3E 分支忽略），内部读 displayedHeightOffset 弹簧跟随。 */
+    /** COUI 分支的滚动行为（M3E 分支忽略），内部读 displayedHeightOffset 弹簧跟随。 */
     couiScrollBehavior: io.github.suqi8.coui.kmp.basic.ScrollBehavior,
     modifier: Modifier = Modifier,
     isHomePage: Boolean = false,
@@ -194,6 +194,8 @@ fun AppTopBar(
     isRestartAvailable: Boolean = false,
     restartEnabled: Boolean = true,
     onRestartClick: () -> Unit = {},
+    /** 是否在 actions 末尾显示 Hook 配置刷新状态容器。 */
+    configRefreshIndicatorEnabled: Boolean = false,
     /** 右上角「更多」图标（替代部分页面的重启按钮位）。 */
     isMoreAvailable: Boolean = false,
     /**
@@ -329,6 +331,9 @@ fun AppTopBar(
                         }
                     )
                 }
+            }
+            if (configRefreshIndicatorEnabled) {
+                ConfigRefreshIndicator()
             }
         }
 

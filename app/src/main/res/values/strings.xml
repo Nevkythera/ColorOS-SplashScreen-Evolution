@@ -550,4 +550,6 @@
     <string name="theme_mode_dark">深色模式</string>
     <string name="theme_mode_light">浅色模式</string>
     <string name="theme_mode_system">跟随系统</string>
+    <string name="config_refreshing">刷新中</string>
+    <string name="config_refresh_done">配置已刷新</string>
 </resources>

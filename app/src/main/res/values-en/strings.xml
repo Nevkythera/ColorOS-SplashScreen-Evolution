@@ -553,4 +553,6 @@
     <string name="theme_mode_dark">Dark mode</string>
     <string name="theme_mode_light">Light mode</string>
     <string name="theme_mode_system">Follow system</string>
+    <string name="config_refreshing">Refreshing</string>
+    <string name="config_refresh_done">Configuration refreshed</string>
 </resources>

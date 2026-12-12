@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -25,11 +26,30 @@ class XposedRepo private constructor(context: Context) {
         /** 远程偏好仓库名，Hook 侧需用同名调用 getRemotePreferences。 */
         const val REMOTE_PREFS_NAME = "cse_prefs"
 
+        /** 通用配置刷新版本号，Hook 侧据此识别广播丢失后的补刷。 */
+        const val KEY_CONFIG_REVISION = "config_revision"
+
         /**
          * M3E 锁屏开关热重载的广播 action。
          * 与 Hook 侧 CoSSplashModule.ACTION_M3E_CONFIG_CHANGED 保持一致。
          */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
+
+        /** App → Hook 的通用配置缓存刷新广播。 */
+        const val ACTION_CONFIG_CACHE_REFRESH =
+            "com.nevkythera.cse.action.CONFIG_CACHE_REFRESH"
+
+        /** Hook → App 的配置缓存刷新完成广播。 */
+        const val ACTION_CONFIG_CACHE_REFRESHED =
+            "com.nevkythera.cse.action.CONFIG_CACHE_REFRESHED"
+
+        /** 刷新请求的关联 id，用于把 Hook 回执对应到当前这轮 UI 状态。 */
+        const val EXTRA_CONFIG_REQUEST_ID = "config_request_id"
+
+        /** 刷新请求携带的版本号，与 [KEY_CONFIG_REVISION] 写入值一致。 */
+        const val EXTRA_CONFIG_REVISION = "config_revision"
+
+        private const val HOOK_TARGET_SYSTEM_SERVER = "android"
 
         /** 写入后需立即通知 Hook 进程热重载的键（开关实时生效）。 */
         private val HOT_RELOAD_KEYS = setOf(
@@ -312,10 +332,39 @@ class XposedRepo private constructor(context: Context) {
         if (keys.none { it in HOT_RELOAD_KEYS }) return
         runCatching {
             appContext.sendBroadcast(
-                android.content.Intent(ACTION_M3E_CONFIG_CHANGED)
+                Intent(ACTION_M3E_CONFIG_CHANGED)
                     .setPackage("com.android.systemui")
             )
         }
+    }
+
+    /**
+     * 递增配置版本号并向所有 Hook 进程广播刷新请求。
+     *
+     * 版本号先写入远程偏好，广播丢失时 Hook 仍能在下一次拦截点发现版本变化并补刷。
+     */
+    fun requestHookConfigRefresh(requestId: Long): Boolean {
+        val remote = remotePrefs ?: return false
+        val revision = runCatching {
+            remote.getLong(KEY_CONFIG_REVISION, 0L) + 1L
+        }.getOrDefault(1L)
+        if (runCatching { remote.edit { putLong(KEY_CONFIG_REVISION, revision) } }.isFailure) {
+            return false
+        }
+
+        var sent = false
+        listOf("com.android.systemui", LAUNCHER_PKG, HOOK_TARGET_SYSTEM_SERVER).forEach { target ->
+            runCatching {
+                appContext.sendBroadcast(
+                    Intent(ACTION_CONFIG_CACHE_REFRESH)
+                        .setPackage(target)
+                        .putExtra(EXTRA_CONFIG_REQUEST_ID, requestId)
+                        .putExtra(EXTRA_CONFIG_REVISION, revision)
+                )
+                sent = true
+            }
+        }
+        return sent
     }
 
     /** 首次绑定服务时，把本地全部配置推到远程，并补齐缺失的关键默认值。 */

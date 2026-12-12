@@ -603,7 +603,8 @@ private fun HomePage(
         title = stringResource(R.string.about_hero_short),
         bottomSpacer = bottomSpacer,
         glassTintColor = barSurfaceColor,
-        isHomePage = true
+        isHomePage = true,
+        configRefreshIndicatorEnabled = true
     ) {
         // ---- 状态卡：模块激活状态 + 作用域完整性 + root 状态 ----
         StatusCard(
@@ -1077,7 +1078,8 @@ private fun SettingPage(
         glassTintColor = barSurfaceColor,
         isRestartAvailable = true,
         restartEnabled = restartEnabled,
-        onRestartClick = onRestartClick
+        onRestartClick = onRestartClick,
+        configRefreshIndicatorEnabled = true
     ) {
         SplicedColumnGroup(
             title = stringResource(R.string.group_module_function),
@@ -1227,6 +1229,7 @@ private fun AboutPage(
         title = stringResource(Tab.ABOUT.labelRes),
         bottomSpacer = bottomSpacer,
         glassTintColor = barSurfaceColor,
+        configRefreshIndicatorEnabled = true,
         // 背景装饰层，落在卡片之下、顶栏模糊采样之内。
         // 透传 scrollState：M3E 图形随列表带阻尼上移（视差）并随滚动淡出。
         backgroundContent = { scrollState ->

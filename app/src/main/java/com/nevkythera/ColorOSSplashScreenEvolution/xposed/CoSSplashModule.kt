@@ -41,6 +41,7 @@ import android.widget.TextView
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.toArgb
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppNameFontStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.GraphicUtils
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.MonetColors
@@ -798,6 +799,9 @@ class CoSSplashModule : XposedModule() {
         /** 远程偏好仓库名，需与 App 侧 XposedRepo.REMOTE_PREFS_NAME 保持一致。 */
         const val REMOTE_PREFS_NAME = "cse_prefs"
 
+        /** 本模块包名，用于向 App 回送配置刷新完成广播。 */
+        const val MODULE_PACKAGE = "com.Nevkythera.ColorOSSplashScreenEvolution"
+
         /** 设置 App → SystemUI 的 M3E 配置变更广播（与 XposedRepo 侧一致）。 */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
 
@@ -1411,6 +1415,18 @@ class CoSSplashModule : XposedModule() {
     /** 远程偏好实例缓存：避免每次 Hook 调用都走一遍 getRemotePreferences。 */
     private var cachedRemotePrefs: android.content.SharedPreferences? = null
 
+    /** 配置刷新版本号缓存，用于广播丢失后的补刷。 */
+    private var configRevisionPrimed = false
+    private var lastObservedConfigRevision = 0L
+
+    /** 收到通用配置刷新广播后，下一轮 splash 强制丢弃图标运行时缓存。 */
+    @Volatile
+    private var pendingIconRuntimeReset = false
+
+    /** 通用配置刷新广播接收器只注册一次。 */
+    private var configRefreshReceiverInstalled = false
+    private var configRefreshReceiver: android.content.BroadcastReceiver? = null
+
     // ===================== M3E 锁屏开关热重载 =====================
 
     /** M3E 密码盘开关（volatile，广播驱动刷新，所有 hook 拦截点实时读）。 */
@@ -1437,7 +1453,7 @@ class CoSSplashModule : XposedModule() {
 
     /** 从远程偏好刷新两个 volatile 开关，返回发生翻转的键集合。 */
     private fun refreshM3eSwitches(): Set<String> {
-        // v433b：一律重新拉取，丢弃进程内缓存，保证读到 App 最新写入值。
+        // 一律重新拉取，丢弃进程内缓存，保证读到 App 最新写入值。
         val prefs = freshRemotePrefs()
         fun read(key: String, def: Boolean): Boolean = runCatching {
             prefs?.getBoolean(key, def) ?: def
@@ -1469,6 +1485,7 @@ class CoSSplashModule : XposedModule() {
      * 开关；后续 PIN / 图案 view attach 也会带真实 Context 再进来。
      */
     private fun installM3eConfigHotReload(context: android.content.Context? = null): Boolean {
+        installConfigCacheRefreshReceiver(context)
         if (m3eConfigHotReloadInstalled) return true
         refreshM3eSwitches()
         // 注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**。
@@ -1537,6 +1554,7 @@ class CoSSplashModule : XposedModule() {
         // 这里用前后值对比把那次变化一并捕获，避免注册重试路径吞掉翻转。
         val wasPin = m3ePinEnabled
         val wasPattern = m3ePatternEnabled
+        installConfigCacheRefreshReceiver()
         if (!m3eConfigHotReloadInstalled) {
             runCatching { installM3eConfigHotReload() }
         }
@@ -1654,7 +1672,7 @@ class CoSSplashModule : XposedModule() {
     /**
      * 重新从框架取一份远程偏好（丢弃进程内缓存）。
      *
-     * v433b：`cachedRemotePrefs` 的 getBoolean 可能读到进程内旧值（App 写入
+     * `cachedRemotePrefs` 的 getBoolean 可能读到进程内旧值（App 写入
      * 后本进程缓存不刷新）——这就是「开关改了但没反应」的另一半原因。
      * 配置变更路径上一律走 fresh 实例。
      */
@@ -1662,6 +1680,88 @@ class CoSSplashModule : XposedModule() {
         cachedRemotePrefs = null
         getRemotePreferences(REMOTE_PREFS_NAME)?.also { cachedRemotePrefs = it }
     }.getOrNull()
+
+    /** 读取配置版本号；返回是否发生了需要重新取偏好实例的版本变化。 */
+    private fun observeConfigRevision(prefs: android.content.SharedPreferences?): Boolean {
+        val revision = runCatching {
+            prefs?.getLong(XposedRepo.KEY_CONFIG_REVISION, 0L) ?: 0L
+        }.getOrDefault(0L)
+        if (!configRevisionPrimed) {
+            lastObservedConfigRevision = revision
+            configRevisionPrimed = true
+            return false
+        }
+        if (revision == lastObservedConfigRevision) return false
+        lastObservedConfigRevision = revision
+        return true
+    }
+
+    /** 注册通用配置刷新广播；宿主 Context 尚未就绪时返回 false，由后续入口重试。 */
+    private fun installConfigCacheRefreshReceiver(context: android.content.Context? = null): Boolean {
+        if (configRefreshReceiverInstalled) return true
+        val ctx = context ?: hostAppContext() ?: return false
+        return runCatching {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                    if (intent?.action != XposedRepo.ACTION_CONFIG_CACHE_REFRESH) return
+                    val requestId = intent.getLongExtra(
+                        XposedRepo.EXTRA_CONFIG_REQUEST_ID, Long.MIN_VALUE
+                    )
+                    val revision = intent.getLongExtra(XposedRepo.EXTRA_CONFIG_REVISION, -1L)
+                    applyConfigCacheRefresh("broadcast", requestId, revision)
+                }
+            }
+            val filter = android.content.IntentFilter(XposedRepo.ACTION_CONFIG_CACHE_REFRESH)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(
+                    receiver, filter, android.content.Context.RECEIVER_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.registerReceiver(receiver, filter)
+            }
+            configRefreshReceiver = receiver
+            configRefreshReceiverInstalled = true
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 统一执行配置缓存失效与重读，并回送一次完成通知。 */
+    private fun applyConfigCacheRefresh(
+        reason: String,
+        requestId: Long = Long.MIN_VALUE,
+        revision: Long = -1L,
+    ) {
+        if (revision >= 0) {
+            lastObservedConfigRevision = revision
+            configRevisionPrimed = true
+        }
+        pendingIconRuntimeReset = true
+        runCatching { freshRemotePrefs() }
+        lastConfigReadMs = 0L
+        refreshConfigSilently(logResult = true)
+        refreshScopeConfigNow()
+        applyM3eChanges()
+        sendConfigRefreshAck(requestId, revision)
+        cseLog(
+            Log.INFO, TAG,
+            "event=config_refresh result=ok reason=$reason revision=$revision"
+        )
+    }
+
+    /** 把完成事件送回设置界面，顶栏据此从圆环切换到对勾。 */
+    private fun sendConfigRefreshAck(requestId: Long, revision: Long) {
+        if (requestId == Long.MIN_VALUE) return
+        runCatching {
+            val ctx = hostAppContext() ?: return
+            ctx.sendBroadcast(
+                android.content.Intent(XposedRepo.ACTION_CONFIG_CACHE_REFRESHED)
+                    .setPackage(MODULE_PACKAGE)
+                    .putExtra(XposedRepo.EXTRA_CONFIG_REQUEST_ID, requestId)
+                    .putExtra(XposedRepo.EXTRA_CONFIG_REVISION, revision)
+            )
+        }
+    }
 
     /** 关闭 M3E 密码盘：还原所有已替换的键盘、遮罩、压制目标。 */
     private fun detachPinM3EForAll() {
@@ -2028,6 +2128,7 @@ class CoSSplashModule : XposedModule() {
         // Hook 侧不落盘任何激活信号文件，
         // 这里只负责从远程偏好拉取用户配置。
         readRemoteConfig()
+        installConfigCacheRefreshReceiver()
     }
 
     // 热重载（onHotReloading / onHotReloaded）整段删除 —— 自动热重载
@@ -2042,6 +2143,7 @@ class CoSSplashModule : XposedModule() {
                 "api=${getApiVersion()} framework=${getFrameworkName()} version=${getFrameworkVersion()}"
         )
         readRemoteConfig()
+        installConfigCacheRefreshReceiver()
         hotStartInstalled = true
         processRoutes["android"] = param.classLoader
         installStage("J_hot_start") { installHotStartSplashHook(param.classLoader) }
@@ -2104,9 +2206,11 @@ class CoSSplashModule : XposedModule() {
         if (!logResult && now - lastConfigReadMs < CONFIG_REFRESH_THROTTLE_MS) return
         lastConfigReadMs = now
         try {
-            val prefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
+            val initialPrefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
                 cachedRemotePrefs = it
             }) ?: return
+            if (observeConfigRevision(initialPrefs)) freshRemotePrefs()
+            val prefs = cachedRemotePrefs ?: initialPrefs
             // /总开关已删除。**这里绝不能再写 FORCE_NATIVE = true** ——
             // 同一次 splash 的多个 Hook 都会走 refreshConfigSilently，任何一次
             // 重写都会把 extractCurrentPackageName 刚定下的作用域决策覆盖掉
@@ -2295,6 +2399,7 @@ class CoSSplashModule : XposedModule() {
                 }
                 val sysCl = param.classLoader
                 readRemoteConfig()
+                installConfigCacheRefreshReceiver()
                 cseLog(
                     Log.INFO, TAG,
                     "event=route_match result=ok route=system_server package=$pkg " +
@@ -2346,6 +2451,7 @@ class CoSSplashModule : XposedModule() {
                 return
             }
             readRemoteConfig()
+            installConfigCacheRefreshReceiver()
             cseLog(
                 Log.INFO, TAG,
                 "event=route_match result=ok route=launcher package=$pkg " +
@@ -2379,6 +2485,7 @@ class CoSSplashModule : XposedModule() {
         // 新拉起的 SystemUI 进程立刻使用新值。
         exemptHiddenApiForSplash()
         readRemoteConfig()
+        installConfigCacheRefreshReceiver()
 
         cseLog(
             Log.INFO, TAG,
@@ -2535,6 +2642,10 @@ class CoSSplashModule : XposedModule() {
                     .setPriority(XposedInterface.PRIORITY_DEFAULT)
                     .setExceptionMode(XposedInterface.ExceptionMode.DEFAULT)
                     .intercept { chain ->
+                        // 拿到 splash 构建链路的宿主 Context 后补注册通用刷新接收器。
+                        installConfigCacheRefreshReceiver(
+                            chain.args.firstOrNull() as? android.content.Context
+                        )
                         // 线程级 splash 图标会话标记点 —— 日志实证 splash
                         // 图标作业（builder_build → icon_state → create_icon_drawable）
                         // 与本调用同栈同线程（tid 29416，间隔 ~5ms），用
@@ -2546,8 +2657,11 @@ class CoSSplashModule : XposedModule() {
 
                             val args = chain.args.toTypedArray()
 
-                            // 新的一次启动：先清掉上一轮的图标/背景状态，再解析包名
-                            resetSplashState()
+                            // 新的一次启动：先清掉上一轮的图标/背景状态，再解析包名。
+                            // 配置刷新请求会强制回收同一 task 下的图标位图，确保图标包变更生效。
+                            val forceIconReset = pendingIconRuntimeReset
+                            resetSplashState(forceIconReset = forceIconReset)
+                            pendingIconRuntimeReset = false
                             // 同时清掉上一轮留在执行器线程上的 splash 身份。
                             //   C17 实证 extractCurrentPackageName 的
                             //   StartingWindowInfo 路径因 hidden API 100% 失败
@@ -7315,14 +7429,15 @@ class CoSSplashModule : XposedModule() {
      * 与"取图标 → 缩小 → 圆角 → 背景"的调用顺序天然吻合。
      *
      * 图标相关的「全局单例缓存」（Drawable / Bitmap / 取色结果）在多窗口下
-     * 会被第二个窗口清空 —— 它必须按 task 隔离，见 [iconCacheOwner]。这里只在
-     * 换了一个 task 时才回收上一份，避免 A 小窗的图标被 B 小窗的 reset 抹掉。
+     * 会被第二个窗口清空 —— 它必须按 task 隔离，见 [iconCacheOwner]。默认只在
+     * 换了一个 task 时才回收上一份，避免 A 小窗的图标被 B 小窗的 reset 抹掉；
+     * 配置刷新请求需要按 [forceIconReset] 强制回收同一 task 下的图标位图。
      */
-    private fun resetSplashState() {
+    private fun resetSplashState(forceIconReset: Boolean = false) {
         val owner = splashStateOwner()
-        if (iconCacheOwner != owner) {
-            // 换了归属：回收上一份缓存（Bitmap 必须显式 recycle，否则连续启动
-            // 应用会在 SystemUI 进程里堆积位图 → 内存压力 → 卡顿）。
+        if (forceIconReset || iconCacheOwner != owner) {
+            // 换了归属或配置显式要求刷新：回收上一份缓存（Bitmap 必须显式 recycle，
+            // 否则连续启动应用会在 SystemUI 进程里堆积位图 → 内存压力 → 卡顿）。
             currentIconBitmap?.let { runCatching { it.recycle() } }
             currentIconBitmap = null
             currentIconDrawable = null
@@ -7803,7 +7918,7 @@ class CoSSplashModule : XposedModule() {
      */
     private fun refreshScopeConfigNow() {
         runCatching {
-            val prefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
+            val initialPrefs = cachedRemotePrefs ?: (getRemotePreferences(REMOTE_PREFS_NAME)?.also {
                 cachedRemotePrefs = it
             }) ?: run {
                 // 拿不到远程偏好（LSPosed 服务未就绪 / 绑定丢失）时，
@@ -7816,6 +7931,8 @@ class CoSSplashModule : XposedModule() {
                 }
                 return
             }
+            if (observeConfigRevision(initialPrefs)) freshRemotePrefs()
+            val prefs = cachedRemotePrefs ?: initialPrefs
             val mode = prefs.getString(KEY_SCOPE_MODE, SCOPE_MODE_BLACKLIST)
                 ?.takeIf { it == SCOPE_MODE_WHITELIST || it == SCOPE_MODE_BLACKLIST }
                 ?: SCOPE_MODE_BLACKLIST
@@ -16796,7 +16913,7 @@ class CoSSplashModule : XposedModule() {
         if (patternRenderers.containsKey(lpView)) return
         // 登记 controller，供开关热重载的即时重挂。
         patternControllersSeen.add(controller)
-        // v433b：确保热重载接收器注册上。
+        // 确保热重载接收器注册上。
         installM3eConfigHotReload(lpView.context)
         installPatternOnDrawHook(lpView.javaClass)
         val renderer = M3EPatternRenderer(lpView)
@@ -18499,7 +18616,7 @@ class CoSSplashModule : XposedModule() {
         // 登记 controller / 原生 keypad，供开关热重载的即时重挂与还原。
         pinControllersSeen.add(controller)
         pinKeypadByController[controller] = keypad
-        // v433b：借 keypad 的 context 确保热重载接收器注册上（早期安装时
+        // 借 keypad 的 context 确保热重载接收器注册上（早期安装时
         // 宿主 context 可能拿不到，这里是可靠时机）。
         installM3eConfigHotReload(keypad.context)
 
@@ -18580,7 +18697,7 @@ class CoSSplashModule : XposedModule() {
         }
 
         val maxLen = if (variable) 0 else pinMaxEntryLength(controller)
-        // v416b：可变长 PIN 的 entry 由键盘**自管**（最可靠，点阵即时反映输入）。
+        // 可变长 PIN 的 entry 由键盘**自管**（最可靠，点阵即时反映输入）。
         // COS 的 EditInputWidget 仅作为验证镜像（appendOrInsert / getEntry），
         // 不作为点阵数据源——直接读 getEntry 的链路脆弱、易不同步。
         val entryBuf = StringBuilder()
@@ -18714,7 +18831,7 @@ class CoSSplashModule : XposedModule() {
                 }
             }.onFailure { cseLog(Log.WARN, TAG, "pin_m3e: varpin ok hide $it") }
             okView?.visibility = View.GONE
-            // v416b：逐帧压制 COS 密码栏 + 右上角确认箭头（即便 OPPO 把它们
+            // 逐帧压制 COS 密码栏 + 右上角确认箭头（即便 OPPO 把它们
             // 重新 VISIBLE，下一帧即被按回 GONE，与固定 PIN 的 suppressView 同机制）。
             keyboard.suppressView = editView
             keyboard.suppressViewExtra = okView
@@ -20479,6 +20596,7 @@ class CoSSplashModule : XposedModule() {
                         val ctx = chain.args.firstOrNull() as? android.content.Context
                         val cl = ctx?.classLoader
                         if (cl != null) {
+                            installConfigCacheRefreshReceiver(ctx)
                             cseLog(
                                 Log.INFO, TAG,
                                 "event=launcher_boot result=ok loader=${cl.javaClass.name}"
@@ -20521,7 +20639,7 @@ class CoSSplashModule : XposedModule() {
     // 九宫格 —— 四角各一块、上下两条边各一块，拉伸时只有中间段被拉长。
     // 而 1x1 走的 IconScaleDrawable 是整张硬贴，所以只会整体变形。
     //
-    // 【修正】/版本「切片成功但画面无变化」，根因是组装错：
+    // 切片成功但画面无变化的根因是组装错：
     //   ① 四角直接复用了 row/col 的 left/right 原始切片，而原生
     //      IconDrawableView 的四角是再经 getLeftMiddleRightBgDrawable
     //      调 setBounds 裁过的（473230 / getDrawableBoundsOnCroppedWidth）；

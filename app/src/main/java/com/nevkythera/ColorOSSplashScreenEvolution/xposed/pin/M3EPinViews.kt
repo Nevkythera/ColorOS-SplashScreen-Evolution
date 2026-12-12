@@ -1726,7 +1726,7 @@ class M3EPinKeyboard(
      * 同帧内绘制前生效，用户永远看不到它。
      */
     var suppressView: View? = null
-    /** v416b：第二个需逐帧压制的 COUI 遗留 view（可变长 PIN 的右上角确认箭头）。 */
+    /** 第二个需逐帧压制的 COUI 遗留 view（可变长 PIN 的右上角确认箭头）。 */
     var suppressViewExtra: View? = null
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener { tickVisibility() }
@@ -1814,7 +1814,7 @@ class M3EPinKeyboard(
                             btn.setAsDelete(transparentBg = !withConfirm)
                             deleteButton = btn
                             if (withConfirm) {
-                                // v416b：可变长 PIN 退格键常驻（类原生要求始终可见）。
+                                // 可变长 PIN 退格键常驻（类原生要求始终可见）。
                                 btn.visibility = VISIBLE
                                 btn.alpha = 1f
                             } else {
@@ -1829,7 +1829,7 @@ class M3EPinKeyboard(
                         -3 -> {
                             btn.setAsConfirm()
                             confirmButton = btn
-                            // v416b：可变长 PIN 确认键常驻（始终可见）。
+                            // 可变长 PIN 确认键常驻（始终可见）。
                             btn.visibility = VISIBLE
                             btn.alpha = 1f
                         }
@@ -2526,7 +2526,7 @@ class M3EPinKeyboard(
             }
         }
         if (withConfirm) {
-            // v416b：可变长 PIN 的退格 + 确认键常驻显示（类原生要求二者始终可见）。
+            // 可变长 PIN 的退格 + 确认键常驻显示（类原生要求二者始终可见）。
             setDeleteVisible(true)
             setConfirmVisible(true)
         } else {

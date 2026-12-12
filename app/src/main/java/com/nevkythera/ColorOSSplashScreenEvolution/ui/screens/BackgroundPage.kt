@@ -326,7 +326,10 @@ private fun BackgroundPageContent(
                 }
             )
         }
-        entry("per_app_bg_manage") {
+        entry(
+            key = "per_app_bg_manage",
+            visible = config.splashImageEnabled
+        ) {
             OptionWidget(
                 iconRes = R.drawable.image,
                 title = stringResource(R.string.per_app_bg_manage),

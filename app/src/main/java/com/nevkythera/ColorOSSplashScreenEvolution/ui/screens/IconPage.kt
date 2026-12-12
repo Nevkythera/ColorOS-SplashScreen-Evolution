@@ -78,12 +78,20 @@ private fun IconPageContent(
             title = stringResource(R.string.group_general),
             entries = buildList {
                 entry("round_corner") {
+                    // 替换图标打开时图标来自 launcher 包服务，launcher 已烘焙圆角，
+                    // 再叠我们的 outlineProvider 裁剪会二次裁切；此时卡片置灰、强制
+                    // 显示关闭态，并用红字提示先关闭替换图标（stored 值保留，不写回）。
+                    val disabledByReplaceIcon = config.replaceIcon
                     SwitchWidget(
                         iconRes = R.drawable.architecture,
                         title = stringResource(R.string.draw_round_corner),
-                        description = stringResource(R.string.draw_round_corner_desc),
-                        checked = config.drawRoundCorner,
-                        enabled = enabled,
+                        description = if (disabledByReplaceIcon)
+                            stringResource(R.string.draw_round_corner_disabled_by_replace_icon)
+                        else
+                            stringResource(R.string.draw_round_corner_desc),
+                        checked = config.drawRoundCorner && !disabledByReplaceIcon,
+                        enabled = enabled && !disabledByReplaceIcon,
+                        descriptionError = disabledByReplaceIcon,
                         onCheckedChange = {
                             store.setDrawRoundCorner(it)
                             onConfigChange(config.copy(drawRoundCorner = it))

@@ -37,7 +37,9 @@ fun SwitchWidget(
     iconRes: Int? = null,
     reserveIconSpace: Boolean = true,
     description: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    /** 说明文字以 error 色醒目呈现（禁用态下也不置灰），用于前置条件提示。 */
+    descriptionError: Boolean = false
 ) {
     // 二级子页面（BasePanelPage）下发的标记 —— 隐藏条目图标。
     val effectiveIconRes = if (LocalHideItemIcon.current) null else iconRes
@@ -47,6 +49,7 @@ fun SwitchWidget(
             title = title,
             summary = description,
             enabled = enabled,
+            descriptionError = descriptionError,
             onClick = { onCheckedChange(!checked) },
             startAction = when {
                 effectiveIconRes != null -> {
@@ -92,5 +95,6 @@ fun SwitchWidget(
         checked = checked,
         onCheckedChange = onCheckedChange,
         reserveLeadingSlot = reserveIconSpace,
+        descriptionError = descriptionError,
     )
 }

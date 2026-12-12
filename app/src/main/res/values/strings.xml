@@ -90,6 +90,7 @@
     <!-- 图标页 -->
     <string name="draw_round_corner">绘制图标圆角</string>
     <string name="draw_round_corner_desc">为启动遮罩上的图标绘制圆角</string>
+    <string name="draw_round_corner_disabled_by_replace_icon">请先关闭“替换图标获取方式”功能（launcher 图标已自带圆角）</string>
     <string name="icon_size">图标大小</string>
     <string name="icon_size_desc">更改图标大小</string>
     <string name="value_input_hint">输入数值</string>

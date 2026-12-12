@@ -32,6 +32,8 @@ fun CouiCenteredBasicRow(
     startAction: (@Composable () -> Unit)? = null,
     endActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    /** 说明文字以 error 色呈现；禁用态下保持醒目，用于前置条件提示。 */
+    descriptionError: Boolean = false,
 ) {
     val titleColors = BasicComponentDefaults.titleColor()
     val summaryColors = BasicComponentDefaults.summaryColor()
@@ -51,7 +53,11 @@ fun CouiCenteredBasicRow(
             CouiText(
                 text = summary,
                 style = COUITheme.textStyles.bodyS,
-                color = if (enabled) summaryColors.color else summaryColors.disabledColor,
+                color = when {
+                    descriptionError -> COUITheme.colorScheme.error
+                    enabled -> summaryColors.color
+                    else -> summaryColors.disabledColor
+                },
             )
         }
     }

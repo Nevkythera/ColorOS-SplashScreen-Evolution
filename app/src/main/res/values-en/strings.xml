@@ -102,6 +102,7 @@
     <!-- Icon page -->
     <string name="draw_round_corner">Round icon corners</string>
     <string name="draw_round_corner_desc">Draw rounded corners on the icon shown on the SplashScreen</string>
+    <string name="draw_round_corner_disabled_by_replace_icon">Please turn off \"Replace icon source\" first (launcher icons already have rounded corners)</string>
     <string name="icon_size">Icon size</string>
     <string name="icon_size_desc">Change the icon size</string>
     <string name="value_input_hint">Enter a value</string>

@@ -226,6 +226,11 @@ fun BaseWidget(
      */
     trailingHeadline: (@Composable () -> Unit)? = null,
     trailingContent: @Composable ((MutableInteractionSource) -> Unit)? = null,
+    /**
+     * 说明文字以错误态（error 色）呈现。禁用态下其它内容照旧置灰，但错误说明
+     * 保持醒目，用于"请先关闭某功能"这类前置条件提示。
+     */
+    descriptionError: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -250,7 +255,11 @@ fun BaseWidget(
         label = "widget_press_bottom_radius",
     )
     val pressShape = RoundedCornerShape(pressTop, pressTop, pressBottom, pressBottom)
-    val descriptionColor = contentColor.copy(alpha = 0.7f)
+    val descriptionColor = if (descriptionError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        contentColor.copy(alpha = 0.7f)
+    }
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(
             enabled = enabled,
@@ -324,7 +333,8 @@ fun BaseWidget(
                     description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = descriptionColor,
-                    modifier = Modifier.alpha(alpha),
+                    // 错误说明在禁用态下也要保持醒目（不套 0.38 的禁用 alpha）。
+                    modifier = if (descriptionError) Modifier else Modifier.alpha(alpha),
                 )
             }
         }
@@ -367,6 +377,8 @@ fun SwitchWidget(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     /** 见 [BaseWidget.reserveLeadingSlot]：无图标时保留等宽空槽以对齐标题。 */
     reserveLeadingSlot: Boolean = false,
+    /** 说明文字以 error 色醒目呈现（禁用态下也不置灰），用于前置条件提示。 */
+    descriptionError: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val handleCheckedChange: (Boolean) -> Unit = { value ->
@@ -388,6 +400,7 @@ fun SwitchWidget(
         containerColor = containerColor,
         contentColor = contentColor,
         reserveLeadingSlot = reserveLeadingSlot,
+        descriptionError = descriptionError,
         trailingContent = { interactionSource ->
             Switch(
                 enabled = enabled,

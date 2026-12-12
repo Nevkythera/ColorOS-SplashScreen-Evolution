@@ -5976,7 +5976,10 @@ class CoSSplashModule : XposedModule() {
         )
 
         runCatching {
-            if (DRAW_ROUND_CORNER) {
+            // 替换图标获取方式打开时，图标来自 launcher 包服务，launcher 侧已烘焙
+            // 自适应圆角；此时再叠一层 outlineProvider 裁剪会二次裁切（白边/形变），
+            // 故圆角功能强制让位。UI 侧同步置灰并提示先关闭替换图标。
+            if (DRAW_ROUND_CORNER && !REPLACE_ICON) {
                 drawIconRoundCorner(cl, splashScreenView)
                 iconDecorApplied = true
             }
@@ -7137,9 +7140,14 @@ class CoSSplashModule : XposedModule() {
         }
 
         runCatching {
-            val iconView = splashScreenView.javaClass.getDeclaredField("mIconView")
-                .apply { isAccessible = true }
-                .get(splashScreenView) as? ImageView ?: return
+            // 用统一的图标查找：沿继承链找 mIconView，找不到再遍历子 View。
+            // 原实现只用 splashScreenView.javaClass.getDeclaredField("mIconView")，
+            // C17 上 SplashScreenView 被 ColorOS 子类化、mIconView 落到父类时直接
+            // NoSuchFieldException，被 runCatching 吞掉 → 圆角功能静默失效。
+            val iconView = findIconView(splashScreenView) ?: run {
+                log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner reason=icon_view_null")
+                return
+            }
 
             val iconSize = appIconSize(cl)
             if (iconSize <= 0) return

@@ -752,10 +752,6 @@ class CoSSplashModule : XposedModule() {
         @Volatile
         var SPLASH_MEDIA_VERSION = 0L
 
-        /** 单应用自定义背景：总开关。 */
-        @Volatile
-        var PER_APP_BG_ENABLED = false
-
         /** 单应用自定义背景：已设置的包名集合。 */
         @Volatile
         var PER_APP_BG_PACKAGES: Set<String> = HashSet()
@@ -1118,8 +1114,7 @@ class CoSSplashModule : XposedModule() {
         /** 背景媒体版本号（换图时更新）。 */
         const val KEY_SPLASH_MEDIA_VERSION = "splash_media_version"
 
-        /** 单应用自定义背景：总开关 / 包名名单 / 元数据 JSON。 */
-        const val KEY_PER_APP_BG_ENABLED = "per_app_bg_enabled"
+        /** 单应用自定义背景：包名名单 / 元数据 JSON。 */
         const val KEY_PER_APP_BG_PACKAGES = "per_app_bg_packages"
         const val KEY_PER_APP_BG_META = "per_app_bg_meta"
 
@@ -2354,7 +2349,6 @@ class CoSSplashModule : XposedModule() {
                 ?: SplashMedia.KIND_IMAGE
             SPLASH_MEDIA_TRANSFORM = prefs.getString(KEY_SPLASH_MEDIA_TRANSFORM, "") ?: ""
             SPLASH_MEDIA_VERSION = prefs.getLong(KEY_SPLASH_MEDIA_VERSION, 0L)
-            PER_APP_BG_ENABLED = prefs.getBoolean(KEY_PER_APP_BG_ENABLED, false)
             PER_APP_BG_PACKAGES = prefs.getString(KEY_PER_APP_BG_PACKAGES, "")
                 ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toHashSet()
                 ?: HashSet()
@@ -6034,10 +6028,10 @@ class CoSSplashModule : XposedModule() {
 
     /**
      * 判定当前启动应用是否命中单应用自定义背景。
-     * 命中条件：总开关开 + 包名在名单内 + 元数据 JSON 里存在该包名的条目。
+     * 命中条件：包名在名单内 + 元数据 JSON 里存在该包名的条目。
      */
     private fun resolvePerAppBgPackage(view: android.view.View): String? {
-        if (!PER_APP_BG_ENABLED || PER_APP_BG_PACKAGES.isEmpty()) return null
+        if (PER_APP_BG_PACKAGES.isEmpty()) return null
         // 启动遮罩视图由目标应用 Context 创建，view.context.packageName 是当前 splash 的
         // 目标应用（比进程级 currentPackageName 在多窗口场景下更可靠）；失败再回退后者。
         val fromView = runCatching { view.context?.packageName }.getOrNull()

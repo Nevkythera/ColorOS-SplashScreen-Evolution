@@ -556,8 +556,6 @@
     <string name="config_refresh_done">配置已刷新</string>
     <string name="per_app_bg">单应用自定义背景</string>
     <string name="per_app_bg_desc">为每个应用单独设置启动遮罩背景</string>
-    <string name="per_app_bg_master">启用单应用自定义背景</string>
-    <string name="per_app_bg_master_desc">开启后可为单个应用设置独立背景，未设置的应用仍使用全局背景</string>
     <string name="per_app_bg_manage">管理应用背景</string>
     <string name="per_app_bg_manage_desc">选择应用并设置其专属启动背景</string>
     <string name="per_app_bg_scope_title">单应用背景</string>
@@ -565,6 +563,5 @@
     <string name="per_app_bg_replace">更换背景</string>
     <string name="per_app_bg_remove">移除背景</string>
     <string name="per_app_bg_configured">已自定义</string>
-    <string name="per_app_bg_disabled_hint">请先开启「单应用自定义背景」总开关</string>
     <string name="per_app_bg_note">图片 / GIF / MP4 文件不会随配置备份，恢复后需重新设置</string>
 </resources>

@@ -41,8 +41,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.AppEntry
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.AppRow
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.LargeTitlePage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3ePageTopGap
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedLoadingIndicator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedScopeEmptyText
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedSearchField
@@ -64,8 +62,7 @@ import java.io.File
  * 该应用**已设置独立背景**：点击行进入图片 / GIF / MP4 选择与裁切，
  * 裁切结果落到 `filesDir/per_app_bg/<包名>`，元数据（类型 / 变换 / 版本）
  * 写入远程偏好的 JSON，Hook 侧按当前启动包名优先读取。
- *
- * 总开关 [CseConfig.perAppBgEnabled] 关闭时，全部应用回退到全局背景。
+ * 默认不选中任何应用，未单独设置的应用使用全局背景。
  */
 class PerAppBgScopeActivity : ComponentActivity() {
 
@@ -241,14 +238,6 @@ private fun PerAppBgScopePage(
     }
 
     fun beginPick(pkg: String) {
-        if (!config.perAppBgEnabled) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.per_app_bg_disabled_hint),
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
         if (pickBusy) return
         pendingPkg = pkg
         pickImage.launch(
@@ -301,27 +290,9 @@ private fun PerAppBgScopePage(
                 },
             ),
         ),
-        // 顶部：总开关门控（吸顶，去除黑白名单分段按钮）。
+        // 顶部：搜索栏吸顶，去除黑白名单分段按钮。
         barArea = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SplicedColumnGroup(
-                    title = stringResource(R.string.per_app_bg),
-                    entries = buildList {
-                        entry("per_app_bg_master") {
-                            SwitchWidget(
-                                iconRes = R.drawable.image,
-                                title = stringResource(R.string.per_app_bg_master),
-                                description = stringResource(R.string.per_app_bg_master_desc),
-                                checked = config.perAppBgEnabled,
-                                enabled = true,
-                                onCheckedChange = {
-                                    store.setPerAppBgEnabled(it)
-                                    onConfigChange(config.copy(perAppBgEnabled = it))
-                                }
-                            )
-                        }
-                    }
-                )
                 ThemedSearchField(
                     query = query,
                     onQueryChange = { query = it },

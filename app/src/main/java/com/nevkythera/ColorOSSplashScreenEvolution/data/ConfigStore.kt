@@ -141,12 +141,7 @@ data class CseConfig(
     /** 背景媒体版本号（换图/换视频时更新，供 SystemUI 侧判断缓存是否过期）。 */
     val splashMediaVersion: Long = 0L,
 
-    /**
-     * 单应用自定义背景总开关。关闭时全部应用回退到全局背景；开启后，
-     * [perAppBgPackages] 中的应用用各自的媒体，其余仍用全局背景。
-     */
-    val perAppBgEnabled: Boolean = false,
-    /** 已单独设置背景的应用包名（换行分隔，勾选态与 Hook 命中判定共用）。 */
+    /** 已单独设置背景的应用包名（换行分隔，勾选态与 Hook 命中判定共用）。默认为空，全部应用使用全局背景。 */
     val perAppBgPackages: String = "",
     /** 单应用背景元数据 JSON：包名 → {kind, transform, version}。 */
     val perAppBgMeta: String = "",
@@ -451,8 +446,7 @@ data class CseConfig(
         const val KEY_SPLASH_MEDIA_KIND = "splash_media_kind"
         const val KEY_SPLASH_MEDIA_TRANSFORM = "splash_media_transform"
         const val KEY_SPLASH_MEDIA_VERSION = "splash_media_version"
-        /** 单应用自定义背景：总开关 / 包名名单（换行分隔）/ 元数据 JSON。 */
-        const val KEY_PER_APP_BG_ENABLED = "per_app_bg_enabled"
+        /** 单应用自定义背景：包名名单（换行分隔）/ 元数据 JSON。 */
         const val KEY_PER_APP_BG_PACKAGES = "per_app_bg_packages"
         const val KEY_PER_APP_BG_META = "per_app_bg_meta"
         const val KEY_ENABLE_MORPH_SHAPE = "enable_morph_shape"
@@ -636,7 +630,6 @@ class ConfigStore(context: Context) {
         splashMediaKind = repo.getString(CseConfig.KEY_SPLASH_MEDIA_KIND, "image") ?: "image",
         splashMediaTransform = repo.getString(CseConfig.KEY_SPLASH_MEDIA_TRANSFORM, "") ?: "",
         splashMediaVersion = repo.getLong(CseConfig.KEY_SPLASH_MEDIA_VERSION, 0L),
-        perAppBgEnabled = repo.getBoolean(CseConfig.KEY_PER_APP_BG_ENABLED, false),
         perAppBgPackages = repo.getString(CseConfig.KEY_PER_APP_BG_PACKAGES, "") ?: "",
         perAppBgMeta = repo.getString(CseConfig.KEY_PER_APP_BG_META, "") ?: "",
         particleTimeMs = CseConfig.normalizeParticleTime(
@@ -779,8 +772,6 @@ class ConfigStore(context: Context) {
         update(CseConfig.KEY_SPLASH_MEDIA_TRANSFORM, value)
 
     fun setSplashMediaVersion(value: Long) = update(CseConfig.KEY_SPLASH_MEDIA_VERSION, value)
-
-    fun setPerAppBgEnabled(value: Boolean) = update(CseConfig.KEY_PER_APP_BG_ENABLED, value)
 
     /**
      * 记录某个应用的单应用背景元数据，并保证包名进入名单。

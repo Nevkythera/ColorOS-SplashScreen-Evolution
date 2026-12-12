@@ -1,11 +1,17 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,9 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,33 +30,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.HookConfigRefreshCoordinator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.cardIconTint
-import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.basic.Check
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 
 /**
  * 顶栏配置刷新状态容器。
  *
  * 刷新中显示文字与圆环，完成后容器收窄、文字淡出、圆环切换为 Material Design
- * 对勾图标并展开；COUI 走官方按钮材质，M3E 走 Material 容器，颜色均由主题角色提供。
+ * 对勾图标并展开；COUI 走官方按钮材质（含拖拽形变），M3E 走 Material 容器，
+ * 颜色均由主题角色提供。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     val state by HookConfigRefreshCoordinator.state.collectAsState()
@@ -87,13 +97,14 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
         targetValue = if (refreshing) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
     )
+    // 对勾以自身为中心淡入展开；出场时向自身中心缩小并淡出。
     val checkAlpha by animateFloatAsState(
         targetValue = if (done) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
     )
     val checkScale by animateFloatAsState(
-        targetValue = if (done) 1f else 0.72f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+        targetValue = if (done) 1f else 0.4f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
     )
 
     val description = if (refreshing) {
@@ -107,6 +118,15 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
         .graphicsLayer(alpha = containerAlpha)
         .clip(CircleShape)
         .semantics { contentDescription = description }
+
+    // COUI 容器内的按钮带拖拽形变，按下期间由外层关闭 pager 用户滚动，
+    // 避免拖拽被 ViewPager 抢走（与顶栏图标按钮同一套机制）。
+    val isHomePager = LocalTopBarTouchCaptured.current
+    val guardedModifier = if (isCoui) {
+        containerModifier.captureTopBarTouch(isHomePager)
+    } else {
+        containerModifier
+    }
 
     val content: @Composable () -> Unit = {
         Row(
@@ -129,16 +149,15 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isCoui) {
+                        // COUI 分支复用官方圆环加载指示器资源。
                         InfiniteProgressIndicator(
                             color = accentColor,
                             size = 20.dp,
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        LoadingIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = accentColor,
-                        )
+                        // M3E 分支用几何图形自绘圆环指示器。
+                        GeometricSpinner(color = accentColor, strokeWidth = 2.dp)
                     }
                 }
                 Box(
@@ -148,19 +167,23 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
                             alpha = checkAlpha,
                             scaleX = checkScale,
                             scaleY = checkScale,
+                            transformOrigin = TransformOrigin.Center,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // 两套主题共用 Material Design 官方描边对勾图标，
+                    // 比旧的粗填充勾更精确、缩放后不糊。
+                    val checkIcon = COUIIcons.Basic.Check
                     if (isCoui) {
                         CouiIcon(
-                            painter = painterResource(id = R.drawable.check),
+                            imageVector = checkIcon,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(20.dp),
                         )
                     } else {
                         Icon(
-                            painter = painterResource(id = R.drawable.check),
+                            imageVector = checkIcon,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(20.dp),
@@ -181,22 +204,22 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
         )
         CouiButton(
             onClick = {},
-            modifier = containerModifier,
-            enabled = false,
-            pressScaleEnabled = false,
+            modifier = guardedModifier,
+            enabled = true,
+            pressScaleEnabled = true,
             cornerRadius = 20.dp,
             minWidth = 0.dp,
             minHeight = 0.dp,
             colors = colors,
             insideMargin = PaddingValues(0.dp),
             material = ButtonMaterial.Transparent,
-            materialBackdrop = false,
+            materialBackdrop = true,
         ) {
             content()
         }
     } else {
         Surface(
-            modifier = containerModifier,
+            modifier = guardedModifier,
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
             shape = CircleShape,
             tonalElevation = 0.dp,
@@ -207,8 +230,32 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     }
 }
 
+/** M3E 几何图形圆环指示器：旋转弧线，纯 Canvas 绘制。 */
 @Composable
-private fun RefreshIndicatorLabel(isCoui: Boolean, color: androidx.compose.ui.graphics.Color) {
+private fun GeometricSpinner(color: Color, strokeWidth: Dp, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "config_refresh_spinner")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "config_refresh_spinner_rotation",
+    )
+    Canvas(modifier = modifier.graphicsLayer { rotationZ = rotation }) {
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = 300f,
+            useCenter = false,
+            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round),
+        )
+    }
+}
+
+@Composable
+private fun RefreshIndicatorLabel(isCoui: Boolean, color: Color) {
     val text = stringResource(R.string.config_refreshing)
     if (isCoui) {
         CouiText(

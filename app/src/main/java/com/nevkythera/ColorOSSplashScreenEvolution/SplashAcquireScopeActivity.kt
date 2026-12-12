@@ -181,6 +181,7 @@ private fun ScopePage(
 
     LargeTitlePage(
         title = stringResource(R.string.splash_acquire_scope_title),
+        configRefreshIndicatorEnabled = true,
         isBackAvailable = true,
         onBackClick = onBackClick,
         isMoreAvailable = true,

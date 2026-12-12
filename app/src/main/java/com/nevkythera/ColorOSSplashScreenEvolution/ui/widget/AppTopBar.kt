@@ -111,7 +111,7 @@ val LocalTopBarTouchCaptured = compositionLocalOf<MutableState<Boolean>> {
  * 监听本按钮的按下串，按下时置位 [LocalTopBarTouchCaptured]、抬起/取消时复位。
  * 全程**不消费任何事件**，只读写开关状态 —— 保住 COUI 按钮的完整拖拽形变。
  */
-private fun Modifier.captureTopBarTouch(captured: MutableState<Boolean>): Modifier =
+internal fun Modifier.captureTopBarTouch(captured: MutableState<Boolean>): Modifier =
     pointerInput(captured) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

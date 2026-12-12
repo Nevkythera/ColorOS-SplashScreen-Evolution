@@ -180,6 +180,7 @@ private fun ScopePage(
 
     LargeTitlePage(
         title = stringResource(R.string.scope_title),
+        configRefreshIndicatorEnabled = true,
         isBackAvailable = true,
         onBackClick = onBackClick,
         isMoreAvailable = true,

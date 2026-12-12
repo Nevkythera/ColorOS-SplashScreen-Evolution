@@ -176,6 +176,7 @@ private fun ForceShowScopePage(
 
     LargeTitlePage(
         title = stringResource(R.string.force_show_splash_scope_title),
+        configRefreshIndicatorEnabled = true,
         isBackAvailable = true,
         onBackClick = onBackClick,
         isMoreAvailable = true,

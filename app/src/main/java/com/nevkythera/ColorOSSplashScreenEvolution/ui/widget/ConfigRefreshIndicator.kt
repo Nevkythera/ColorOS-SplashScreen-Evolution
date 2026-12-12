@@ -1,28 +1,22 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,15 +26,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.HookConfigRefreshCoordinator
@@ -74,6 +65,7 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ConfigRefreshIndicatorContent(
     state: HookConfigRefreshCoordinator.State,
@@ -158,13 +150,11 @@ private fun ConfigRefreshIndicatorContent(
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        // M3E 分支用几何图形自绘圆环指示器。必须显式给尺寸：
-                        // 外层 Box 用 contentAlignment=Center 时对子项施加 wrapContent 约束，
-                        // Canvas 若不指定 size 会被测得 0×0，指示器不可见。
-                        GeometricSpinner(
+                        // M3E 分支使用官方 Expressive LoadingIndicator 的几何形变动画；
+                        // 显式固定尺寸，保持与 COUI 圆环、对勾图标同一视觉占位。
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
                             color = accentColor,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
@@ -214,30 +204,6 @@ private fun ConfigRefreshIndicatorContent(
         ) {
             content()
         }
-    }
-}
-
-/** M3E 几何图形圆环指示器：旋转弧线，纯 Canvas 绘制。 */
-@Composable
-private fun GeometricSpinner(color: Color, strokeWidth: Dp, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "config_refresh_spinner")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "config_refresh_spinner_rotation",
-    )
-    Canvas(modifier = modifier.graphicsLayer { rotationZ = rotation }) {
-        drawArc(
-            color = color,
-            startAngle = 0f,
-            sweepAngle = 300f,
-            useCenter = false,
-            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round),
-        )
     }
 }
 

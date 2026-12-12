@@ -154,7 +154,7 @@ class CoSSplashModule : XposedModule() {
 
         // ---- 仿 Pixel 进入桌面动画（仅 com.android.launcher 进程）----
         //
-        // 曲线出处——用户要求「按 pixellauncher 来，不要猜」，全部逐字取自 AOSP：
+        // 曲线参数逐字取自 AOSP Pixel Launcher，保持参考实现一致：
         //
         //   ① 数学：`WorkspaceUnlockAnim#setUnlockAmount`（packages/apps/Launcher3，
         //      googlesource 删除 diff 逐字可见）：
@@ -1498,10 +1498,9 @@ class CoSSplashModule : XposedModule() {
      * 因此只保留两条安全通道：
      *   1. 传入 context（锁屏 view / 点阵 view 的 context，挂载时调用）；
      *   2. hostAppContext()（ActivityThread.currentApplication()）。
-     * 已移除 `systemThreadContext()` 通道：它的 caller package 是 "android"，
+     * `systemThreadContext()` 通道不可用：其 caller package 为 "android"，
      * 在 SystemUI 进程注册导出广播会抛 SecurityException
-     * （旧日志 6 个不同 SystemUI PID 实证 "caller package android is not
-     * running in process ...systemui"）。
+     *（caller package android is not running in process ...systemui）。
      * 两者皆空 → 返回 false，由 [m3ePollRefreshSwitches] 轮询重试注册并同步
      * 开关；后续 PIN / 图案 view attach 也会带真实 Context 再进来。
      */
@@ -2232,7 +2231,7 @@ class CoSSplashModule : XposedModule() {
             }) ?: return
             if (observeConfigRevision(initialPrefs)) freshRemotePrefs()
             val prefs = cachedRemotePrefs ?: initialPrefs
-            // /总开关已删除。**这里绝不能再写 FORCE_NATIVE = true** ——
+            // 当前不提供该总开关，FORCE_NATIVE 不得在此写入 true ——
             // 同一次 splash 的多个 Hook 都会走 refreshConfigSilently，任何一次
             // 重写都会把 extractCurrentPackageName 刚定下的作用域决策覆盖掉
             //（这正是 作用域失效的根因）。FORCE_NATIVE 的基值恒为 true
@@ -2527,9 +2526,9 @@ class CoSSplashModule : XposedModule() {
         installStage("B_reset_window_attrs") { installResetWindowAttrsHook(cl) }
         installStage("C_clean_builder_fields") { installCleanBuilderFieldsHook(cl) }
         installStage("D_block_content_background") { installBlockContentBackgroundHook(cl) }
-        // 原 D2「纯色降级」hook 已移除 —— 实测该链路从未参与
-        //（OplusStartingWindowExtendedInfo 里 mForceSolidColorSplash=false、
-        //  mIsSystemApp=false）。真正的断点在 system_server，见 J6。
+        // D2 纯色降级链路不参与当前遮罩流程
+        //（OplusStartingWindowExtendedInfo 中 mForceSolidColorSplash=false、
+        //  mIsSystemApp=false）；断点位于 system_server，见 J6。
         installStage("E_restore_ripple") { installRestoreRippleHooks(cl) }
         installStage("E2_exit_particle") { installExitParticleHook(cl) }
         // E2b：最小遮罩显示时长（**SystemUI 侧主实现**）。
@@ -2552,9 +2551,8 @@ class CoSSplashModule : XposedModule() {
         installStage("I2_splash_view_decor") { installSplashViewDecorHook(cl) }
         //     与 build() 是否被 ROM 绕过、返回的 view 是不是最终那一个都无关。
         installStage("I3_splash_view_attached") { installSplashViewAttachedHook(cl) }
-        // 仅保留自定义动画层前置组件（阶段模型 / 逐帧驱动 / 效果注册 /
-        //   宿主层回收 / 三处接线点）。效果实现与设置项已删除，注册表为空，
-        //   装上后不改变任何现有 splash 行为，后续可直接在此继续推进。
+        // 自定义动画层仅安装前置组件（阶段模型 / 逐帧驱动 / 效果注册 /
+        //   宿主层回收 / 三处接线点）。当前注册表为空，不改变现有 splash 行为。
         installStage("I4_custom_anim_layer") { installCustomAnimDetachHook(cl) }
         installStage("J_aosp_transition") { installAospTransitionHook(cl) }
         // J2：loadAnimationAttr 重定向——系统应用改用 AOSP 默认跨 activity
@@ -4430,7 +4428,7 @@ class CoSSplashModule : XposedModule() {
     //   会在**气泡通知弹出**时把系统图标作业的中间态搅乱，最终画到已释放
     //   位图 → SystemUI 原生崩溃（SIGABRT）。
     //
-    //   修复（按用户要求「只绕过气泡，splash 其他场景照旧」）：
+    //   处理范围：仅绕过气泡路径，splash 其它场景保持系统流程：
     //   - 日志实证 splash 图标作业与 makeSplashScreenContentView **同栈同线程**
     //     （tid 29416 连续完成 drawer_make_content_view → builder_build →
     //     icon_state/create_icon_drawable，间隔 ~5ms）；
@@ -9790,7 +9788,7 @@ class CoSSplashModule : XposedModule() {
                     .apply { isAccessible = true }
             }.getOrNull()
             val probes = java.util.Collections.synchronizedSet(HashSet<String>())
-            // 本开关按**热重载实时生效**处理（用户要求：与预返回动画一致）。
+            // 本开关按热重载实时生效处理，与预返回动画保持一致。
             //
             // 它 hook 了 SystemUI / system_server 两段链路；`refreshConfigSilently()` 每轮
             // intercept 都从**框架侧共享的远程偏好**重新读取，两进程读的是同一份数据源，
@@ -10062,12 +10060,10 @@ class CoSSplashModule : XposedModule() {
     /**
      * 预测返回是否生效。
      *
-     * **并入 AOSP_TRANSITION 门控** —— 用户要求「还原 AOSP 过渡动画」总闸
-     * 须一并管住预返回动画：总闸关闭时，预返回（预测返回/手势返回）动画
-     * **完全回到系统原生**（我方所有 pb 渲染 hook 休眠，不建层、不写帧）。
+     * 预返回动画受 AOSP_TRANSITION 总闸控制：总闸关闭时，预返回（预测返回/手势返回）动画
+     * 完全回到系统原生（我方所有 pb 渲染 hook 休眠，不建层、不写帧）。
      *
-     * **与 splash 作用域门控彻底拆开**（用户反馈「不接管应用上 AOSP
-     * 预返回动画完全不生效」）：判据不带 `FORCE_NATIVE`，因为它是
+     * 判据与 splash 作用域门控解绑：不使用 `FORCE_NATIVE`，因为它是
      * `extractCurrentPackageName` / `builder_build` 每一轮 splash 按
      * `splashScopeAllows(pkg)` 实时重写的**按包名作用域决策变量**，而非「模块总开关」：
      * **按包名作用域决策变量**：作用域排除的应用会把它置 false，且这个进程级
@@ -10079,7 +10075,7 @@ class CoSSplashModule : XposedModule() {
      * 只认它自己的两个功能开关，任何作用域 / 包名状态下都一致生效。
      *
      * 判据：`PREDICTIVE_BACK`（预测返回功能开关） && `AOSP_TRANSITION`
-     *      （AOSP 过渡总闸，用户要求联动）。
+     *      （AOSP 过渡总闸，联动控制）。
      */
     private fun pbActive(): Boolean = PREDICTIVE_BACK && AOSP_TRANSITION
 
@@ -11446,8 +11442,7 @@ class CoSSplashModule : XposedModule() {
         val mApply = pbK4ApplyTransform ?: return
         val mTrans = pbK4ApplyTransaction ?: return
 
-        // 此处原有的 `pbCommitAnims.remove(host)?.cancel()` 已移除（冲突
-        // 拦截处已完成 remove+gen+++cancel，避免越界重复）。
+        // 冲突拦截处已完成 remove+gen+++cancel，此处不再重复取消动画。
         pbCommitTimes.putIfAbsent(
             host, longArrayOf(android.os.SystemClock.elapsedRealtime(), 500L)
         )
@@ -11677,9 +11672,7 @@ class CoSSplashModule : XposedModule() {
         val mApply = pbK4ApplyTransform ?: return
         val mTrans = pbK4ApplyTransaction ?: return
 
-        // 此处原有的 `pbCancelAnims.remove(host)?.cancel()` 已移除 ——
-        // 上面冲突拦截处已完成 remove+gen+++cancel，这里再 remove 只会是
-        // 冗余残留（且落在 myGen 快照之前，徒增歧义）。
+        // 冲突拦截处已完成 remove+gen+++cancel，此处不再重复取消动画。
 
         // 层组代数快照 —— 回落结束的销毁判据（见 onAnimationEnd）
         val myEpoch = pbBlur.epoch
@@ -12785,8 +12778,8 @@ class CoSSplashModule : XposedModule() {
                     // 原生色块「圆角/颜色」参数（C17 8 参重载第 6 参
                     // [F]，index 5），proceed 前取出。
                     val pbColorArg = pbFindColorArg(chain.args)
-                    // 接管预返回背景功能已整体移除：此处门控恒为「关」，
-                    // 只走原生背景路径（t2 跨 activity 保持纯白、其余清理上一轮残留）。
+                    // 当前功能集合不含接管预返回背景：此处走原生背景路径
+                    //（t2 跨 activity 保持纯白、其余清理上一轮残留）。
                     if (true) {
                         val offResult = chain.proceed()
                         // 【跨 activity 保持原生纯白背景】t2 一律不碰，
@@ -12854,8 +12847,7 @@ class CoSSplashModule : XposedModule() {
                         // 跨 activity 近白色块 → alpha 0 透出壁纸（无条件，
                         // 见 pbFixWhiteBgBlock 注释）。必须在 alpha 调整之前执行。
                         pbFixWhiteBgBlock(surface, pbColorArg)
-                        // 「不透明度调节 / 颜色模式 / 自定义颜色 / 强制纯色」
-                        // 均已整体移除（t2/t3 实测均不可用，用户要求删除）。
+                        // 不透明度调节 / 颜色模式 / 自定义颜色 / 强制纯色不在当前功能集合中。
                         // K5 行为固定为二选一：
                         //  · 壁纸垫底成功 → 色块 alpha=0 全透（透出壁纸）；
                         //  · 壁纸取图失败 → 色块染成壁纸主色兜底，保持不透明，
@@ -13671,8 +13663,7 @@ class CoSSplashModule : XposedModule() {
     //   type=3：前台应用卡片（卡片子层，crop = 卡片局部 bounds）+ 壁纸
     //     （背景模糊层 DTA + relative 到 K5 壁纸层，全屏 crop）；
     //     entering（左侧露出的上一个应用）在两层 blur 之外 → 保持清晰；
-    //     原生 scrim 在卡片之下，不被模糊层吞（t3 scrim 抬层
-    //     已移除）。
+    //     原生 scrim 在卡片之下，不被模糊层吞。
     //
     // 半径策略（用户设置 R = pb_bg_blur，单位 dp，0 = 关闭；应用时按系统
     // density 转 px —— 设置值语义为 dp，上限 200）：
@@ -14258,11 +14249,11 @@ class CoSSplashModule : XposedModule() {
     /**
      * 【渐变曲线】：拖拽抬升段的「由快到慢」非线性映射。
      *
-     * 用户要求：模糊渐入应是**先快后慢**，而非线性均匀。
-     * 采用 sqrt（= p^0.5）：起手迅速拉起、后段渐缓，观感自然。
+     * 模糊渐入采用先快后慢曲线，避免线性映射导致起手迟滞。
+     * 采用 sqrt（= p^0.5）：起手迅速拉起、后段渐缓。
      *
-     * 注意：只作用于**抬升**（进手势）段；收尾归零（`(1-f)`）与回落比例
-     * 衰减**保持原线性不动** —— 用户明确「消失时机保持不变」。
+     * 注意：只作用于抬升（进手势）段；收尾归零（`(1-f)`）与回落比例
+     * 衰减保持线性，以固定消失时机。
      *
      * @param p 手势进度 0→1，自动 clamp。
      */
@@ -14751,11 +14742,9 @@ class CoSSplashModule : XposedModule() {
         }
         // 目标已死则**拒绝续命** —— 任何迟到的帧都不许再给孤儿层写 crop。
         if (pbBlur.targetDead) return
-        // 撤销 的「帧活跃续期」。实测（用户对照：关分层防呆完好、
-        // 开分层立即失效）+ 日志（09:27:15-23 打断后系统仍以 ~1.5s 心跳
-        // 驱动 updateGestureBackProgress/cancel 帧）——打断后帧不会停，每帧
-        // re-arm 把看门狗 deadline 无限顺延 = 永不触发 = 泄漏层永远删不掉。
-        // 回归 固定 8s（日志验证过 safety_timeout 可正常清理）。
+        // 打断后系统帧仍会继续驱动 updateGestureBackProgress/cancel；
+        // 若在此处续期，看门狗 deadline 会被逐帧顺延，泄漏层无法回收。
+        // 固定 8s 超时可保证 safety_timeout 正常清理。
         val r = radius.coerceAtLeast(0)
         pbBlur.currentFront = r
         // 【C17 模糊覆盖】拖拽帧同样要把 crop 撑到全屏 —— 创建时
@@ -15368,8 +15357,7 @@ class CoSSplashModule : XposedModule() {
      *    与 AOSP「整个屏幕渐暗」的预返回观感一致；
      *  - 颜色由「颜色模式」驱动（自定义色 / 壁纸主色，回落黑）；
      *  - 初始 alpha = 0，后续每帧由 pbRenderFrame
-     *    写原生包络（拖拽恒满 / 收尾渐隐 / 回落回卷；不透明度调节已移除，
-     *    alpha 曲线与纯 AOSP 一致）。
+     *    写原生包络（拖拽恒满 / 收尾渐隐 / 回落回卷）；alpha 曲线与 AOSP 一致。
      *  - 建成功后原生 scrim 层（字段 scrimLayer）压 alpha=0，避免两层叠加。
      */
     private fun pbScrimCreate(self: Any, tag: String): Boolean {
@@ -15447,10 +15435,8 @@ class CoSSplashModule : XposedModule() {
             //   即：颜色恒为 RGB(0,0,0)，**深浅模式的差异只体现在 alpha 峰值**
             //   （`maxScrimAlpha`：深色主题 0.8 / 浅色主题 0.2），不体现在颜色上。
             //
-            //   曾改成「壁纸主色 → 取不到回退纯黑」，与 AOSP 规范不符，且
-            //   壁纸取色失败/壁纸本身偏暗时整层就是纯黑不透明 —— 这正是用户反馈
-            //   「遮罩完全变成黑色（无论是否开启深色模式）」的来源。现按用户要求
-            //   回归 AOSP：颜色固定黑，深浅交给原生 maxScrimAlpha 的 alpha 包络。
+            //   颜色固定为黑色，深浅差异由原生 maxScrimAlpha 的 alpha 包络控制，
+            //   不随壁纸色或深浅模式改写颜色。
             runCatching { mSetColor.invoke(tx, sc, floatArrayOf(0f, 0f, 0f)) }
             tx.setAlpha(sc, alpha)
             mShow.invoke(tx, sc)
@@ -16171,8 +16157,8 @@ class CoSSplashModule : XposedModule() {
                     }
                     // 自建遮罩（挂 TDA + relative closing+1 全屏，压暗一切）。
                     // 建层时原生那层已在 pbScrimCreate 内部压 0，这里不再重复。
-                    // 整体受「接管预返回背景」门控 —— 该项已整体移除，
-                    // 门控恒为「关」，永远走 else 清理上一轮残留（不放行自建遮罩/壁纸）。
+                    // 当前功能集合不含接管预返回背景，始终走 else 清理上一轮残留
+                    //（不创建自建遮罩/壁纸层）。
                     if (false) {
                         pbScrimCreate(self, "scrim_t2")
                         // 壁纸垫底层（不透明度 <100% 时透出壁纸的关键）
@@ -16267,19 +16253,17 @@ class CoSSplashModule : XposedModule() {
                     if (self != null) pbBlurEnsureBg(self)
                     // 抬升段 sqrt 缓动（由快到慢）；收尾归零仍线性。
                     pbBlurApply(((r / 2f) * pbBlurRampEase(f)).toInt())
-                    // t3 分层模糊**完全对齐 t2 形态**（用户要求「学 t2 分层的
-                    // 样子做」）。
+                    // t3 分层模糊对齐 t2 形态。
                     //
                     // -用的是 entering 的**局部矩形**（mEnteringCurrentRect）
                     // 做 crop → 只把 entering 抠出来单独糊，观感上"卡片清晰、四周
                     // 一圈糊"。
-                    // 用户要求：「'16' 应放进主模糊里一起糊，而不是单独拎出来」。
+                    // 后台 task（'16'）纳入主模糊一起处理。
                     //
                     // t2 分层 = pbLayerBlurCreate(self)（targetField 默认 closingTarget、
                     // **不传 currentRectField** → crop 取该窗口 bounds=全屏）+
                     // 拖拽/收尾帧 pbLayerBlurApply(r) 只改半径、**crop 全程固定全屏**。
-                    // 全屏 crop 意味着模糊采样覆盖整屏 → 压在下层的后台 task
-                    // （'16'）一并被糊，正是用户要的效果。
+                    // 全屏 crop 使模糊采样覆盖整屏，压在下层的后台 task（'16'）一并被糊。
                     //
                     // 故 t3 这里照抄：targetField=mClosingTarget、currentRectField=null、
                     // crop 不随帧变动（用 pbLayerBlurApply 而非 pbLayerBlurFrame(cc,...)），
@@ -16654,9 +16638,9 @@ class CoSSplashModule : XposedModule() {
                         pbWallpaperSweep("finish")
                     }
                     chain.proceed()
-                    // 用户要求再次强化 —— before 删完后，proceed（宿主
-                    // finishAnimation 主体：release leash / removeBackground /
-                    // removeScrim）期间若又冒出我们的层（任何 hook 重入），
+                    // before 清理完成后，proceed（宿主 finishAnimation 主体：
+                    // release leash / removeBackground / removeScrim）期间若又冒出我们的层
+                    //（任何 hook 重入），
                     // 返回前再删一次。reason=finish_after 同样受新鲜度保护，
                     // 不会误杀新动画刚建的层。
                     runCatching {
@@ -16841,9 +16825,7 @@ class CoSSplashModule : XposedModule() {
             .intercept { chain ->
                 val result = chain.proceed()
                 runCatching {
-                    // **必须同时满足「总门控开」**，否则关掉开关后仍在
-                    // 外部强制打开系统窗口背景模糊总闸 —— 用户要求「门控关闭时
-                    // 不要 hook 预返回动画背景的任何部分，回归原生自带」。
+                    // 总门控关闭时必须完全放行系统原生背景，不改写任何窗口背景模糊状态。
                     if (!pbActive()) return@runCatching
                     if (!PB_C17_UNLOCK_BLUR) return@runCatching
                     if (!fld.getBoolean(null)) {
@@ -17362,9 +17344,9 @@ class CoSSplashModule : XposedModule() {
                                     toBiometric -> {
                                         forEachPinKeyboard { kb, ctl ->
                                             if (kb.isAttachedToWindow) kb.requestDisappear()
-                                            // 切到指纹页**不淡出遮罩**——遮罩挂在静止全屏层，
-                                            // 指纹页与密码页共享该层，切页时遮罩应保留（用户要求
-                                            // "划到指纹解锁时遮罩不消失"）。键盘仍按 requestDisappear 上滑。
+                                            // 切到指纹页不淡出遮罩：遮罩挂在静止全屏层，
+                                            // 指纹页与密码页共享该层，切页时保持可见。
+                                            // 键盘仍按 requestDisappear 上滑。
                                         }
                                         // 挂起所有跟手驱动器，遮罩浓度冻结（保持满浓度），
                                         // 不被 bouncer 上滑带淡。
@@ -19327,13 +19309,10 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * type=1（返回桌面）预返回动画整套代码已**按用户要求移除**。
+     * type=1（返回桌面）预返回动画保持 ColorOS 原生实现。
      *
-     * 历史：移植 AOSP 动画（补位）→ 取证（ColorOS 占满 key 1/2/3）
-     * → 强占注册。实机验证后用户决定不要这套动画（ColorOS 自己的
-     * type=1 动画保留原样），相关 hook / 配置 / UI / 动画实现全部删除。
-     * type=1 链路现在只保留 K2 的入口诊断（`pb_start_gesture` /
-     * `pb_diag_type`），方便后续排查。
+     * 当前仅在 K2 保留入口诊断（`pb_start_gesture` / `pb_diag_type`），
+     * 用于记录手势起点与类型，不改写系统动画。
      */
 
     /**
@@ -20400,7 +20379,7 @@ class CoSSplashModule : XposedModule() {
             }
         }
 
-        // ⑥d 一次把所有可疑挂载点全部装上（用户要求「不要一个一个试」）。
+        // ⑥d 一次性安装所有可疑挂载点，避免逐点尝试造成时序漂移。
         //
         // 目的是**摸清运行时到底哪个环节在动 1x1 的圆角**。
         // 每个钩子只做两件事：记录命中次数 + 记录关键入参；不改返回值、

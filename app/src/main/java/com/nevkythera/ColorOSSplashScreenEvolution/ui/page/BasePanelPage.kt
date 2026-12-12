@@ -144,12 +144,11 @@ fun BasePanelPage(
                 )
             }
         },
-        // 二级子页面内的设置条目统一不显示图标（用户要求），用 CompositionLocal
-        // 下发到各 widget，避免逐个页面删除 iconRes、也保持 COUI / M3E 行为一致。
+        // 二级子页面内的设置条目统一不显示图标，用 CompositionLocal
+        // 下发到各 widget，避免逐个页面传入空 iconRes。
         content = {
-            // 只在 COUI 主题隐藏二级页条目图标（COUI 原生规范：设置行不带图标，
-            // 文字从 32dp 统一起点对齐）。M3E 主题必须保留原图标 —— 无条件注入
-            // true 误伤了 M3E 二级页面，已按主题纠偏。
+            // COUI 主题隐藏二级页条目图标（COUI 原生规范：设置行不带图标，
+            // 文字从 32dp 统一起点对齐）。M3E 主题保留原图标。
             CompositionLocalProvider(
                 LocalHideItemIcon provides (LocalAppUiStyle.current == AppUiStyle.COUI)
             ) {

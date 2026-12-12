@@ -381,7 +381,6 @@ class XposedRepo private constructor(context: Context) {
         // 背景不透明度门控同样播种。该功能**默认关闭**，这里播种
         // 的也是 false —— 播种的意义是让「界面显示值」与「Hook 侧读到值」永远
         // 一致（避免用户看到开关是关的、实际却读到了别的默认）。
-        // 「接管预返回背景」功能整体移除，播种逻辑随之删除。
         remote.edit {
             localPrefs.all.forEach { (k, v) ->
                 when (v) {

@@ -32,26 +32,21 @@ object SplashAnimRegistry {
     fun ids(): Set<String> = factories.keys.toSet()
 
     /**
-     * 的 18 个效果实现整体移除 —— 观感未达预期，待重新设计。
+     * 自定义动画层当前不注册内置效果。
      *
-     * 阶段状态机 / 逐帧驱动 / 宿主层 / 配置模型 / 三处接线点都已就绪，
-     * 后续推进只需在这里按 id 注册工厂：
+     * 阶段状态机 / 逐帧驱动 / 宿主层 / 配置模型 / 三处接线点已就绪，
+     * 新增效果时在此按 id 注册工厂：
      *   register("xxx") { stage -> XxxEffect(stage) }
      *
-     * 曾被认可的方向清单（只作备忘，不是代码、不产生任何数据）：
-     *   进入：图标缩放淡入 / 波纹揭幕 / 模糊到清晰 / 百叶窗 / 位移回弹 / 扫光
-     *   持续：呼吸光晕 / 流光边框 / 粒子漂浮 / 旋转光环 / 形状呼吸 / 动态渐变
-     *   结束：粒子消散 / 径向涟漪 / 上滑淡出 / 折叠退场 / 图标飞出 / 模糊消散
-     *
-     * 两条铁律（别在重做时踩回去）：
-     *  ① 效果必须是**叠加式绘制** —— 不截屏、不隐藏原生内容、不改子 View 层级。
-     *     修过的「作用域外显示 hook 过的界面截图」正是截屏式效果踩的坑；
+     * 实现约束：
+     *  ① 效果必须是叠加式绘制 —— 不截屏、不隐藏原生内容、不改子 View 层级。
+     *     截屏式效果会让作用域外显示被 hook 的界面截图；
      *     需要改原生图标属性时，detach 必须完整 restore。
      *  ② effectId 为空串的阶段保持 disabled，系统原生 splash / 退出动画原样回落；
      *     三段全空则整个层都不创建。
      */
     fun registerBuiltIns() {
-        // 刻意不注册任何效果：当前版本零行为变化。
+        // 注册表保持为空，不改变现有 splash 行为。
         SplashAnimHost.diag(
             "event=custom_anim reason=registry_ready implemented=${factories.size} " +
                 "layer=${SplashAnimLayer.TAG_LAYER} v=${SplashAnimHost.versionTag}"

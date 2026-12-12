@@ -88,13 +88,8 @@ fun ExtraFeaturesPage(
             SplicedColumnGroup(
                 title = stringResource(R.string.feature_module_group),
                 entries = buildList {
-                    // (1) 「接管预返回背景」已整体移除（门控 /
-                    //     颜色与不透明度配置先后删除，用户要求删干净）。
-                    //     Hook 侧恒放行原生，预返回背景保持系统原生外观。
-
-                    // 不透明度滑块已移除（t2/t3 实测不可用，用户要求删除）。
-                    // 颜色模式 / 背景颜色自定义同样移除（实测不可用，
-                    //     用户要求删除）。背景颜色固定「壁纸主色 → 兜底」。
+                    // 接管预返回背景不在当前功能集合中，Hook 侧恒放行原生背景。
+                    // 预返回背景颜色固定为「壁纸主色 → 兜底」。
 
                     // (2) 预返回背景模糊开关。
                     entry("pb_bg_blur_enabled") {
@@ -176,8 +171,7 @@ fun ExtraFeaturesPage(
                         )
                     }
 
-                    // 返回桌面（type=1）预返回动画开关已按用户要求移除，
-                    // ColorOS 原生的返回桌面动画保持原样。
+                    // 返回桌面（type=1）预返回动画保持 ColorOS 原生实现。
                 }
             )
         }

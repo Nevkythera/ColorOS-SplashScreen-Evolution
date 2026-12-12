@@ -221,7 +221,7 @@ fun AppTopBar(
         // COUI 的 TopAppBar.navigationIcon 是 @Composable()->Unit，actions 是 RowScope.()->Unit，
         // 与 M3E LargeTopAppBar 的槽位签名一致，可直接复用。
         val navigationSlot: @Composable () -> Unit = {
-            // COUI 主题下隐藏首页顶栏最左侧应用图标（用户要求）。
+            // COUI 主题下隐藏首页顶栏最左侧应用图标。
             // 修复取色仍然保留：M3E 下直取系统莫奈，不被 COUI 单色映射钉成纯色。
             if (isHomePage && !isCoui) {
                 val context = LocalContext.current

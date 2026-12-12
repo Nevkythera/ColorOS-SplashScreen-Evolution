@@ -19,7 +19,7 @@ import kotlin.math.sin
  * ONextBox 的这套矢量是从 ColorOS 17 Settings 反编译还原的系统原生图标，
  * 描边 1.9~2.05dp = normal 粗细，正是底栏"关于/设置"页签该有的观感。
  *
- * 主页保持 [io.github.suqi8.coui.kmp.icon.COUIIcons.Home] 不变（用户要求"除了主页"）。
+ * 主页保持 [io.github.suqi8.coui.kmp.icon.COUIIcons.Home]。
  */
 object C17NavIcons {
 

@@ -1084,7 +1084,7 @@ private fun SettingPage(
         SplicedColumnGroup(
             title = stringResource(R.string.group_module_function),
             entries = buildList {
-                // 总开关已删除（模块始终启用），作用域入口放最上方。
+                // 模块始终启用，作用域入口置于功能分组首位。
                 entry("scope") { shape ->
                     OptionWidget(
                         modifier = Modifier.clip(shape),
@@ -1161,8 +1161,7 @@ private fun SettingPage(
                     )
                 }
                 // 仿Pixel桌面动画（hook 挂桌面进程，入口图标用桌面形）。
-                // 入口改名「仿Pixel桌面动画」（该页后续还会塞其他桌面功能），
-                // 并按用户要求去掉 description 注释，只保留主标题。
+                // 入口只保留主标题，避免与其它功能卡片描述层级混淆。
                 entry("feature_launcher_unlock_anim") { shape ->
                     OptionWidget(
                         modifier = Modifier.clip(shape),
@@ -1209,9 +1208,8 @@ private fun AboutPage(
     }
     val comingSoon = stringResource(R.string.coming_soon)
 
-    // COUI 下关于页背景换成 miuix OS3 官方混色背景（SukiSU/compose-miuix-ui 默认
-    // 参数），M3E 仍保留原双 MD 图形。的手写 Canvas 近似 + DstIn 镂空标题（导致
-    // 标题完全不显示）一并撤销。
+    // COUI 关于页使用 miuix OS3 官方混色背景（SukiSU/compose-miuix-ui 默认参数）；
+    // M3E 使用双 MD 几何图形背景。
     val isCouiAbout = LocalAppUiStyle.current == AppUiStyle.COUI
 
     // 关于页标题的 Logo Blend 前景模糊采样源。
@@ -1403,8 +1401,7 @@ private fun AboutPage(
                 entry("material_you_acardia") {
                     OptionWidget(
                         //   图标由作者提供原图（放 drawable-nodpi），保持原样不染色、不改 XML。
-                        //   移除 iconSize=40dp 覆盖，回到列表标准 24dp —— 图标槽位
-                        //   与本组其它卡片一致，标题起始位置对齐。
+                        //   使用列表标准 24dp 图标槽位，与本组其它卡片标题起始位置对齐。
                         iconRes = R.drawable.ic_material_you_acardia,
                         title = MATERIAL_YOU_ACARDIA_TITLE,
                         description = stringResource(R.string.telegram_group_desc),
@@ -1740,9 +1737,8 @@ private fun AboutHero(
     version: String,
     logoBlendBackdrop: io.github.suqi8.coui.kmp.blur.LayerBackdrop? = null,
 ) {
-    // 撤销 的「COUI 左对齐 displayS 大标题」排版改动 —— 关于页排版退回
-    // 原 Pixel 向导风格（居中应用图标 + 标题 + 副标题 + 版本胶囊），COUI / M3E 一致。
-    // 的 DstIn 镂空标题（导致标题完全不显示）已撤销，标题正常显示。
+    // 关于页采用居中布局：应用图标、标题、副标题与版本胶囊依次排列。
+    // COUI / M3E 共用此结构，标题使用各自主题的常规文本绘制。
 
     Column(
         modifier = Modifier
@@ -1764,7 +1760,7 @@ private fun AboutHero(
         // primaryContainer 可能被 COUI 单色规则钉成固定纯色 —— 这正是用户看到的
         // 「关于/首页应用图标变纯色」。这里独立用系统 seed 重算一套 SPEC_2026：
         //   · 首页 / 关于共用，深浅色跟随系统；
-        //   · 与 COUI 莫奈开关解耦 —— 关掉莫奈时图标仍然随壁纸取色（用户要求）。
+        //   · 与 COUI 莫奈开关解耦，图标始终随壁纸取色。
         val heroMonet = rememberSystemMonetColorScheme(isSystemInDarkTheme())
         val heroBgArgb = heroMonet.primaryContainer.toArgb()
         val heroGlyphArgb = heroMonet.primary.toArgb()

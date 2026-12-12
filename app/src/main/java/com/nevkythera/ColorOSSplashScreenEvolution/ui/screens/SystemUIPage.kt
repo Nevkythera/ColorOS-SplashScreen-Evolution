@@ -64,7 +64,7 @@ fun SystemUIPage(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 「锁屏界面」列表组（原独立 activity 入口已删除，直接内嵌开关）。
+            // 「锁屏界面」列表组直接内嵌相关开关。
             SplicedColumnGroup(
                 title = stringResource(R.string.feature_lockscreen),
                 entries = buildList {

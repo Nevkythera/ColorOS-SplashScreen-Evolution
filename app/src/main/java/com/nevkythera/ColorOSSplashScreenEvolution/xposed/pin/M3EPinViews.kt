@@ -246,7 +246,7 @@ class M3EPinColors(
     /**
      * 高饱和按压态键面——通用按钮按下时底色变更更鲜艳。
      * 比 [pressed] 的彩度（C* 14）显著抬高到 C* 42，且亮度与键面拉开更大一档，
-     * 让"按下"的色相变化更明显（用户要求按压色饱和度更高一点）。
+     * 提升按下态色相变化与色饱和度，增强按压反馈。
      */
     val pressedVivid: Int = MonetColors.tonalFromSeed(seed, dark, 90.0, 40.0, 42.0)
     /** 数字/文字/图标（on-surface）：tone 10 / 95。 */
@@ -286,7 +286,7 @@ class M3EPinColors(
      * 色块常态底色 = **密码盘内数字的显示色（accent）**。
      * 浅色模式下 accent 是深色调（tone 30）→ 色块即「数字显示的深色莫奈块」；
      * 深色模式下 accent 是浅色调（tone 75）→ 色块即「浅色莫奈块」。
-     * 用户要求：色块取数字显示的深色莫奈色，且深浅自适应。
+     * 色块取数字显示的深色莫奈色，并随深浅模式自适应。
      */
     val delBlock: Int = accent
     /** 色块常态图标色（与色块对比）：浅色模式块深→图标浅，深色模式块浅→图标深。 */
@@ -311,7 +311,7 @@ class M3EPinColors(
     /**
      * **浅色模式**的 accent（= 浅色模式下背景色块所取的颜色，tone ~40 深色莫奈）。
      * 深色模式下密码盘上的字符（数字/图标）观感饱和度太高（tone 80 的
-     * 浅色莫奈在深色键面上显得过于鲜艳），按用户要求取浅色模式色块的颜色——
+     * 浅色莫奈在深色键面上显得过于鲜艳），取浅色模式色块的颜色——
      * 同源色相 + 同源彩度（即同样的克制饱和观感），但亮度适配深色键面
      * （tone 75），否则 tone 40 直接放 tone 30 键面上会失去对比度。
      * 浅色模式下它就是 [accent] 本身，无感。
@@ -765,7 +765,7 @@ class M3EPinButton(context: Context) : View(context) {
     /**
      * @param transparentBg 定长 PIN（4/6 位）退格键无背景色块
      *   （类原生 image-button 语言：常态 surface_effect 极淡色≈透明）；
-     *   可变长 PIN 页退格键保留实色背景圆（用户要求）。
+     *   可变长 PIN 页退格键保留实色背景圆。
      */
     fun setAsDelete(transparentBg: Boolean = true) {
         isDelete = true
@@ -850,7 +850,7 @@ class M3EPinButton(context: Context) : View(context) {
             val bh = (deleteBounds.bottom - deleteBounds.top).coerceAtLeast(1f)
             val scale = target / maxOf(bw, bh)
             canvas.save()
-            // 退格/确认键图标按压无形变（用户要求）——textScaleX
+            // 退格/确认键图标按压无形变——textScaleX
             // 挤压仅作用于数字文本，图标键直接平移缩放居中。
             canvas.translate(w / 2f, h / 2f)
             canvas.scale(scale, scale)
@@ -878,7 +878,7 @@ class M3EPinButton(context: Context) : View(context) {
             val bh = (maxY - minY).coerceAtLeast(1f)
             val scale = target / maxOf(bw, bh)
             canvas.save()
-            // 确认键图标按压同样无形变（用户要求）。
+            // 确认键图标按压同样无形变。
             canvas.translate(w / 2f, h / 2f)
             canvas.scale(scale, scale)
             canvas.translate(-(minX + maxX) / 2f, -(minY + maxY) / 2f)
@@ -943,7 +943,7 @@ class M3EPinButton(context: Context) : View(context) {
             fgColor = it; invalidate()
         }
         // 4) textScaleX 1 → 1.35（33ms LINEAR）。退格/确认键图标
-        //    按压无形变（用户要求），仅数字文本挤压。
+        //    按键图标不形变，仅数字文本挤压。
         if (!isDelete && !isConfirm) {
             animate(textScaleX, TEXT_SCALE_PRESS, PRESS_DURATION, LinearInterpolator()) {
                 textScaleX = it; invalidate()
@@ -2329,7 +2329,7 @@ class M3EPinKeyboard(
      *           mPasswordEntry.mText.length() <= 0 ? INVISIBLE : VISIBLE);
      *   }
      *
-     * 类原生是直接切可见性（无动画）；这里按用户要求补 150ms 淡入淡出。
+     * 类原生直接切换可见性；这里补 150ms 淡入淡出以平滑视觉跳变。
      * 隐藏用 INVISIBLE（保留占位），与类原生一致——底行不会塌陷。
      */
     fun setDeleteVisible(want: Boolean, animated: Boolean = true) {

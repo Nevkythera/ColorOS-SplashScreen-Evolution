@@ -62,11 +62,9 @@ fun CouiFloatingNavBar(
 /**
  * 页签索引 → ColorOS 17 系统底栏图标。
  *
- * 用户要求「settings / info 图标用 COUI 内置，或从 ONextBox 搬过来」：
- *  - 主页（index 0）例外，保持 [COUIIcons.Home] 现状；
- *  - 设置（index 1）改用 C17 矢量 [C17NavIcons.SettingsOutline]；
- *  - 关于（index else）用从 ONextBox 搬来的 ColorOS 17 系统原生 [C17NavIcons.InfoOutline]
- *    （描边 1.9/2.05dp = normal），比 coui-icons extended 的通用 Info 更贴近真机底栏。
+ * 主页使用 [COUIIcons.Home]；设置使用 C17 矢量 [C17NavIcons.SettingsOutline]；
+ * 关于使用 ColorOS 17 系统原生 [C17NavIcons.InfoOutline]
+ *（描边 1.9/2.05dp = normal），与真机底栏观感一致。
  */
 private fun couiNavIcon(index: Int) = when (index) {
     0 -> COUIIcons.Home

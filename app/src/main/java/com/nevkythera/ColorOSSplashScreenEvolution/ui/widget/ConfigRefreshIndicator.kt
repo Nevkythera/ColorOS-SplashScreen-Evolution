@@ -15,9 +15,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -46,16 +47,13 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.HookConfigRefreshCoordinator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.cardIconTint
-import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
+import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
 import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.Check
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 
 /**
  * 顶栏配置刷新状态容器。
@@ -70,7 +68,7 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
 
     val accentColor = if (isCoui) {
-        cardIconTint(COUITheme.colorScheme.primary)
+        COUITheme.colorScheme.labelPrimary
     } else {
         MaterialTheme.colorScheme.onSecondaryContainer
     }
@@ -131,6 +129,9 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
 
     val content: @Composable () -> Unit = {
         Row(
+            // COUI 的 IconButton 自带内容内边距；M3E 的 Surface 没有，
+            // 需显式补水平边距，否则「刷新中」文字贴着容器左沿、看起来没有屏幕边距。
+            modifier = if (isCoui) Modifier else Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -157,8 +158,14 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        // M3E 分支用几何图形自绘圆环指示器。
-                        GeometricSpinner(color = accentColor, strokeWidth = 2.dp)
+                        // M3E 分支用几何图形自绘圆环指示器。必须显式给尺寸：
+                        // 外层 Box 用 contentAlignment=Center 时对子项施加 wrapContent 约束，
+                        // Canvas 若不指定 size 会被测得 0×0，指示器不可见。
+                        GeometricSpinner(
+                            color = accentColor,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
                 Box(
@@ -196,25 +203,15 @@ fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
     }
 
     if (isCoui) {
-        val scheme = COUITheme.colorScheme
-        val colors = ButtonDefaults.buttonColorsTransparent(
-            color = scheme.secondary.copy(alpha = 0.22f),
-            disabledColor = scheme.secondary.copy(alpha = 0.22f),
-            contentColor = scheme.labelPrimary,
-            disabledContentColor = scheme.labelPrimary,
-        )
-        CouiButton(
+        // 与顶栏其它 action 按钮同款：直接使用官方 IconButton 默认材质与配色，
+        // 不再自定义 secondary 透明度。收窄到 0 / 胶囊圆角通过尺寸参数保证。
+        CouiIconButton(
             onClick = {},
             modifier = guardedModifier,
             enabled = true,
-            pressScaleEnabled = true,
             cornerRadius = 20.dp,
             minWidth = 0.dp,
             minHeight = 0.dp,
-            colors = colors,
-            insideMargin = PaddingValues(0.dp),
-            material = ButtonMaterial.Transparent,
-            materialBackdrop = true,
         ) {
             content()
         }

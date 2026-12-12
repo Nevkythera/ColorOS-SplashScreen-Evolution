@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Path
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.palette.graphics.Palette
@@ -278,6 +279,28 @@ object GraphicUtils {
             return enlarged
         }
         return targetBitmap
+    }
+
+    /**
+     * 按给定路径裁剪位图，输出同尺寸透明底副本。
+     *
+     * 用于 G2 连续圆角：路径由调用方构造（优先 ColorOS Oplus 平滑圆角，
+     * 失败降级超椭圆）。用 `drawPath + BitmapShader` 而非 `clipPath + drawBitmap`：
+     * 前者带抗锯齿、边缘平滑，且不受 clipPath 对 path 方向的限制；不碰输入位图。
+     * rate=100% 时调用方传入的路径本身即为正圆/超椭圆。
+     */
+    fun roundBitmapByPath(bitmap: Bitmap?, path: Path): Bitmap? {
+        if (bitmap == null) return null
+        val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        try {
+            canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            })
+        } finally {
+            canvas.setBitmap(null)
+        }
+        return out
     }
 
     /**

@@ -113,7 +113,8 @@ private fun IconPageContent(
                             CseConfig.ROUND_CORNER_RATE_MAX.toFloat(),
                         valueText = "${config.roundCornerRate}%",
                         enabled = enabled,
-                        steps = 99,
+                        // 无极滑块：steps=0，可连续取值，不按 1% 分档。
+                        steps = 0,
                         onValueChange = { v ->
                             val pct = v.roundToInt()
                             store.setRoundCornerRate(pct)

@@ -4897,7 +4897,7 @@ class CoSSplashModule : XposedModule() {
                             bmp.getPixel(bmp.width / 2, bmp.height / 2)
                         }.getOrNull()
                         val bitmapPath = bitmapIconScale && finalBitmapInput != null
-                        val finalBmp = if (finalBitmapInput != null && bitmapIconScale) {
+                        var finalBmp = if (finalBitmapInput != null && bitmapIconScale) {
                             val base = maxOf(bmp.width, bmp.height, appIconSize(cl))
                                 .coerceAtLeast(1)
                             val target = Math.round(base * ICON_SCALE / 100f).coerceAtLeast(1)
@@ -4905,6 +4905,41 @@ class CoSSplashModule : XposedModule() {
                             stripSystemIconPlate(redrawn) ?: redrawn
                         } else {
                             stripSystemIconPlate(bmp) ?: bmp
+                        }
+
+                        // ---- 绘制图标圆角：在最终 bitmap 出口裁剪 ----
+                        // 必须在 bitmap 层做，不能像 outlineProvider 那样裁 view 边界：
+                        // 自适应图标前景只占 viewport 安全区，view 四角本来就透明，
+                        // 裁 view 边界对实际图像零效果（滑块怎么调都看不出变化）。
+                        // 替换图标打开时 launcher 已烘焙圆角，强制让位避免二次裁剪。
+                        if (DRAW_ROUND_CORNER && !REPLACE_ICON && finalBmp.width > 0 && finalBmp.height > 0) {
+                            val rate = ROUND_CORNER_RATE.coerceIn(0, 100) / 100f
+                            val mode = ROUND_CORNER_MODE.coerceIn(0, 1)
+                            if (rate > 0f) {
+                                val side = minOf(finalBmp.width, finalBmp.height)
+                                val radius = side / 2f * rate
+                                val rounded = if (mode == 1) {
+                                    // G2 连续圆角：官方 Oplus 平滑圆角 path，降级超椭圆。
+                                    val gp = g2RoundRectPath(
+                                        0f, 0f, finalBmp.width.toFloat(),
+                                        finalBmp.height.toFloat(), radius
+                                    )
+                                    GraphicUtils.roundBitmapByPath(finalBmp, gp)
+                                } else {
+                                    // 普通圆角：BitmapShader 画圆角矩形。
+                                    GraphicUtils.roundBitmapByShader(finalBmp, radius)
+                                }
+                                if (rounded != null) {
+                                    finalBmp = rounded
+                                    cseLog(
+                                        Log.INFO, TAG,
+                                        "event=hook_hit id=round_icon_bitmap " +
+                                            "size=${finalBmp.width}x${finalBmp.height} " +
+                                            "rate=$rate mode=${if (mode == 1) "g2" else "normal"} " +
+                                            "v=${CSE_VERSION}"
+                                    )
+                                }
+                            }
                         }
                         registerFinalIcon(finalBmp)
                         if (DEBUG_C17_DIAG) cseLog(
@@ -5988,11 +6023,10 @@ class CoSSplashModule : XposedModule() {
         )
 
         runCatching {
-            // 替换图标获取方式打开时，图标来自 launcher 包服务，launcher 侧已烘焙
-            // 自适应圆角；此时再叠一层 outlineProvider 裁剪会二次裁切（白边/形变），
-            // 故圆角功能强制让位。UI 侧同步置灰并提示先关闭替换图标。
+            // 圆角已在最终 bitmap 出口（c17_icon_factory_scaled）处理，见该处注释：
+            // outlineProvider 裁 view 边界对自适应图标的安全区透明区无效。
+            // 这里只保留"已装饰"标记，避免后续 attach hook 重复叠加其它装饰层。
             if (DRAW_ROUND_CORNER && !REPLACE_ICON) {
-                drawIconRoundCorner(cl, splashScreenView)
                 iconDecorApplied = true
             }
             when (LOADING_ANIM_MODE) {
@@ -7222,126 +7256,7 @@ class CoSSplashModule : XposedModule() {
         return path
     }
 
-    private fun drawIconRoundCorner(
-        cl: ClassLoader,
-        splashScreenView: Any?
-    ) {
-        if (splashScreenView !is FrameLayout) {
-            log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner reason=view_not_framelayout")
-            return
-        }
-        val appContext = splashScreenView.context ?: hostAppContext()
-        if (appContext == null) {
-            log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner reason=context_null")
-            return
-        }
 
-        runCatching {
-            // 用统一的图标查找：沿继承链找 mIconView，找不到再遍历子 View。
-            // 原实现只用 splashScreenView.javaClass.getDeclaredField("mIconView")，
-            // C17 上 SplashScreenView 被 ColorOS 子类化、mIconView 落到父类时直接
-            // NoSuchFieldException，被 runCatching 吞掉 → 圆角功能静默失效。
-            val iconView = findIconView(splashScreenView) ?: run {
-                log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner reason=icon_view_null")
-                return
-            }
-
-            val iconSize = appIconSize(cl)
-            if (iconSize <= 0) return
-
-            // 动态图标（IconAnimateListener 接口）不绘制圆角
-            val drawable = iconView.drawable
-            if (drawable != null &&
-                drawable.javaClass.interfaces.any { it.name.contains("IconAnimateListener") }
-            ) {
-                return
-            }
-
-            //   异形 / 不规则图标**绝不裁剪**。
-            //
-            //   主题商店的异形图标（不规则轮廓，周围是透明区）最典型的实现就是
-            //   BitmapDrawable —— 它的形状本身就是"图"，不是"方块里的内容"。
-            //   对这种图标套圆角矩形裁剪，等于把不规则轮廓硬切成方块，
-            //   用户会看到一圈**清晰的裁切圆角矩形框**。
-            //   只有标准 AdaptiveIconDrawable 才是"内容 + 统一外框"的模型，
-            //   裁剪它才符合预期。
-            //
-            //   注意：异形图标也可能被我们的透明包装套了一层外框（见
-            //   TransparentAdaptiveIconDrawable），此时 `isAdaptiveIconLike`
-            //   会误判为"自适应" —— 所以这里先按包装内前景的真实形态判一次。
-            if (drawable is com.Nevkythera.ColorOSSplashScreenEvolution.wrapper
-                    .TransparentAdaptiveIconDrawable && drawable.irregularForeground
-            ) {
-                cseLog(
-                    Log.INFO, TAG,
-                    "event=hook_hit id=draw_icon_round_corner decision=skip_irregular_icon " +
-                        "wrapped=true class=${drawable.javaClass.simpleName}"
-                )
-                return
-            }
-            if (drawable != null && !isAdaptiveIconLike(drawable)) {
-                cseLog(
-                    Log.INFO, TAG,
-                    "event=hook_hit id=draw_icon_round_corner decision=skip_irregular_icon " +
-                        "class=${drawable.javaClass.simpleName}"
-                )
-                return
-            }
-
-            val rate = ROUND_CORNER_RATE.coerceIn(0, 100) / 100f
-            val mode = ROUND_CORNER_MODE.coerceIn(0, 1)
-            //   rate=0 时无需裁剪（直角矩形），直接撤掉已有的 outline 避免残留圆角。
-            if (rate <= 0f) {
-                iconView.outlineProvider = null
-                iconView.clipToOutline = false
-                cseLog(
-                    Log.INFO, TAG,
-                    "event=hook_hit id=draw_icon_round_corner decision=no_round rate=0"
-                )
-                return
-            }
-            iconView.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val border = dp2px(appContext, 1.5f)
-                    val w = (view.width - border * 2).coerceAtLeast(0)
-                    val h = (view.height - border * 2).coerceAtLeast(0)
-                    if (w == 0 || h == 0) {
-                        outline.setEmpty()
-                        return
-                    }
-                    //   半径按 **View 实际尺寸**（而非系统 iconSize）计算：图标被缩放时
-                    //   View 尺寸 ≠ iconSize，用 iconSize 会让圆角与实际矩形比例失衡。
-                    //   上限取短边的一半：rate=100% → 正圆；旧版用 min*rate 会在
-                    //   rate>50% 后被系统 clamp 饱和，导致 50~100% 视觉上毫无差别。
-                    val radius = minOf(w, h) / 2f * rate
-                    if (mode == 1) {
-                        // G2 连续圆角：squircle 路径（曲率连续），clipToOutline 走 path。
-                        val gp = g2RoundRectPath(
-                            border.toFloat(), border.toFloat(),
-                            (border + w).toFloat(), (border + h).toFloat(), radius
-                        )
-                        runCatching { outline.setPath(gp) }.onFailure {
-                            // 某些 ROM 的 Outline 不接受 path，回退普通圆角。
-                            outline.setRoundRect(border, border, border + w, border + h, radius)
-                        }
-                    } else {
-                        // 普通圆角：圆弧，直线交界处曲率突变。
-                        outline.setRoundRect(border, border, border + w, border + h, radius)
-                    }
-                }
-            }
-            iconView.clipToOutline = true
-            cseLog(
-                Log.INFO, TAG,
-                "event=hook_hit id=draw_icon_round_corner iconSize=$iconSize " +
-                    "rate=$rate mode=${if (mode == 1) "g2" else "normal"}"
-            )
-        }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=draw_icon_round_corner", it)
-        }
-    }
-
-    
     private fun installCacheTmpAttrsHook(cl: ClassLoader) {
         val appContext = hostAppContext()
         try {

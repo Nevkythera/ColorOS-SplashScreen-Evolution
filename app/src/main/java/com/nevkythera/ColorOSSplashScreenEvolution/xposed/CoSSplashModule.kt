@@ -2804,9 +2804,10 @@ class CoSSplashModule : XposedModule() {
             //     fillViewWithIcon 第 289 行读它 → setBackgroundColor）
             val fThemeColor = cls.declaredFields.firstOrNull { it.name == "mThemeColor" }
                 ?.apply { isAccessible = true }
-            //   返回 true，从而 getIconExt 走 getIconResource（应用自身 icon）而非
-            //   loadIcon（默认 icon），实现"已适配 splashscreen API 但用自定义图片
-            //   的应用也替换成应用图标"。
+            //   返回 true 会让 getIconExt 走 getIconResource（应用自身 icon）而非
+            //   loadIcon（默认 icon），并配合 preview=false 触发 needKeepStyleWithLauncherIcon
+            //   → 图标来源与自适应形状被 launcher 风格接管。因此这两个字段只服务
+            //   「替换图标获取方式」(REPLACE_ICON)，「忽略动画」单独开时保持系统原值。
             val fForceBigIcon = cls.declaredFields.firstOrNull { it.name == "mForceBigIcon" }
                 ?.apply { isAccessible = true }
             //   让 needKeepStyleWithLauncherIcon 满足 `!preview && forceBigIcon` 条件。
@@ -2951,14 +2952,18 @@ class CoSSplashModule : XposedModule() {
                             }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mOverlayDrawable", it) }
                         }
 
-                        // --- 原生大图标路径：mForceBigIcon -> true ---
-                        //   这个字段**只归「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW)**。
-                        //   「替换图标获取方式」(REPLACE_ICON) 只改图标来源（包服务取图），
-                        //   不触碰动画/大图标字段 —— 两个开关的 hook 链路彻底拆开：
-                        //     · DISABLE_PREVIEW 开 → 清动画图标 + forceBigIcon → 回落大图标动画；
-                        //     · REPLACE_ICON 开 → 仅在无自带动画时把图标换成包服务图标；
-                        //   两者叠加时各管各的，互不短路。
-                        if (DISABLE_PREVIEW && fForceBigIcon != null) {
+                        // --- launcher 风格字段：只在「替换图标获取方式」开启时设置 ---
+                        //   mForceBigIcon=true + mIsSupportSplashScreenPreview=false 会满足
+                        //   ColorOS `needKeepStyleWithLauncherIcon` 的 `!preview && forceBigIcon`
+                        //   条件，让 getIconExt 走 getIconResource（应用自身 icon）而非 loadIcon，
+                        //   并把图标交给 launcher 风格（自适应形状接管）。这属于「替换图标获取
+                        //   方式」的职责，不能由「忽略动画」触发 —— 否则单独开「忽略动画」会把
+                        //   所有应用的图标来源与形状一起接管。
+                        //     · DISABLE_PREVIEW 单独开 → 只清动画图标 + 强制原生 splashscreen
+                        //       类型，系统走原生大图标遮罩 + 原生取图（loadIcon），不改形状；
+                        //     · REPLACE_ICON 开（已归一化含 DISABLE_PREVIEW）→ 才置这两个字段，
+                        //       让系统配合走 launcher 图标风格。
+                        if (REPLACE_ICON && fForceBigIcon != null) {
                             runCatching {
                                 val cur = fForceBigIcon.get(self)
                                 if (cur != true) {
@@ -2974,9 +2979,10 @@ class CoSSplashModule : XposedModule() {
                             }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mForceBigIcon", it) }
                         }
 
-                        // --- 截图覆盖：mIsSupportSplashScreenPreview -> false ---
-                        //     （配合 mForceBigIcon=true，触发 needKeepStyleWithLauncherIcon）
-                        if (DISABLE_PREVIEW && fSupportPreview != null) {
+                        // --- 预览支持：mIsSupportSplashScreenPreview -> false ---
+                        //     仅在 REPLACE_ICON 下与 mForceBigIcon 组合，触发 launcher 图标风格。
+                        //     「忽略动画」单独开时保持系统原值，图标走原生获取路径。
+                        if (REPLACE_ICON && fSupportPreview != null) {
                             runCatching {
                                 val cur = fSupportPreview.get(self)
                                 if (cur != false) {
@@ -3710,8 +3716,8 @@ class CoSSplashModule : XposedModule() {
      * 这里在 getWindowAttrs 出口直接置 null，与 builder_build 的清空白
      * 形成双保险，覆盖所有带 splash 动画的应用。
      *
-     * 与「替换图标获取方式」(REPLACE_ICON) 完全无关：本钩子不决定图标来源，
-     * 也不触碰 mForceBigIcon 之外的图标链路。
+     * 与「替换图标获取方式」(REPLACE_ICON) 完全无关：本钩子只清动画图标，
+     * 不决定图标来源，也不触碰任何图标来源/形状字段（mForceBigIcon 等）。
      */
     private fun installIgnoreSplashAnimHook(cl: ClassLoader) {
         try {
@@ -4932,7 +4938,7 @@ class CoSSplashModule : XposedModule() {
         //   内部的 REPLACE_ICON，与动画回落（builder_build / installIgnoreSplashAnimHook
         //   接线）彻底分开：
         //   · 两者都没开    ：默认取图（应用适配动画 → 清单图标 → 系统兜底）
-        //   · 仅开「忽略」  ：不注入图标，由 builder 的 mForceBigIcon 回落大图标
+        //   · 仅开「忽略」  ：不注入图标，系统走原生大图标遮罩 + 原生取图（loadIcon）
         //   · 开「替换」    ：(必先开「忽略」) 图标来自包服务
         val drawable: Drawable = if (targetPkg == "com.android.settings" || fnGate()) {
             runCatching {
@@ -5065,10 +5071,11 @@ class CoSSplashModule : XposedModule() {
      *    本开关在配置读取处已按 `REPLACE_ICON && DISABLE_PREVIEW` 归一化（父子门控），
      *    所以这里只判断 REPLACE_ICON 一个值，完全不引用 DISABLE_PREVIEW。
      *  · [DISABLE_PREVIEW]「忽略应用 SplashScreen 动画」→ 接线 = 动画回落
-     *    （builder_build 清 mSplashScreenIcon / mOverlayDrawable、置 mForceBigIcon
-     *    与 mIsSupportSplashScreenPreview=false；installIgnoreSplashAnimHook 在
-     *    getWindowAttrs 出口清 mSplashScreenIcon）。它**不注入任何图标**，
-     *    本函数对它返回 null，让原生大图标回落链路自己决定图标。
+     *    （builder_build 清 mSplashScreenIcon / mOverlayDrawable、强制原生
+     *    splashscreen 类型；installIgnoreSplashAnimHook 在 getWindowAttrs 出口清
+     *    mSplashScreenIcon）。它**不注入任何图标，也不触碰图标来源/形状字段**
+     *    （mForceBigIcon / mIsSupportSplashScreenPreview 已移交给 REPLACE_ICON），
+     *    本函数对它返回 null，系统走原生大图标遮罩 + 原生取图（loadIcon）。
      *
      * 两者都不开：保持模块原有默认行为（应用适配动画 → 清单图标 → 系统兜底）。
      *

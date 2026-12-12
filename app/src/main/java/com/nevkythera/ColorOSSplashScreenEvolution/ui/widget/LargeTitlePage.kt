@@ -152,8 +152,8 @@ fun LargeTitlePage(
      *   · 折叠态：随栏体一起上移 `|heightOffset|` → 落到 `collapsedBarHeight`（64dp），
      *     即折叠后小标题底下，始终与栏体保持相对静止。
      *
-     * 背景沿用 miuix 玻璃（`topBarBlurEffect` + 半透明染色），alpha 跟随
-     * `collapsedFraction` —— 展开态与其它页面一样透出底色，滚动后才出现磨砂，
+     * 背景由顶栏模糊层（`LargeTitlePage` 的 COUI coui-blur / M3E haze 分支）提供，
+     * alpha 跟随 `collapsedFraction` —— 展开态与其它页面一样透出底色，滚动后才出现磨砂，
      * 视觉上与「折叠后露出的玻璃条」是同一块材质的延伸。
      *
      * 该区域会被计入顶部留白：内容区的 `padding(top = expandedBarHeight + 它)`、
@@ -203,7 +203,7 @@ fun LargeTitlePage(
      * 记录端**之内**的「背景装饰」层（画在内容之前，与内容同处一个
      * `layerBackdrop` 记录子树里）。
      *
-     * 用途：需要被顶栏 miuix 模糊库模糊掉的装饰（如关于页 Pixel 向导风格双图形）。
+     * 用途：需要被顶栏模糊层采样掉的装饰（如关于页 Pixel 向导风格双图形）。
      * 本层随内容一起进入 `layerBackdrop` 记录端 → 顶栏玻璃条展开折叠时会把装饰也采样
      * 进模糊。
      * 性能上每帧重录整层 + 重采样模糊（首页 StatusCard 装饰曾因此掉帧），但用户明确
@@ -324,10 +324,10 @@ fun LargeTitlePage(
     // ★ COUI 主题自己的 backdrop：本页内容层是记录端、本页玻璃条是采样端，两者平级。
     //   垫底色用页面底色 —— 静止时玻璃条背后本来就空无一物，采样结果 = 底色。
     // COUI 主题用 coui-blur（COUI 内部方案）记录内容，顶栏玻璃条也用 coui-blur 采样。
-    // M3E 顶栏走 haze（下方 hazeState），无需 miuix backdrop。
+    // M3E 顶栏走 haze（下方 hazeState），无需 COUI backdrop。
     val couiTopBackdrop = rememberCouiPageBackdrop(pageBackgroundColor)
 
-    // M3E 顶栏玻璃改走 haze（MCGA 同款逐层渐变模糊，替代 miuix 纯色磨砂）。
+    // M3E 顶栏玻璃走 haze（MCGA 同款逐层渐变模糊）。
     //   ① 内容层标 hazeSource、② 折叠玻璃条是单个 hazeEffect { blurEffect { style + progressive } }，
     //   共享同一 HazeState（haze 无「记录端/采样端必须兄弟」的 SIGSEGV 铁律，但仍保持兄弟结构）。
     //   底色用页面背景色（非偏灰容器色）：haze 把它画进模糊 layer 最底层，progressive 只调模糊半径
@@ -355,14 +355,14 @@ fun LargeTitlePage(
             .nestedScroll(scrollConnection)
             .nestedScroll(navBarObserveConnection)
     ) {
-        // 〇 记录端全屏层：将「背景装饰」与「内容」一同包进 layerBackdrop，
-        //    使装饰进入记录端、被顶栏 miuix 模糊库模糊（而非放在记录层之外的兄弟层）。
+        // 〇 记录端全屏层：将「背景装饰」与「内容」一同包进模糊采样源，
+        //    使装饰进入记录端、被顶栏模糊层采样（而非放在记录层之外的兄弟层）。
         //    backgroundContent 在内容之前绘制 → 落在卡片之下、模糊采样之内。
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 // COUI 主题用 coui-blur 记录端（供 COUI 顶栏/控件材质采样）。
-                // M3E 标为 hazeSource（haze 采样源），不用 miuix layerBackdrop。
+                // M3E 标为 hazeSource（haze 采样源），不用 COUI 的 couiLayerBackdrop。
                 .then(
                     if (isCoui) Modifier.couiLayerBackdrop(couiTopBackdrop)
                     else Modifier.hazeSource(hazeState)
@@ -492,7 +492,7 @@ fun LargeTitlePage(
                     // 渐变模糊淡入口径取 COUI 官方 TopAppBarGlow / ONextBox chromeBlurAlpha 同款 ——
                     // alpha = |heightOffset| / 30dp，滚动 30dp 即全显。若用 collapsedFraction，
                     // 要滚满整个折叠距离 ~88dp 才全显，应用列表展开态几乎看不到渐变模糊。
-                    // tint 须画在模糊之上：若用 drawBehind 会被模糊盖住，观感就成了均匀 barblur，
+                    // tint 须画在模糊之上：若用 drawBehind 会被模糊盖住，观感就成了均匀磨砂，
                     // 而非「COUI 逐层模糊」。
                     val blurThresholdPx = 30f * density.density
                     val glowAlpha = (
@@ -601,7 +601,7 @@ fun LargeTitlePage(
             } else if (topBarGlassEnabled) {
                 // M3E 逐层渐变模糊（MCGA 同款，经 Nevelvlek 验证）。
                 //   单层 hazeEffect 就把模糊从顶部（强度 1，全糊）渐变到底部（强度 0，透出
-                //   清晰内容），真机「上糊下淡」——不是 miuix 的整条均匀磨砂，也不是
+                //   清晰内容），真机「上糊下淡」——不是整条均匀磨砂，也不是
                 //   6 段独立 effect 叠加的全模糊。
                 //   ★ 关键：这个内层 Box 的高度固定为**折叠栏高**（glassBarHeight），
                 //     而不是外层 ② 的展开高度——progressive 的 1→0 必须压缩在折叠高度内，

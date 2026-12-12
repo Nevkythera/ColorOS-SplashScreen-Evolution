@@ -216,7 +216,7 @@ private fun ScopePage(
         // 模式分段按钮 + 搜索栏放进顶栏下沿（BarArea），
         // 视觉上属于顶栏、且不参与内容区滚动。
         // BarArea 定位在「大标题正下方」（见 LargeTitlePage KDoc），
-        // 自带 miuix 玻璃底；此处无需给 BarArea 自身垫背景。
+        // 顶栏玻璃层已覆盖此区域；此处无需给 BarArea 自身垫背景。
         barArea = {
             val whitelistSelected = config.scopeMode == CseConfig.SCOPE_MODE_WHITELIST
             Column(

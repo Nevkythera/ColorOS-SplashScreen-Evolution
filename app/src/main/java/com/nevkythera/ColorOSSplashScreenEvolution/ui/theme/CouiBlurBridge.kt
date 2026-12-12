@@ -164,8 +164,7 @@ fun couiPopupMaterialBlurProvider(backdrop: Backdrop?): MaterialBlurProvider? {
 /**
  * 把 [backdrop] 作为记录端加到内容容器上（coui-blur 版本）。
  *
- * 语义与 miuix 的 `Modifier.layerBackdrop` 完全一致，只是类型不同：COUI 主题下页面
- * 内容用这个函数记录，采样端才能读到 COUI 模糊。backdrop 为 null 时返回空 Modifier。
+ * COUI 主题下页面内容用这个函数记录，采样端才能读到 COUI 模糊。backdrop 为 null 时返回空 Modifier。
  */
 fun Modifier.couiLayerBackdrop(backdrop: Backdrop?): Modifier =
     if (backdrop is LayerBackdrop) this.layerBackdrop(backdrop)

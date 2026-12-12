@@ -158,18 +158,10 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:2.0.0-alpha03")
     implementation("dev.chrisbanes.haze:haze-blur:2.0.0-alpha03")
 
-    // 顶栏 / 底栏实时玻璃模糊：miuix-blur 的「记录端 LayerBackdrop + 采样端 drawBackdrop」。
-    //   ⚠️ 保留给尚未迁移的调用点（底栏 barBlurEffect 等）；M3E 顶栏已迁到 haze。
-    //   ⚠️ 版本不能随便抬：0.9.2 起是用 Kotlin 2.4.0 编的，元数据版本超出了本工程
-    //   Kotlin 2.2.0 能读的上限（其上限是 2.3.0），编译会报 “incompatible version of
-    //   Kotlin”。0.9.1 用的是 Kotlin 2.3.21（元数据 2.3.0），可直接用。
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.1")
-
     // 背景自定义颜色选择器（MCGA 同款）
     implementation("com.github.skydoves:colorpicker-compose:1.1.2")
 
     // ===================== COUI 17（主题 B：ColorOS 17 风格）=====================
-    // KMP→androidx 坐标映射在本工程已有先例（miuix-blur-android），可直接使用。
     // 2.1.0 = ColorOS 17 设计；其色通过桥接映射给现有 M3E 组件，外观页用 COUI 原生组件。
     val coui = "2.1.0"
     implementation("io.github.suqi8.coui.kmp:coui-ui-android:$coui") {

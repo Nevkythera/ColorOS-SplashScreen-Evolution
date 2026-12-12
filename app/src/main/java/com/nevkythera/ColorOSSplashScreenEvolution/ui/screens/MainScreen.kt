@@ -439,7 +439,7 @@ fun MainScreen() {
 
         // 悬浮底栏（overlay）。内容从它背后穿过，所以它必须画在 Pager 之后、
         // 且与 Pager 平级（记录端/Pager 与采样端/底栏是兄弟）。
-        // COUI 主题下换成 ColorOS 17 悬浮胶囊底栏（自带材质，不用 miuix blur）；
+        // COUI 主题下换成 ColorOS 17 悬浮胶囊底栏（自带材质，不用额外模糊层）；
         //       M3E 维持原整条磨砂玻璃栏。
         // COUI 原生导航栏的材质/拖拽动效依赖 LocalMaterialBackdrop / LocalPopupMaterialBlur。
         // 在导航栏子树内注入基于 couiBackdrop（记录端 = 上方 Pager，二者兄弟）的 provider。

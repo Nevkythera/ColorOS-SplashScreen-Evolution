@@ -560,7 +560,7 @@
     <string name="per_app_bg_manage">Customize per-app background image</string>
     <string name="per_app_bg_manage_desc">Pick an app and set its own splash background</string>
     <string name="per_app_bg_reset_all">Restore all to default</string>
-    <string name="per_app_bg_reset_all_desc">Clear every app's custom background and use the global one</string>
+    <string name="per_app_bg_reset_all_desc">Clear custom backgrounds of all apps and use the global one</string>
     <string name="per_app_bg_alpha">Opacity</string>
     <string name="per_app_bg_pick">Pick image</string>
     <string name="per_app_bg_clear">Clear selection</string>

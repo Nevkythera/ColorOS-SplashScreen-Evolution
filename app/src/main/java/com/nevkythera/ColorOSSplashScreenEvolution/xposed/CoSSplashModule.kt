@@ -6033,12 +6033,35 @@ class CoSSplashModule : XposedModule() {
      */
     private fun resolvePerAppBgPackage(view: android.view.View): String? {
         if (PER_APP_BG_PACKAGES.isEmpty()) return null
-        // 启动遮罩视图由目标应用 Context 创建，view.context.packageName 是当前 splash 的
-        // 目标应用（比进程级 currentPackageName 在多窗口场景下更可靠）；失败再回退后者。
+        // 候选包名按可靠性排序：currentPkgForGate() 由 ThreadLocal 身份绑定，是本链路
+        // （与作用域门控同源）最可靠的目标应用包名；splashResolvedPkg 是跨线程发布的
+        // 最近一次可靠解析结果。view.context.packageName 在 system_server / SystemUI
+        // 进程里返回的是**系统进程包名**而非被启动应用，故只能作为最后兜底。
         val fromView = runCatching { view.context?.packageName }.getOrNull()
-        val candidates = listOfNotNull(fromView, currentPackageName.takeIf { it.isNotBlank() })
+        val candidates = listOfNotNull(
+            currentPkgForGate().takeIf { it.isNotBlank() },
+            splashResolvedPkg.takeIf { it.isNotBlank() },
+            currentPackageName.takeIf { it.isNotBlank() },
+            fromView,
+        )
         val pkg = candidates.firstOrNull { it in PER_APP_BG_PACKAGES && PER_APP_BG_META.has(it) }
-            ?: return null
+            ?: run {
+                if (DETAILED_LOG && pbHitLogged.add("per_app_bg_miss")) {
+                    cseLog(
+                        Log.INFO, TAG,
+                        "event=per_app_bg_miss candidates=${candidates.joinToString("|")} " +
+                            "list=${PER_APP_BG_PACKAGES.size} meta=${PER_APP_BG_META.length()} " +
+                            "v=${CSE_VERSION}"
+                    )
+                }
+                return null
+            }
+        if (DETAILED_LOG && pbHitLogged.add("per_app_bg_hit")) {
+            cseLog(
+                Log.INFO, TAG,
+                "event=per_app_bg_hit pkg=$pkg v=${CSE_VERSION}"
+            )
+        }
         return pkg
     }
 

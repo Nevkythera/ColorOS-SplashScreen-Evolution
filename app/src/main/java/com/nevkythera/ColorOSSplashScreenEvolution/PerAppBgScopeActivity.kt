@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -92,6 +93,8 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.SplashImageStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SplashMedia
 import io.github.suqi8.coui.kmp.basic.Button as CouiButton
 import io.github.suqi8.coui.kmp.basic.DropdownItem
+import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
+import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
 import io.github.suqi8.coui.kmp.basic.Slider as CouiSlider
 import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -767,8 +770,8 @@ private fun rememberPerAppBitmap(context: Context, pkg: String, metaJson: String
 }
 
 /**
- * 单应用背景全屏查看浮层：直接在当前 Activity 上覆盖，不拉起外部 Activity。
- * COUI / M3E 各自的顶栏底色、文字与关闭按钮配色，手势缩放与双击复位共用。
+ * 单应用背景全屏查看浮层入口：直接在当前 Activity 上覆盖，不拉起外部 Activity。
+ * COUI / M3E 各走一份独立实现（顶栏组件与配色完全不同），手势缩放逻辑共用。
  */
 @Composable
 private fun PerAppBgImageViewerOverlay(
@@ -777,27 +780,19 @@ private fun PerAppBgImageViewerOverlay(
     metaJson: String,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val bitmap = rememberPerAppBitmap(context, pkg, metaJson)
-    var scale by remember(pkg) { mutableStateOf(1f) }
-    var offset by remember(pkg) { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(pkg) {
-        scale = 1f
-        offset = Offset.Zero
-    }
-
-    val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
-    val barColor = if (isCoui) {
-        COUITheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f)
+    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
+        CouiPerAppBgImageViewer(title, pkg, metaJson, onDismiss)
     } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+        M3ePerAppBgImageViewer(title, pkg, metaJson, onDismiss)
     }
-    val contentColor = if (isCoui) {
-        COUITheme.colorScheme.labelPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+}
 
+/** 查看器共用的浮层骨架：全屏、深色底、避开系统栏。 */
+@Composable
+private fun PerAppBgViewerShell(
+    onDismiss: () -> Unit,
+    content: @Composable BoxScope.() -> Unit
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -810,73 +805,158 @@ private fun PerAppBgImageViewerOverlay(
                 .fillMaxSize()
                 .background(Color(0xFF08090B))
                 .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(pkg) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val next = (scale * zoom).coerceIn(1f, 6f)
-                                scale = next
-                                val maxX = size.width * (next - 1f) / 2f
-                                val maxY = size.height * (next - 1f) / 2f
-                                offset = Offset(
-                                    (offset.x + pan.x).coerceIn(-maxX, maxX),
-                                    (offset.y + pan.y).coerceIn(-maxY, maxY)
-                                )
-                            }
-                        }
-                        .pointerInput(pkg) {
-                            detectTapGestures(onDoubleTap = {
-                                scale = 1f
-                                offset = Offset.Zero
-                            })
-                        }
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
-                        }
-                )
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.per_app_bg_view_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor
-                    )
-                }
-            }
+                .navigationBarsPadding(),
+            content = content
+        )
+    }
+}
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .background(barColor)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        painter = painterResource(R.drawable.close),
-                        contentDescription = stringResource(R.string.dialog_cancel),
-                        tint = contentColor
-                    )
+/**
+ * 查看器共用的手势图像区：双指缩放 / 拖动、双击复位，带缩放边界。
+ * 只负责图像本身；顶栏与「无法查看」文案由各主题实现自行绘制。
+ */
+@Composable
+private fun PerAppBgViewerImage(
+    bitmap: Bitmap?,
+    pkg: String,
+    modifier: Modifier = Modifier
+) {
+    var scale by remember(pkg) { mutableStateOf(1f) }
+    var offset by remember(pkg) { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(pkg) {
+        scale = 1f
+        offset = Offset.Zero
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+                .pointerInput(pkg) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val next = (scale * zoom).coerceIn(1f, 6f)
+                        scale = next
+                        val maxX = size.width * (next - 1f) / 2f
+                        val maxY = size.height * (next - 1f) / 2f
+                        offset = Offset(
+                            (offset.x + pan.x).coerceIn(-maxX, maxX),
+                            (offset.y + pan.y).coerceIn(-maxY, maxY)
+                        )
+                    }
                 }
-                Text(
-                    text = stringResource(R.string.per_app_bg_viewer_title, title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                .pointerInput(pkg) {
+                    detectTapGestures(onDoubleTap = {
+                        scale = 1f
+                        offset = Offset.Zero
+                    })
+                }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                }
+        )
+    }
+}
+
+/** COUI 版全屏查看器：顶栏用 COUI 官方材质按钮与 COUITheme 取色。 */
+@Composable
+private fun CouiPerAppBgImageViewer(
+    title: String,
+    pkg: String,
+    metaJson: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val bitmap = rememberPerAppBitmap(context, pkg, metaJson)
+    val barColor = COUITheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f)
+    val contentColor = COUITheme.colorScheme.labelPrimary
+    PerAppBgViewerShell(onDismiss) {
+        PerAppBgViewerImage(bitmap, pkg, Modifier.fillMaxSize())
+        if (bitmap == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CouiText(
+                    text = stringResource(R.string.per_app_bg_view_failed),
+                    color = COUITheme.colorScheme.labelSecondary,
+                    style = COUITheme.textStyles.bodyM,
                 )
             }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(barColor)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CouiIconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                CouiIcon(
+                    painter = painterResource(R.drawable.close),
+                    contentDescription = stringResource(R.string.dialog_cancel),
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            CouiText(
+                text = stringResource(R.string.per_app_bg_viewer_title, title),
+                style = COUITheme.textStyles.headlineS,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** M3E 版全屏查看器：顶栏用 Material 3 组件与 MaterialTheme 取色。 */
+@Composable
+private fun M3ePerAppBgImageViewer(
+    title: String,
+    pkg: String,
+    metaJson: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val bitmap = rememberPerAppBitmap(context, pkg, metaJson)
+    val barColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    PerAppBgViewerShell(onDismiss) {
+        PerAppBgViewerImage(bitmap, pkg, Modifier.fillMaxSize())
+        if (bitmap == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.per_app_bg_view_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(barColor)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    painter = painterResource(R.drawable.close),
+                    contentDescription = stringResource(R.string.dialog_cancel),
+                    tint = contentColor
+                )
+            }
+            Text(
+                text = stringResource(R.string.per_app_bg_viewer_title, title),
+                style = MaterialTheme.typography.titleMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

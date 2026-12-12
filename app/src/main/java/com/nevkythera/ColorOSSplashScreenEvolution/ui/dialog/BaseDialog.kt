@@ -50,20 +50,24 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *   兼顾稳定（不触发 dispatcher 冲突）与完整的观感/动效。
  *
  * 作为通用外壳供各对话框复用，顶部图标 [iconRes] 参数化：不同对话框传入各自图标，
- * 避免复制粘贴导致两处漂移。
+ * 无需图标时传 null。
  *
- * @param iconRes 顶部图标（无默认值：显式传，避免又变成隐式硬编码）
+ * @param iconRes 顶部图标；null 表示不显示
  * @param content 标题/图标与底部按钮之间的内容区
  */
 @Composable
 fun BaseDialog(
     title: String,
-    iconRes: Int,
+    iconRes: Int?,
     onDismissRequest: () -> Unit,
     onConfirmation: () -> Unit,
     description: String? = null,
-    /** 是否显示左下角「取消」按钮（纯提示框传 false，只留确认键）。 */
+    /** 是否显示左下角否定按钮（纯提示框传 false，只留肯定键）。 */
     showDismiss: Boolean = true,
+    /** 是否显示右下角肯定按钮；只保留一个按钮时传 false。 */
+    showConfirmation: Boolean = true,
+    /** 否定按钮点击回调；null = 走 [onDismissRequest]。 */
+    onNegative: (() -> Unit)? = null,
     /** 自定义否定/肯定按钮文案；null = 用默认「取消」「确定」。 */
     dismissText: String? = null,
     confirmText: String? = null,
@@ -80,18 +84,29 @@ fun BaseDialog(
         // 结束再回调调用方。
         val currentOnDismiss by rememberUpdatedState(onDismissRequest)
         val currentOnConfirm by rememberUpdatedState(onConfirmation)
+        val currentOnNegative by rememberUpdatedState(onNegative)
         var visible by remember { mutableStateOf(true) }
         var confirmPending by remember { mutableStateOf(false) }
+        var negativePending by remember { mutableStateOf(false) }
 
         fun requestDismiss() {
             if (!visible) return
             confirmPending = false
+            negativePending = false
             visible = false
         }
 
         fun requestConfirm() {
             if (!visible) return
             confirmPending = true
+            negativePending = false
+            visible = false
+        }
+
+        fun requestNegative() {
+            if (!visible) return
+            confirmPending = false
+            negativePending = true
             visible = false
         }
 
@@ -104,20 +119,26 @@ fun BaseDialog(
             materialStroke = hasBlur,
             onDismissRequest = { requestDismiss() },
             onDismissFinished = {
-                if (confirmPending) currentOnConfirm() else currentOnDismiss()
+                when {
+                    confirmPending -> currentOnConfirm()
+                    negativePending -> currentOnNegative?.invoke() ?: currentOnDismiss()
+                    else -> currentOnDismiss()
+                }
             },
             customContent = {
                 // COUI 原生对话框的 icon 槽位（标题上方 customPanel）
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CouiIcon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = COUITheme.colorScheme.labelPrimary,
-                    )
+                if (iconRes != null) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CouiIcon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = COUITheme.colorScheme.labelPrimary,
+                        )
+                    }
                 }
                 // 标题/摘要与按钮之间的自定义内容区（取色盘、动画预览等）。
                 Box(modifier = Modifier.fillMaxWidth()) { content() }
@@ -128,13 +149,15 @@ fun BaseDialog(
                     negative = if (showDismiss) {
                         DialogButtonBarAction(
                             text = dismissText ?: stringResource(R.string.dialog_cancel),
-                            onClick = { requestDismiss() },
+                            onClick = { if (onNegative != null) requestNegative() else requestDismiss() },
                         )
                     } else null,
-                    positive = DialogButtonBarAction(
-                        text = confirmText ?: stringResource(R.string.dialog_confirm),
-                        onClick = { requestConfirm() },
-                    ),
+                    positive = if (showConfirmation) {
+                        DialogButtonBarAction(
+                            text = confirmText ?: stringResource(R.string.dialog_confirm),
+                            onClick = { requestConfirm() },
+                        )
+                    } else null,
                 )
             },
         )
@@ -153,14 +176,16 @@ fun BaseDialog(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(vertical = 24.dp)
-                        .size(28.dp),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(vertical = 24.dp)
+                            .size(28.dp),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Text(
                     text = title,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -187,7 +212,14 @@ fun BaseDialog(
                 ) {
                     if (showDismiss) {
                         TextButton(
-                            onClick = onDismissRequest,
+                            onClick = {
+                                if (onNegative != null) {
+                                    onNegative()
+                                    onDismissRequest()
+                                } else {
+                                    onDismissRequest()
+                                }
+                            },
                             modifier = Modifier.padding(
                                 top = 8.dp, bottom = 8.dp, start = 8.dp, end = 4.dp
                             )
@@ -195,13 +227,15 @@ fun BaseDialog(
                             Text(dismissText ?: stringResource(R.string.dialog_cancel))
                         }
                     }
-                    TextButton(
-                        onClick = onConfirmation,
-                        modifier = Modifier.padding(
-                            top = 8.dp, bottom = 8.dp, start = 4.dp, end = 16.dp
-                        )
-                    ) {
-                        Text(confirmText ?: stringResource(R.string.dialog_confirm))
+                    if (showConfirmation) {
+                        TextButton(
+                            onClick = onConfirmation,
+                            modifier = Modifier.padding(
+                                top = 8.dp, bottom = 8.dp, start = 4.dp, end = 16.dp
+                            )
+                        ) {
+                            Text(confirmText ?: stringResource(R.string.dialog_confirm))
+                        }
                     }
                 }
             }

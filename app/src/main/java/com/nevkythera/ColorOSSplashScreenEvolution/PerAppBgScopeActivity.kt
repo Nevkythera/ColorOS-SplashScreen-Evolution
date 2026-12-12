@@ -18,6 +18,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
@@ -92,7 +94,8 @@ import kotlin.math.roundToInt
  *
  * 复用 `ForceShowSplashScopeActivity` 的独立 Activity / 大标题页 / 应用搜索 /
  * 置顶 / 图标按行懒加载结构，去掉黑 / 白名单分段按钮。行右侧用「默认 / 自定义」
- * 色块徽标替代勾选框：点击行打开详情对话框，可选取图片、清空选择、调节不透明度。
+ * 色块徽标替代勾选框：点击行打开详情对话框，可选取图片、清空选择、调节不透明度，
+ * 已配置的媒体缩略图可点开全屏查看。
  * 裁切结果落到 `filesDir/per_app_bg/<包名>`，元数据（类型 / 变换 / 版本 / 不透明度）
  * 写入远程偏好的 JSON，Hook 侧按当前启动包名优先读取。默认不选中任何应用，
  * 未单独设置的应用使用全局背景。
@@ -239,6 +242,7 @@ private fun PerAppBgScopePage(
                     perAppBgPackages = (configured + pkg).joinToString("\n")
                 )
             )
+            detailPkg = pkg
         }
     }
 
@@ -416,10 +420,7 @@ private fun PerAppBgScopePage(
             isCustom = isCustom,
             metaJson = config.perAppBgMeta,
             onDismiss = { detailPkg = null },
-            onPick = {
-                detailPkg = null
-                beginPick(pkg)
-            },
+            onPick = { beginPick(pkg) },
             onClear = {
                 detailPkg = null
                 remove(pkg)
@@ -435,7 +436,7 @@ private fun PerAppBgScopePage(
     if (confirmResetAll) {
         BaseDialog(
             title = stringResource(R.string.per_app_bg_reset_all),
-            iconRes = R.drawable.image,
+            iconRes = if (LocalAppUiStyle.current == AppUiStyle.COUI) null else R.drawable.image,
             description = stringResource(R.string.per_app_bg_reset_all_desc),
             onDismissRequest = { confirmResetAll = false },
             onConfirmation = {
@@ -454,9 +455,10 @@ private fun PerAppBgScopePage(
 /**
  * 单应用背景详情对话框。
  *
- * - 已配置：顶部显示缩略图，中部是不透明度调节，再下方是「选取图片 / 清空选择」分段按钮，
- *   底部确定保存不透明度；
- * - 未配置：显示「未选取任何图片」提示 + 选取图片按钮，底部确定仅关闭。
+ * - 已配置：顶部显示缩略图与全屏查看入口，中部是不透明度调节，再下方是
+ *   「选取图片 / 清空选择」分段按钮；
+ * - 未配置：显示「未选取任何图片」提示 + 选取图片按钮。
+ * 选图期间保持对话框状态，裁切完成后直接刷新为本应用的新媒体；底部只保留「确定」。
  * 两套主题分别走 COUI 原生按钮 / 滑块与 M3E 组件。
  */
 @Composable
@@ -476,11 +478,13 @@ private fun PerAppBgDetailDialog(
 
     BaseDialog(
         title = label,
-        iconRes = R.drawable.image,
+        iconRes = if (LocalAppUiStyle.current == AppUiStyle.COUI) null else R.drawable.image,
         onDismissRequest = onDismiss,
         onConfirmation = { onConfirmAlpha(alpha.roundToInt().coerceIn(0, 100)) },
         showDismiss = true,
-        confirmText = stringResource(R.string.per_app_bg_set),
+        showConfirmation = false,
+        onNegative = { onConfirmAlpha(alpha.roundToInt().coerceIn(0, 100)) },
+        dismissText = stringResource(R.string.dialog_confirm),
         content = {
             Column(
                 modifier = Modifier
@@ -490,15 +494,20 @@ private fun PerAppBgDetailDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (isCustom) {
-                    PerAppBgThumbnail(
-                        context = context,
-                        pkg = pkg,
-                        metaJson = metaJson,
-                        modifier = Modifier
-                            .padding(top = 4.dp, bottom = 12.dp)
-                            .size(width = 220.dp, height = 120.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PerAppBgThumbnail(
+                            context = context,
+                            pkg = pkg,
+                            metaJson = metaJson,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .size(width = 220.dp, height = 120.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        ThemedViewImageText(
+                            onClick = { openPerAppBackground(context, pkg, metaJson) }
+                        )
+                    }
                     ThemedAlphaSlider(
                         value = alpha,
                         onValueChange = { alpha = it }
@@ -564,6 +573,30 @@ private fun ThemedAlphaSlider(value: Float, onValueChange: (Float) -> Unit) {
             text = "${value.roundToInt()}%",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** 缩略图下方的全屏查看入口，双主题分流。 */
+@Composable
+private fun ThemedViewImageText(onClick: () -> Unit) {
+    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
+        CouiText(
+            text = stringResource(R.string.per_app_bg_view_image),
+            color = COUITheme.colorScheme.labelSecondary,
+            style = COUITheme.textStyles.bodyS,
+            modifier = Modifier
+                .padding(top = 4.dp, bottom = 12.dp)
+                .clickable(onClick = onClick)
+        )
+    } else {
+        Text(
+            text = stringResource(R.string.per_app_bg_view_image),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 4.dp, bottom = 12.dp)
+                .clickable(onClick = onClick)
         )
     }
 }
@@ -734,6 +767,37 @@ private fun removePerAppMeta(json: String, pkg: String): String {
     root.remove(pkg)
     return root.toString()
 }
+
+/** 用系统查看器全屏查看已配置的单应用背景媒体。 */
+private fun openPerAppBackground(context: Context, pkg: String, metaJson: String) {
+    val file = SplashImageStore.perAppImageFile(context, pkg)
+    if (!file.exists()) {
+        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
+        return
+    }
+    val mime = when (readPerAppKind(metaJson, pkg)) {
+        SplashMedia.KIND_GIF -> "image/gif"
+        SplashMedia.KIND_VIDEO -> "video/*"
+        else -> "image/*"
+    }
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.updatefiles", file)
+    }.getOrElse {
+        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(intent) }.onFailure {
+        Toast.makeText(context, R.string.per_app_bg_view_failed, Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** 读取单应用背景媒体类型，供系统查看器选择 MIME。 */
+private fun readPerAppKind(metaJson: String, pkg: String): String =
+    runCatching { JSONObject(metaJson).optJSONObject(pkg)?.optString("k").orEmpty() }
+        .getOrDefault("")
 
 /** 把相册返回的图片拷贝到应用缓存，供裁切页解码（规避跨 Activity 的 URI 授权问题）。 */
 private fun copyToCache(context: Context, uri: Uri): File? = runCatching {

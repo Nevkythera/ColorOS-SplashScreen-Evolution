@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主图标前景（v312 拆层动态染色）：
+  主图标前景（拆层动态染色）：
     · 人物像素画（含浅蓝圆底）原样保留，不参与染色；
     · CSE 字样由烘焙暗蓝改为**纯白剪影 + tint 动态取色**
       （@color/ic_launcher_foreground：浅色模式 system_accent1_0 暗字，

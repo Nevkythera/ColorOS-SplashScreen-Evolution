@@ -14669,7 +14669,7 @@ class CoSSplashModule : XposedModule() {
         // 回归 固定 8s（日志验证过 safety_timeout 可正常清理）。
         val r = radius.coerceAtLeast(0)
         pbBlur.currentFront = r
-        // v264b【C17 模糊覆盖】拖拽帧同样要把 crop 撑到**全屏** —— 创建时
+        // 【C17 模糊覆盖】拖拽帧同样要把 crop 撑到全屏 —— 创建时
         // （pbLayerBlurCreate）已经改成 C17 用全屏 base，但这里每帧又用调用方
         // 传来的 `screen`（= fCurrentClosing，**closing 窗口矩形**）做 base 覆盖
         // 回去，导致创建时的全屏设置被逐帧撤销 → 用户看到的"模糊区还是太小"。

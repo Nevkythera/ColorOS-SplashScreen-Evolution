@@ -566,7 +566,8 @@
     <string name="per_app_bg_status_custom">自定义</string>
     <string name="per_app_bg_reset_done">已恢复默认</string>
     <string name="per_app_bg_scope_title">单应用背景</string>
-    <string name="per_app_bg_set">设置背景</string>
+    <string name="per_app_bg_view_image">点击查看图片</string>
+    <string name="per_app_bg_view_failed">无法打开图片查看器</string>
     <string name="per_app_bg_replace">更换背景</string>
     <string name="per_app_bg_remove">移除背景</string>
     <string name="per_app_bg_configured">已自定义</string>

@@ -13,7 +13,7 @@
 -adaptresourcefilecontents META-INF/xposed/java_init.list
 
 # ------------------------------------------------------------------
-# v247：hidden-api 里按 AOSP 源码移植的返回桌面动画
+# hidden-api 里按 AOSP 源码移植的返回桌面动画
 # （AospBackToHomeAnimation / AospCrossActivityBackAnimation）
 # 只依赖 SystemUI 运行时才存在的 Shell / hidden 类，编译期用 Robolectric
 # 的 android-all 与 :shell-stubs 供给 —— 进 R8 后自然全是 "missing class"。
@@ -36,7 +36,7 @@
 -keep class com.nevkythera.cse.back.** { *; }
 
 # ------------------------------------------------------------------
-# v518：COUI 17 组件库。COUITheme 的 CompositionLocal / 反射取色、
+# COUI 17 组件库。COUITheme 的 CompositionLocal / 反射取色、
 # 以及 monochrome 图标查表依赖类名与部分成员名，R8 不得裁剪/混淆。
 # ------------------------------------------------------------------
 -keep class io.github.suqi8.coui.** { *; }

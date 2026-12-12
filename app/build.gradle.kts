@@ -15,33 +15,6 @@ android {
         minSdk = 36
         targetSdk = 37
         versionCode = 553
-        // v553：新增 JSON 配置导入 / 导出（关于页「配置管理」分组）。
-        // v551：检查更新页右上角菜单改为「自动检查更新」开关（默认开，启动时静默检查，
-        //       命中更新弹「稍后/前往更新」提醒），删除原调试入口；COUI 检查中按钮用
-        //       无限进度圈（莫奈/中性色随深浅适配）替文字、大标题保持模块名不变。
-        // v550：检查更新页去除顶栏遮罩/模糊；扫光改为显示即从 0 开始（无全局时钟）
-        //       且过早返回的结果等满一轮再显示；更新内容文字列表不被圆角裁切、
-        //       滚动容器上下边缘加渐变遮罩并给文字留白。
-        // v549：检查更新页复用关于页视觉 —— COUI 接入 OS3 混色流光背景 + 大标题
-        //       Logo Blend 混色；M3E 接入 Pixel 向导双几何图形。
-        // v548：COUI 自绘总开关卡片统一左右边距并恢复关闭态普通卡片配色；
-        //       COUI 大标题接入 Wear 风格跑马灯；同时纳入 M3E 密码盘冷重启可见性修复。
-        // v547：更新内容接入异步扫光卡片 + 加载完成 500ms 淡入；失败/无说明统一文案。
-        // v546：COUI 检查更新按钮默认态改为官方次要按钮透明亚克力材质；
-        //       versionName 升级到 2.3.0（v2.3.0 正式版）。
-        // v545：COUI 检查更新按钮改用官方 Button + None 材质绕开材质 shader 崩溃；
-        //       M3E 按钮颜色与透明度在所有状态保持不变。
-        // v544：调试入口只模拟检测到更新，下载/安装统一由「更新应用」按钮触发；
-        //       M3E 检查更新页顶栏直接渲染折叠态小标题栏，修正大标题停在半折叠位置。
-        // v543：GitHub Release 更新说明接入检查更新页；右上角临时调试入口完整模拟
-        //       检测 → 下载 → 安装；M3E 变形加载条与按钮 300ms 淡出。
-        // v542：L6「禁止图标拉伸形变」三处强写降级，避免与外部「仿 iOS 倾斜应用窗口打开动画」冲突：
-        //       TransformParams.E、isViewSupportAsync 改纯诊断；supportIconExtended 仅在非旋转场景强写。
-        // v541：检查更新页重写（折叠顶栏 + 双主题高亮按压按钮）。
-        // v537：修复跨 task 预返回收尾后黑屏（补回原生 scrim 淡出 + 延迟清理不强拆活跃色块）。
-        // v536：重启菜单改用 COUI 原生 OverlayListDialog；修应用列表顶栏硬切模糊；
-        //       恢复顶栏 action 按钮按压形变（屏蔽整栏 draggable）；应用列表行控件全量 COUI 化。
-        //       v535：COUI 悬浮底栏随容器滚动显隐（复用原生 FloatingNavigationBar 的 visible）。
         versionName = "2.3.0"
 
         // 仅打包 arm64-v8a 原生库
@@ -105,7 +78,7 @@ configurations.all {
 }
 
 dependencies {
-    // v553：ONextBox C17 引导页震动（RichTap HE 2.0）解析依赖。
+    // ONextBox C17 引导页震动（RichTap HE 2.0）解析依赖。
     // 只用于把 .he 波形 JSON 解析成 IntArray 传给系统 RichTap，不引入插件。
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     // AOSP 版预测返回动画实现（纯 JVM 模块编译，内含移植的 CrossActivityBackAnimation）
@@ -130,7 +103,7 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
-    // v284：LifecycleResumeEffect —— 首页「作用域完整性检测」在回到前台时刷新
+    // LifecycleResumeEffect —— 首页「作用域完整性检测」在回到前台时刷新
     // （用户在 LSPosed 管理器里补完作用域再返回 App，卡片应立即反映新状态）。
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("androidx.activity:activity-compose:1.10.1")
@@ -175,7 +148,7 @@ dependencies {
     implementation("io.github.suqi8.coui.kmp:coui-preference-android:$coui") {
         exclude(group = "com.materialkolor", module = "material-color-utilities")
     }
-    // v522：COUI 内部模糊引擎（coui-blur）。COUI 原生控件（FloatingNavigationBar /
+    // COUI 内部模糊引擎（coui-blur）。COUI 原生控件（FloatingNavigationBar /
     // SegmentButton / SearchBar / ListPopup / Dialog）的完整材质与动效依赖
     // LocalMaterialBackdrop / LocalPopupMaterialBlur 两个 provider；本模块用 coui-blur
     // 记录页面内容并实现这两个 provider，从而让所有 COUI 控件拿到 ColorOS 17 原生模糊。
@@ -189,7 +162,7 @@ dependencies {
         exclude(group = "com.materialkolor", module = "material-color-utilities")
     }
 
-    // v525：COUI 的 OverlayDialog / OverlayDropdownPopup 内部用 NavigationBackHandler，
+    // COUI 的 OverlayDialog / OverlayDropdownPopup 内部用 NavigationBackHandler，
     // 需要 LocalNavigationEventDispatcherOwner。COUI 2.1.0 只以 runtime scope 传递
     // navigationevent-compose，编译期 classpath 不可见，这里显式声明（版本与 COUI 对齐）。
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
@@ -241,7 +214,7 @@ dependencies {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
     }
 
-    // v317：纯 JVM 单测（只有用到无 Android 依赖的工具类）
+    // 纯 JVM 单测（只有用到无 Android 依赖的工具类）
     // —— SqliteRawReader 全靠手写的位运算去读 LSPosed 的模块库，必须对着
     //    真实 SQLite 产物在单测里验证，否则错一个字节就是静默失效。
     testImplementation("junit:junit:4.13.2")

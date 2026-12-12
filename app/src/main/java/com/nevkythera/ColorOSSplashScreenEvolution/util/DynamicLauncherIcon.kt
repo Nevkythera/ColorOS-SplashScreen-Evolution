@@ -41,7 +41,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
  *
  * 资源（drawable-nodpi，无密度换算，几何与桌面图标逐像素一致）：
  *  - `ic_main_person` / `ic_main_cse` / `ic_bu_clover` / `ic_bu_cse`
- *    （由 build_icon_v309.py 生成；主图标拆分与原前景 alpha 0 像素差异）。
+ *    （由图标生成脚本生成；主图标拆分与原前景 alpha 0 像素差异）。
  */
 object DynamicLauncherIcon {
 

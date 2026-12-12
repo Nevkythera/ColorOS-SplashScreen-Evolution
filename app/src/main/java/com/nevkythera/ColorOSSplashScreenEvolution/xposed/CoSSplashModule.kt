@@ -3064,12 +3064,19 @@ class CoSSplashModule : XposedModule() {
                         }
 
                         // --- 清空 mTmpAttrs.mSplashScreenIcon ---
-                        //   也强制替换成应用图标。虽然 mSuggestType 已强制为 1（build() 不会进
-                        //   3/4 的 XML 图标分支），但清空 mSplashScreenIcon 能兜底：
-                        //   万一某 ROM 版本在 mSuggestType==1 时仍读取 mSplashScreenIcon，
-                        //   这里也保证它走 HighResIconProvider.getIcon() 拿应用图标。
-                        //   （取色不依赖 mSplashScreenIcon。）
-                        if (DISABLE_PREVIEW) runCatching {
+                        //   C17 build() 三分支（反编译实证）：
+                        //     · mSuggestType==3/4 → mFinalIconSize=0；
+                        //     · mSplashScreenIcon != null → 直接 createIconDrawable(动画图标)，
+                        //       **绕过 mHighResIconProvider.getIcon()/getIconExt**（模块替换 hook
+                        //       的唯一落点）；
+                        //     · else → getIcon() → getIconExt()（替换图标 hook 落点）。
+                        //   两个开关都必须清它：
+                        //     · 忽略动画(DISABLE_PREVIEW) → 停掉自带动画（本意）；
+                        //     · 替换图标(REPLACE_ICON) → 逼系统走第三支，否则自带动画应用的
+                        //       图标来源被 mSplashScreenIcon 占住，替换 hook 全部落空，
+                        //       表现为「只开替换图标时部分应用无图标」。
+                        //   取色不依赖 mSplashScreenIcon。
+                        if (DISABLE_PREVIEW || REPLACE_ICON) runCatching {
                             val fSplashIcon = attrs?.javaClass?.getDeclaredField("mSplashScreenIcon")
                                 ?.apply { isAccessible = true }
                             val cur = if (fSplashIcon != null && attrs != null)
@@ -3077,12 +3084,13 @@ class CoSSplashModule : XposedModule() {
                             if (cur != null) {
                                 fSplashIcon!!.set(attrs, null)
                             }
-                            // 无论是否命中都记录，便于确认「忽略动画」链路。
+                            // 无论是否命中都记录，便于确认清空动画图标链路。
                             cseLog(
                                 Log.INFO, TAG,
-                                "event=ignore_splash_anim id=builder_build " +
+                                "event=clear_splash_icon id=builder_build " +
                                     "attrs=${attrs != null} field=${fSplashIcon != null} " +
-                                    "hadAnim=${cur != null} cleared=${if (cur != null) "yes" else "no"} v=${CSE_VERSION}"
+                                    "hadAnim=${cur != null} cleared=${if (cur != null) "yes" else "no"} " +
+                                    "ignore_splash_anim=$DISABLE_PREVIEW replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
                             )
                         }.onFailure {
                             log(Log.WARN, TAG, "event=hook_error id=builder_build field=mSplashScreenIcon", it)
@@ -3695,15 +3703,15 @@ class CoSSplashModule : XposedModule() {
     }
 
     /**
-     * 「忽略应用 SplashScreen 动画」(DISABLE_PREVIEW) 的**专属** hook，
-     * 从源头清掉应用自带的 SplashScreen 动画图标。
+     * 从源头清掉应用自带的 SplashScreen 动画图标（mSplashScreenIcon）。
      *
      * 目标链路（C17 反编译实证）：
      * ```
      * SplashscreenContentDrawer#getWindowAttrs(Context, SplashScreenWindowAttrs)
      *   └─ attrs.mSplashScreenIcon = windowSplashScreenAnimatedIcon
      *        └─ SplashViewBuilder#build() 在 mSplashScreenIcon != null 时
-     *           createIconDrawable(mSplashScreenIcon) → 显示应用自带动画
+     *           createIconDrawable(mSplashScreenIcon) → 显示应用自带动画图标，
+     *           **绕过 mHighResIconProvider.getIcon()/getIconExt**（替换图标 hook 落点）
      * ```
      *
      * `builder_build` 里已有一次清空，但它依赖 `this$0 -> mTmpAttrs`
@@ -3713,8 +3721,12 @@ class CoSSplashModule : XposedModule() {
      * 这里在 getWindowAttrs 出口直接置 null，与 builder_build 的清空白
      * 形成双保险，覆盖所有带 splash 动画的应用。
      *
-     * 与「替换图标获取方式」(REPLACE_ICON) 完全无关：本钩子只清动画图标，
-     * 不决定图标来源，也不触碰任何图标来源/形状字段（mForceBigIcon 等）。
+     * 两个开关都依赖这次清空：
+     *  · DISABLE_PREVIEW「忽略动画」→ 停掉自带动画（本意）；
+     *  · REPLACE_ICON「替换图标」→ 逼 build() 走 else 分支的 getIcon()/getIconExt，
+     *    否则自带动画应用的图标来源被 mSplashScreenIcon 占住，替换 hook 全部落空
+     *    （表现为「只开替换图标时部分应用无图标」）。
+     * 本钩子只清动画图标，不决定图标来源，也不触碰 mForceBigIcon 等来源/形状字段。
      */
     private fun installIgnoreSplashAnimHook(cl: ClassLoader) {
         try {
@@ -3745,7 +3757,7 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
                         val result = chain.proceed()
-                        if (DISABLE_PREVIEW && fnGate()) {
+                        if ((DISABLE_PREVIEW || REPLACE_ICON) && fnGate()) {
                             val attrs = chain.args.getOrNull(1)
                             val before = if (fSplashIcon != null && attrs != null) {
                                 runCatching { fSplashIcon.get(attrs) }.getOrNull()
@@ -3757,10 +3769,10 @@ class CoSSplashModule : XposedModule() {
                             //   否则无法区分「钩子没执行」与「执行了但没检测到动画」。
                             cseLog(
                                 Log.INFO, TAG,
-                                "event=ignore_splash_anim id=get_window_attrs " +
+                                "event=clear_splash_icon id=get_window_attrs " +
                                     "field=${fSplashIcon != null} hadAnim=${before != null} " +
                                     "cleared=${before?.javaClass?.simpleName ?: "none"} " +
-                                    "replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
+                                    "ignore_splash_anim=$DISABLE_PREVIEW replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
                             )
                         }
                         return@intercept result

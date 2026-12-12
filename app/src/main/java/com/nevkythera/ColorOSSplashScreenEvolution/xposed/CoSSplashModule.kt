@@ -6017,13 +6017,14 @@ class CoSSplashModule : XposedModule() {
      *  - GIF：原始 GIF + 归一化变换（ImageView MATRIX）→ 循环播放；
      *  - 视频：原始 MP4 + 归一化变换（TextureView + MediaPlayer）→ 静音循环播放。
      */
-    /** 背景媒体的来源参数：全局或某个单应用，各自带独立的类型/变换/版本/URI/缓存键。 */
+    /** 背景媒体的来源参数：全局或某个单应用，各自带独立的类型/变换/版本/URI/缓存键/不透明度。 */
     private data class BgSource(
         val kind: String,
         val transform: String,
         val version: Long,
         val uri: android.net.Uri?,
-        val cacheKey: String
+        val cacheKey: String,
+        val alpha: Int = 100
     )
 
     /**
@@ -6049,17 +6050,25 @@ class CoSSplashModule : XposedModule() {
                 transform = SPLASH_MEDIA_TRANSFORM,
                 version = SPLASH_MEDIA_VERSION,
                 uri = null,
-                cacheKey = ""
+                cacheKey = "",
+                alpha = SPLASH_IMAGE_ALPHA
             )
         }
         val entry = runCatching { PER_APP_BG_META.getJSONObject(perAppPkg) }.getOrNull()
         val modulePkg = getModuleApplicationInfo().packageName
+        // 单应用没写 a 时回退全局不透明度，兼容升级前已配置的旧条目。
+        val alpha = if (entry != null && entry.has("a")) {
+            entry.optInt("a", SPLASH_IMAGE_ALPHA).coerceIn(0, 100)
+        } else {
+            SPLASH_IMAGE_ALPHA
+        }
         return BgSource(
             kind = entry?.optString("k", SplashMedia.KIND_IMAGE) ?: SplashMedia.KIND_IMAGE,
             transform = entry?.optString("t", "") ?: "",
             version = entry?.optLong("v", 0L) ?: 0L,
             uri = SplashImageStore.perAppContentUri(modulePkg, perAppPkg),
-            cacheKey = perAppPkg
+            cacheKey = perAppPkg,
+            alpha = alpha
         )
     }
 
@@ -6076,7 +6085,7 @@ class CoSSplashModule : XposedModule() {
             if (kind == SplashMedia.KIND_VIDEO) {
                 val file = obtainVideoFile(ctx, bg)
                     ?: throw java.io.FileNotFoundException("media_unavailable")
-                addSplashVideo(view, file, transform, source)
+                addSplashVideo(view, file, transform, source, bg.alpha)
                 return
             }
             // 先试 SystemUI 缓存（不依赖 App 进程），失败/未命中再回 App 的 Provider。
@@ -6098,7 +6107,7 @@ class CoSSplashModule : XposedModule() {
             val imageView = ImageView(view.context).apply {
                 tag = TAG_SPLASH_IMAGE
                 z = -2f
-                alpha = SPLASH_IMAGE_ALPHA.coerceIn(0, 100) / 100f
+                alpha = bg.alpha.coerceIn(0, 100) / 100f
                 scaleType = if (useMatrix) ImageView.ScaleType.MATRIX
                 else ImageView.ScaleType.CENTER_CROP
                 setImageDrawable(drawable)
@@ -6122,8 +6131,8 @@ class CoSSplashModule : XposedModule() {
             }
             cseLog(
                 Log.INFO, TAG,
-                "event=hook_hit id=add_splash_image source=$source kind=$kind " +
-                    "drawable=${drawable.javaClass.simpleName} alpha=$SPLASH_IMAGE_ALPHA " +
+                    "event=hook_hit id=add_splash_image source=$source kind=$kind " +
+                    "drawable=${drawable.javaClass.simpleName} alpha=${bg.alpha} " +
                     "perApp=${perAppPkg ?: "global"}"
             )
         }.onFailure {
@@ -6200,13 +6209,14 @@ class CoSSplashModule : XposedModule() {
         view: FrameLayout,
         file: java.io.File,
         transform: SplashMedia.Transform?,
-        source: String
+        source: String,
+        alpha: Int = SPLASH_IMAGE_ALPHA
     ) {
         val ctx = view.context
         val textureView = TextureView(ctx).apply {
             tag = TAG_SPLASH_IMAGE
             z = -2f
-            alpha = SPLASH_IMAGE_ALPHA.coerceIn(0, 100) / 100f
+            this.alpha = alpha.coerceIn(0, 100) / 100f
         }
         view.addView(
             textureView,

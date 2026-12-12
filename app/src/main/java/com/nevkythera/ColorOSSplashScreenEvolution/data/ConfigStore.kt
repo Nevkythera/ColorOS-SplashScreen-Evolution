@@ -775,7 +775,7 @@ class ConfigStore(context: Context) {
 
     /**
      * 记录某个应用的单应用背景元数据，并保证包名进入名单。
-     * 元数据用 JSON 对象按包名索引，Hook 侧按当前启动包名取出 kind/transform/version。
+     * 元数据用 JSON 对象按包名索引，Hook 侧按当前启动包名取出 kind/transform/version/alpha。
      */
     fun setPerAppBgMedia(
         currentMetaJson: String,
@@ -783,7 +783,8 @@ class ConfigStore(context: Context) {
         pkg: String,
         kind: String,
         transform: String,
-        version: Long
+        version: Long,
+        alpha: Int = 100
     ) {
         val root = runCatching { org.json.JSONObject(currentMetaJson) }
             .getOrDefault(org.json.JSONObject())
@@ -791,6 +792,7 @@ class ConfigStore(context: Context) {
             put("k", kind)
             put("t", transform)
             put("v", version)
+            put("a", alpha.coerceIn(0, 100))
         }
         root.put(pkg, entry)
         val packages = currentPackages.split('\n').map { it.trim() }
@@ -798,6 +800,16 @@ class ConfigStore(context: Context) {
         packages.add(pkg)
         update(CseConfig.KEY_PER_APP_BG_META, root.toString())
         update(CseConfig.KEY_PER_APP_BG_PACKAGES, packages.joinToString("\n"))
+    }
+
+    /** 只更新某个应用的单应用背景不透明度，其余元数据保持不变。 */
+    fun setPerAppBgAlpha(currentMetaJson: String, pkg: String, alpha: Int) {
+        val root = runCatching { org.json.JSONObject(currentMetaJson) }
+            .getOrDefault(org.json.JSONObject())
+        val entry = root.optJSONObject(pkg) ?: org.json.JSONObject()
+        entry.put("a", alpha.coerceIn(0, 100))
+        root.put(pkg, entry)
+        update(CseConfig.KEY_PER_APP_BG_META, root.toString())
     }
 
     /** 移除某个应用的单应用背景（删元数据 + 移出名单）。媒体文件由调用方单独删除。 */
@@ -809,6 +821,12 @@ class ConfigStore(context: Context) {
             .filter { it.isNotEmpty() && it != pkg }.toMutableSet()
         update(CseConfig.KEY_PER_APP_BG_META, root.toString())
         update(CseConfig.KEY_PER_APP_BG_PACKAGES, packages.joinToString("\n"))
+    }
+
+    /** 清空全部单应用背景配置（元数据 + 名单）。媒体文件由调用方单独删除。 */
+    fun clearAllPerAppBg() {
+        update(CseConfig.KEY_PER_APP_BG_META, "")
+        update(CseConfig.KEY_PER_APP_BG_PACKAGES, "")
     }
 
     fun setAospTransition(value: Boolean) = update(CseConfig.KEY_AOSP_TRANSITION, value)

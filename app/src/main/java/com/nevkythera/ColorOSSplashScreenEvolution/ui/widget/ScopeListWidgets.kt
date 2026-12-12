@@ -142,6 +142,9 @@ internal fun AppRow(
     // 由调用点（LazyItemScope）传入 Modifier.animateItem()，让勾选置顶的重排
     // 走连贯位移 + 淡入淡出，而不是瞬间跳变。必须作用在 item 的根容器上。
     modifier: Modifier = Modifier,
+    // 自定义尾部标签；传非 null 时用徽标替代勾选框（单应用背景页用「默认/自定义」）。
+    // 其余三个应用列表页不传，保持 COUI/M3E 原生勾选框行为不变。
+    trailingBadge: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -195,7 +198,8 @@ internal fun AppRow(
                     }
                 },
                 endActions = {
-                    CouiCheckbox(
+                    if (trailingBadge != null) trailingBadge()
+                    else CouiCheckbox(
                         state = if (checked) ToggleableState.On else ToggleableState.Off,
                         onClick = onClick,
                     )
@@ -262,10 +266,50 @@ internal fun AppRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        // COUI 分支已在上方提前 return；此处只剩 M3E 原 Checkbox。
-        Checkbox(
+        // COUI 分支已在上方提前 return；此处只剩 M3E 尾部内容。
+        if (trailingBadge != null) trailingBadge()
+        else Checkbox(
             checked = checked,
             onCheckedChange = { onClick() }
+        )
+    }
+}
+
+/**
+ * 单应用背景列表行的状态徽标：已自定义显示「自定义」实色块，未设置显示「默认」描边块。
+ * COUI 用官方 label 色 / 材质描边口径，M3E 用 primary / outline 口径，两套主题都带背景色块。
+ */
+@Composable
+internal fun PerAppBgStatusBadge(customized: Boolean) {
+    val label = stringResource(
+        if (customized) R.string.per_app_bg_status_custom else R.string.per_app_bg_status_default
+    )
+    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = label,
+            color = if (customized) COUITheme.colorScheme.onPrimary else COUITheme.colorScheme.labelSecondary,
+            style = COUITheme.textStyles.bodyS,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (customized) COUITheme.colorScheme.primary
+                    else COUITheme.colorScheme.labelSecondary.copy(alpha = 0.12f)
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    } else {
+        Text(
+            text = label,
+            color = if (customized) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (customized) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }

@@ -119,7 +119,7 @@ fun couiSwitchColors(): SwitchColors {
  * 内部切换为 COUI 原生控件（Card / BasicComponent），实现真正的 ColorOS 风格。
  *
  * ## 莫奈取色
- * COUI 原生 `ColorSchemeMode.MonetSystem` 不可用：COUI 2.1.0 的 Monet 路径
+ * COUI 原生 `ColorSchemeMode.MonetSystem` 不可用：COUI 的 Monet 路径
  * 依赖 `com.materialkolor.scheme.SchemeTonalSpot` 等类，而本工程 vendoring 的是
  * material-kolor 6.0.0（这些类已挪包/未打包），开启后必现 NoClassDefFoundError。
  * 当前采用 ONextBox 同款做法：
@@ -278,7 +278,7 @@ fun AppTheme(
  *     走 single-color token 派生，而非粗暴地全设成 primary；
  *   · 状态层/禁用态/色环等 COUI 专有槽也一并得到正确取值。
  *
- * [mapMd3RolesToCOUIColorsCommon] / [MonetRoles] 在 COUI 2.1.0 里是 internal，
+ * [mapMd3RolesToCOUIColorsCommon] / [MonetRoles] 在 COUI 里是 internal，
  * 文件头已用 @file:Suppress("INVISIBLE_REFERENCE","INVISIBLE_MEMBER") 放行（ONY 同款）。
  */
 private fun ColorScheme.toCouiColors(dark: Boolean): Colors = mapMd3RolesToCOUIColorsCommon(

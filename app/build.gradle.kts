@@ -135,11 +135,11 @@ dependencies {
     implementation("com.github.skydoves:colorpicker-compose:1.1.2")
 
     // ===================== COUI 17（主题 B：ColorOS 17 风格）=====================
-    // 2.1.0 = ColorOS 17 设计；其色通过桥接映射给现有 M3E 组件，外观页用 COUI 原生组件。
-    val coui = "2.1.0"
+    // ColorOS 17 设计；其色通过桥接映射给现有 M3E 组件，外观页用 COUI 原生组件。
+    val coui = "2.3.0"
     implementation("io.github.suqi8.coui.kmp:coui-ui-android:$coui") {
         // 工程已源码 vendoring material-kolor 6.0.0（包名 com.materialkolor.*）。
-        // COUI 传递的 material-color-utilities 5.0.0 存在同类名冲突风险，先排除；
+        // COUI 传递的 material-color-utilities 存在同类名冲突风险，先排除；
         // 若 Monet 模式运行期报 NoClassDefFoundError 再去掉 exclude。
         exclude(group = "com.materialkolor", module = "material-color-utilities")
     }
@@ -163,7 +163,7 @@ dependencies {
     }
 
     // COUI 的 OverlayDialog / OverlayDropdownPopup 内部用 NavigationBackHandler，
-    // 需要 LocalNavigationEventDispatcherOwner。COUI 2.1.0 只以 runtime scope 传递
+    // 需要 LocalNavigationEventDispatcherOwner。COUI 只以 runtime scope 传递
     // navigationevent-compose，编译期 classpath 不可见，这里显式声明（版本与 COUI 对齐）。
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
 

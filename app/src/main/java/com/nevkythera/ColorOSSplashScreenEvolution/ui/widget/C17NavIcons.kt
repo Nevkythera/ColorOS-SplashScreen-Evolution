@@ -14,7 +14,7 @@ import kotlin.math.sin
 /**
  * ColorOS 17 系统底栏官方矢量图标（从 ONextBox `AppIcons.kt` 搬来）。
  *
- * COUI 图标库（coui-icons 2.1.0 Android 版）的 `COUIIcons.Settings` / `COUIIcons.Info`
+ * COUI 图标库（coui-icons Android 版）的 `COUIIcons.Settings` / `COUIIcons.Info`
  * 是 extended 通用图标，笔画/造型与 ColorOS 17 系统设置/关于页底栏并不一致。
  * ONextBox 的这套矢量是从 ColorOS 17 Settings 反编译还原的系统原生图标，
  * 描边 1.9~2.05dp = normal 粗细，正是底栏"关于/设置"页签该有的观感。

@@ -50,7 +50,7 @@ import io.github.suqi8.coui.kmp.overlay.OverlayDialogHost
  * 输入内容仍用 COUI 官方 `TextField(backgroundMode = Line)` + `FocusRequester`，
  * 保留完整 COUI 17 材质、浮动标签、清除按钮与进退场弹簧。
  *
- * `DialogContentLayout` / `OverlayDialogHost` 在 COUI 2.1.0 是 internal，
+ * `DialogContentLayout` / `OverlayDialogHost` 在 COUI 是 internal，
  * 文件头已用 @file:Suppress("INVISIBLE_REFERENCE","INVISIBLE_MEMBER") 放行。
  *
  * 供数值输入（Float / Int）等复用，只管「一个输入框 + 确认/取消」。

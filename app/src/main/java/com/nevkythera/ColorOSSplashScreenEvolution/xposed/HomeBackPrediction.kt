@@ -13,8 +13,8 @@ import java.util.WeakHashMap
  * 返回桌面的预返回动画（[BackNavigationInfo] 的 `type = 1`，即 RETURN_TO_HOME）。
  *
  * 与跨应用 / 同应用（type 2 / 3）不同，返回桌面的跟手预览**不在 SystemUI 里渲染**，
- * 而是由桌面自己绘制：`LauncherBackAnimationController` 每帧把「要缩到多大的矩形」
- * 交给桌面去画。所以这一支挂在桌面进程（`com.android.launcher`）里。
+ * 而是由桌面自己绘制：控制器每帧把「要缩到多大的矩形」交给桌面去画。所以这一支
+ * 挂在桌面进程（`com.android.launcher`）里。
  *
  * ### 实现来源
  *
@@ -22,22 +22,23 @@ import java.util.WeakHashMap
  * （起手势 / 进度更新 / 变换 / 收尾）、同样的字段语义、同样的几何，并对参与
  * 钩子的全部方法做 `deoptimize`（防 ART 内联绕过钩子）。
  *
- * 映射（参考实现在其机器上反编译所得）：
+ * ### 控制器与混淆映射
  *
- * | 角色 | 目标 |
- * |---|---|
- * | 控制器 | `com.android.quickstep.LauncherBackAnimationController` |
- * | 进度回调类 | `com.android.quickstep.o3`，其字段 `a` 持有控制器 |
- * | 起手势 | `com.android.quickstep.i4.b(BackMotionEvent, o3)` |
- * | 进度更新 | `o3.a(BackEvent)` |
- * | 变换 | 控制器 `.l(RectF, float, Rect, float, float, boolean)` |
- * | 收尾 | 控制器 `.s()` |
- * | 几何字段 | `c` 屏幕边界(Rect) / `z` 起点(PointF) / `s` 预览矩形(RectF) / `o` 裁剪(Rect) / `q` 会话(`q.d` 进度) / `y` 起始圆角 / `d0` 当前圆角 / `w` 桌面 WeakReference / `v()` 收尾圆角 |
+ * 桌面控制器在深色混淆下类名与字段都是短名，且随构建漂移。映射以
+ * `com.android.quickstep.d` 为主、`LauncherBackAnimationController` 为类名回退：
  *
- * 混淆名随机型漂移，实测在本机上「起手势方法」与「回调类」两项对不上，因此这两项
- * 各有一个**收窄的回退**：回调类退化为「带 `BackEvent` 参数的方法」扫描
- * （候选含控制器自身及其父类 / 内部类 / 引用到的类型 / o0..o9），起手势缺了则退化为
- * 逐帧按开关判定。其余一律按上表精确取，不做泛化猜测。
+ * | 角色 | 主映射 | 类名回退时 |
+ * |---|---|---|
+ * | 控制器 | `com.android.quickstep.d` | `LauncherBackAnimationController` |
+ * | 起手势 | 控制器 `.q(Launcher, BackMotionEvent)` | 动画器首个参数为 `BackMotionEvent` 的方法 |
+ * | 进度更新 | `fn5.d(float)` | 带 `BackEvent` 参数的回调方法 |
+ * | 变换 | 控制器 `.a(RectF, float, Rect, float, float, boolean)` | 同名签名 `.l(...)` |
+ * | 收尾 | 控制器 `.f(TeardownState)` | 无参 `.s()` |
+ * | 几何字段 | `r` 屏幕边界 / `F` 起点 / `s` 预览矩形 / `u` 裁剪 / `w.d` 会话进度 / `E` 起始圆角 / `k()` 收尾圆角 / `C` 桌面弱引用 | 按字段类型扫描 |
+ *
+ * 进度更新挂在 `fn5.d(float)`：它与控制器的变换 `.a()` 处于同一调用链，单帧事件
+ * 能在同链内传给变换钩子；事件从 `fn5.f` 取、控制器经 `fn5.d.c` 取。类名回退时
+ * 事件改从回调方法参数取、控制器从回调字段解析。
  *
  * 解析失败时（且仅此时）会打一份结构快照：控制器 / 回调类上所有与
  * `BackEvent`、`BackMotionEvent` 相关的方法签名，以及几何字段的实际名字与类型，
@@ -62,12 +63,20 @@ internal object HomeBackPrediction {
     )
 
     /**
-     * 一次手势的当前帧：`update` 回调里记下，供同一调用链内的 `transform` 读取。
+     * 一次手势的当前帧：`update` 回调里就地提取事件数值，供同一调用链内的
+     * `transform` 读取。事件在 `BackMotionEvent` / `BackEvent` 之间随版本漂移，
+     * 这里只存基础类型，避免把事件对象跨钩子传递后再反射（类型不匹配）。
      *
-     * [owner] 为 null 表示没能定位回调持有的控制器 —— 此时退化为"同帧（120ms 内）"
+     * [owner] 为 null 表示没能定位控制器 —— 此时退化为"同帧（120ms 内）"
      * 匹配，仍能工作，只是不校验归属。
      */
-    private data class Active(val owner: Any?, val event: Any, val stamp: Long = System.nanoTime())
+    private data class Active(
+        val owner: Any?,
+        val progress: Float,
+        val edge: Int,
+        val touchY: Float,
+        val stamp: Long = System.nanoTime(),
+    )
 
     /**
      * 计算一帧的预览矩形。与参考实现的 `homePreview` 逐式一致。
@@ -128,10 +137,11 @@ internal object HomeBackPrediction {
         // 该控制器是 ColorOS 桌面内部类，不同版本类名/有无不稳定。
         // 找不到就静默放弃（原生返回动画原样保留），不打 miss 日志——
         // 这是版本不匹配的正常降级，不是错误，刷在日志里只会干扰排查。
-        val type = runCatching {
-            cl.loadClass("com.android.quickstep.LauncherBackAnimationController")
-        }.getOrNull() ?: return@runCatching false
-        val animator = runCatching { cl.loadClass("com.android.quickstep.i4") }.getOrNull()
+        val type = runCatching { cl.loadClass("com.android.quickstep.d") }.getOrNull()
+            ?: runCatching { cl.loadClass("com.android.quickstep.LauncherBackAnimationController") }.getOrNull()
+            ?: return@runCatching false
+        // 当前控制器把进度/起手/收首都收在自己身上；旧版依赖独立动画器与回调类。
+        val onController = type.name == "com.android.quickstep.d"
         val motion = cl.loadClass("android.window.BackMotionEvent")
         val event = cl.loadClass("android.window.BackEvent")
 
@@ -149,112 +159,192 @@ internal object HomeBackPrediction {
                         params.indices.all { i -> m.parameterTypes[i] == params[i] }
                 }?.apply { isAccessible = true }
 
-        // ---- ① 进度回调类 ----
-        // 参考实现的映射是 `com.android.quickstep.o3` + 其 `a(BackEvent)`；
-        // 本机上 o3 可能并不带这个方法，故退化为"声明了带 BackEvent 参数的方法"
-        // 扫描，候选：映射名 → 控制器自身及其父类 → 内部类 → 控制器引用到的类型
-        // → 动画器方法参数 → o0..o9。
-        fun backEventMethod(c: Class<*>): Method? = runCatching {
-            c.declaredMethods.firstOrNull { m -> m.parameterTypes.size == 1 && m.parameterTypes[0] == event }
-                ?: c.declaredMethods.firstOrNull { m -> m.parameterTypes.any { it == event } }
-        }.getOrNull()
-        val candidates = LinkedHashSet<Class<*>>()
-        runCatching { cl.loadClass("com.android.quickstep.o3") }.getOrNull()?.let(candidates::add)
-        var scan: Class<*>? = type
-        while (scan != null && scan != Any::class.java) {
-            candidates.add(scan)
-            scan = scan.superclass
-        }
-        type.declaredClasses.forEach(candidates::add)
-        type.declaredFields.forEach { candidates.add(it.type) }
-        type.declaredMethods.forEach { m ->
-            m.parameterTypes.forEach(candidates::add)
-            candidates.add(m.returnType)
-        }
-        animator?.declaredMethods?.forEach { m -> m.parameterTypes.forEach(candidates::add) }
-        (0..9).forEach { i ->
-            runCatching { cl.loadClass("com.android.quickstep.o$i") }.getOrNull()?.let(candidates::add)
-        }
-        val callback = candidates.firstOrNull { c -> backEventMethod(c) != null }
-        if (callback == null) {
-            dumpStructure(log, type, null, event, motion)
-            log("event=home_back result=miss reason=callback_class_not_found")
-            return false
-        }
-        val update = backEventMethod(callback)!!
-        update.isAccessible = true
-        val eventIndex = update.parameterTypes.indexOfFirst { it == event }
-
-        // ---- ② 回调 → 控制器 ----
-        // 声明类型可能是接口 / Object（混淆后常见），故先按声明类型取，再按运行时
-        // 实例类型逐字段验证；命中后按类缓存。回调类就是控制器本身时直接用 thisObject。
-        val ownerFields = java.util.concurrent.ConcurrentHashMap<Class<*>, Field>()
-        fun ownerOf(cb: Any): Any? {
-            if (type.isInstance(cb)) return cb
-            val cls = cb.javaClass
-            ownerFields[cls]?.let { return runCatching { it.get(cb) }.getOrNull() }
-            val f = cls.declaredFields.firstOrNull { it.type == type }
-                ?: cls.declaredFields.firstOrNull {
-                    it.isAccessible = true
-                    runCatching { type.isInstance(it.get(cb)) }.getOrNull() == true
+        // ---- ① 进度更新入口 ----
+        // 当前控制器把进度 / 起手 / 收首都收在自己身上，但变换 d.a() 由状态机
+        // fn5.d(float) 在 spring 动画回调里调用。update 必须挂在 fn5.d(float) ——
+        // 它与 d.a() 同一调用链，frame 能传到 transform；事件从 fn5.f(BackMotionEvent)
+        // 取，owner 经 fn5.d(om5).c 取控制器。只挂 d.p(BME) 不行：它仅驱动 spring，
+        // 与下一帧的 d.a() 不同链，frame 在 finally 就被清掉。
+        // 回退：声明了带 BackEvent 参数方法的回调类（旧版 o3 一脉），事件在方法参数里。
+        var ownerOf: (Any) -> Any? = { it }
+        val update: Method
+        val eventIndex: Int
+        // 当前分支专属：从 fn5 实例取事件 / 控制器的取值器。
+        var eventOf: ((Any) -> Any?)? = null
+        var ownerOfFn5: ((Any) -> Any?)? = null
+        if (onController) {
+            val cb = runCatching { cl.loadClass("fn5") }.getOrNull()
+            update = cb?.let { method(it, "d", java.lang.Float.TYPE) }
+                ?: run {
+                    dumpStructure(log, type, cb, event, motion)
+                    log("event=home_back result=miss reason=callback_method_not_found")
+                    return@runCatching false
                 }
-                ?: return null
-            f.isAccessible = true
-            ownerFields[cls] = f
-            return runCatching { f.get(cb) }.getOrNull()
+            eventIndex = -1 // 事件不在参数里，在 fn5.f 字段
+            val evField = cb?.let {
+                runCatching { it.getDeclaredField("f").apply { isAccessible = true } }.getOrNull()
+            }
+            val ownField = cb?.let {
+                runCatching { it.getDeclaredField("d").apply { isAccessible = true } }.getOrNull()
+            }
+            val ownInner = ownField?.type?.let {
+                runCatching { it.getDeclaredField("c").apply { isAccessible = true } }.getOrNull()
+            }
+            if (evField == null || ownField == null || ownInner == null) {
+                dumpStructure(log, type, cb, event, motion)
+                log("event=home_back result=miss reason=callback_fields_not_found")
+                return@runCatching false
+            }
+            eventOf = { cbObj -> runCatching { evField.get(cbObj) }.getOrNull() }
+            ownerOfFn5 = { cbObj ->
+                runCatching { ownInner.get(ownField.get(cbObj)) }.getOrNull()?.let { o ->
+                    if (type.isInstance(o)) o else null
+                }
+            }
+        } else {
+            fun backEventMethod(c: Class<*>): Method? = runCatching {
+                c.declaredMethods.firstOrNull { m -> m.parameterTypes.size == 1 && m.parameterTypes[0] == event }
+                    ?: c.declaredMethods.firstOrNull { m -> m.parameterTypes.any { it == event } }
+            }.getOrNull()
+            val candidates = LinkedHashSet<Class<*>>()
+            runCatching { cl.loadClass("com.android.quickstep.o3") }.getOrNull()?.let(candidates::add)
+            var scan: Class<*>? = type
+            while (scan != null && scan != Any::class.java) {
+                candidates.add(scan)
+                scan = scan.superclass
+            }
+            type.declaredClasses.forEach(candidates::add)
+            type.declaredFields.forEach { candidates.add(it.type) }
+            type.declaredMethods.forEach { m ->
+                m.parameterTypes.forEach(candidates::add)
+                candidates.add(m.returnType)
+            }
+            runCatching { cl.loadClass("com.android.quickstep.i4") }.getOrNull()
+                ?.declaredMethods?.forEach { m -> m.parameterTypes.forEach(candidates::add) }
+            (0..9).forEach { i ->
+                runCatching { cl.loadClass("com.android.quickstep.o$i") }.getOrNull()?.let(candidates::add)
+            }
+            val callback = candidates.firstOrNull { c -> backEventMethod(c) != null }
+            if (callback == null) {
+                dumpStructure(log, type, null, event, motion)
+                log("event=home_back result=miss reason=callback_class_not_found")
+                return@runCatching false
+            }
+            update = backEventMethod(callback)!!.apply { isAccessible = true }
+            eventIndex = update.parameterTypes.indexOfFirst { it == event }
+            // 回调 → 控制器：声明类型可能是接口 / Object（混淆后常见），按运行时实例逐字段验证。
+            val ownerFields = java.util.concurrent.ConcurrentHashMap<Class<*>, Field>()
+            ownerOf = { cb ->
+                if (type.isInstance(cb)) cb
+                else {
+                    val cls = cb.javaClass
+                    ownerFields[cls]?.let { runCatching { it.get(cb) }.getOrNull() }
+                        ?: cls.declaredFields.firstOrNull { f ->
+                            f.isAccessible = true
+                            runCatching { type.isInstance(f.get(cb)) }.getOrNull() == true
+                        }?.let { f ->
+                            ownerFields[cls] = f
+                            runCatching { f.get(cb) }.getOrNull()
+                        }
+                }
+            }
         }
 
-        // ---- ③ 几何字段（参考实现的映射，逐项带类型校验） ----
-        val bounds = field(type, "c", Rect::class.java)
-        val initialTouch = field(type, "z", PointF::class.java)
+        // ---- ② 几何字段（逐项带类型校验） ----
+        val bounds = field(type, if (onController) "r" else "c", Rect::class.java)
+        val initialTouch = field(type, if (onController) "F" else "z", PointF::class.java)
         val current = field(type, "s", RectF::class.java)
         if (bounds == null || initialTouch == null || current == null) {
-            dumpStructure(log, type, callback, event, motion)
+            dumpStructure(log, type, null, event, motion)
             log("event=home_back result=miss reason=bounds_fields_not_found")
-            return false
+            return@runCatching false
         }
-        val crop = runCatching { type.getDeclaredField("o").apply { isAccessible = true } }.getOrNull()
-            ?.takeIf { it.type == Rect::class.java && it !== bounds }
-        val session = runCatching { type.getDeclaredField("q").apply { isAccessible = true } }.getOrNull()
+        val crop = runCatching {
+            type.getDeclaredField(if (onController) "u" else "o").apply { isAccessible = true }
+        }.getOrNull()?.takeIf { it.type == Rect::class.java && it !== bounds }
+        val session = runCatching {
+            type.getDeclaredField(if (onController) "w" else "q").apply { isAccessible = true }
+        }.getOrNull()
         val sessionProgress = session?.type?.declaredFields
             ?.firstOrNull { it.type == java.lang.Float.TYPE && it.name == "d" }
             ?: session?.type?.declaredFields?.firstOrNull { it.type == java.lang.Float.TYPE }
         sessionProgress?.isAccessible = true
-        val initialRadius = field(type, "y", java.lang.Float.TYPE)
-        val currentRadius = field(type, "d0", java.lang.Float.TYPE)
-        val launcherReference = field(type, "w", java.lang.ref.WeakReference::class.java)
+        val initialRadius = field(type, if (onController) "E" else "y", java.lang.Float.TYPE)
+        // 当前控制器没有独立的"当前圆角"字段；旧版 d0 保留回退。
+        val currentRadius = if (onController) null else field(type, "d0", java.lang.Float.TYPE)
+        val launcherReference = field(type, if (onController) "C" else "w", java.lang.ref.WeakReference::class.java)
 
-        // ---- ④ 起手势 / 变换 / 收尾 / 收尾圆角 ----
-        val endRadius = runCatching { type.getDeclaredMethod("v").apply { isAccessible = true } }.getOrNull()
-            ?.takeIf { it.returnType == java.lang.Float.TYPE && it.parameterTypes.isEmpty() }
-            ?: type.declaredMethods.firstOrNull { m -> m.parameterTypes.isEmpty() && m.returnType == java.lang.Float.TYPE }
-                ?.apply { isAccessible = true }
+        // ---- ③ 变换 / 收尾 / 起手 ----
         val transform = method(
-            type, "l",
+            type, if (onController) "a" else "l",
             RectF::class.java, java.lang.Float.TYPE, Rect::class.java,
             java.lang.Float.TYPE, java.lang.Float.TYPE, java.lang.Boolean.TYPE,
         )
         if (transform == null) {
-            dumpStructure(log, type, callback, event, motion)
+            dumpStructure(log, type, null, event, motion)
             log("event=home_back result=miss reason=transform_signature_not_found")
-            return false
+            return@runCatching false
         }
-        val finish = runCatching { type.getDeclaredMethod("s").apply { isAccessible = true } }.getOrNull()
-            ?.takeIf { it.parameterTypes.isEmpty() }
-        // 起手势：参考实现是 `i4.b(BackMotionEvent, o3)`；本机若对不上，退化为
-        // "动画器里首个参数是 BackMotionEvent 的方法"，再对不上则交给逐帧判定。
-        val begin = animator?.declaredMethods?.firstOrNull { m ->
-            m.parameterTypes.size == 2 &&
-                m.parameterTypes[0] == motion &&
-                (m.parameterTypes[1] == callback || m.parameterTypes[1].isAssignableFrom(callback))
-        }?.apply { isAccessible = true }
-            ?: animator?.declaredMethods?.firstOrNull { m -> m.parameterTypes.firstOrNull() == motion }
-                ?.apply { isAccessible = true }
+        val endRadiusName = if (onController) "k" else "v"
+        val endRadius = runCatching { type.getDeclaredMethod(endRadiusName).apply { isAccessible = true } }.getOrNull()
+            ?.takeIf { it.returnType == java.lang.Float.TYPE && it.parameterTypes.isEmpty() }
+            ?: type.declaredMethods.firstOrNull { m ->
+                m.parameterTypes.isEmpty() && m.returnType == java.lang.Float.TYPE
+            }?.apply { isAccessible = true }
 
-        val edge = event.getDeclaredMethod("getSwipeEdge").apply { isAccessible = true }
-        val progress = event.getDeclaredMethod("getProgress").apply { isAccessible = true }
-        val touchY = event.getDeclaredMethod("getTouchY").apply { isAccessible = true }
-        val startEdge = runCatching { motion.getDeclaredMethod("getSwipeEdge").apply { isAccessible = true } }.getOrNull()
+        // 起手：当前是控制器 .q(Launcher, BackMotionEvent)；旧版是动画器首个参数为 BME 的方法。
+        val begin: Method? = if (onController) {
+            val launcher = runCatching { cl.loadClass("com.android.launcher3.BaseQuickstepLauncher") }.getOrNull()
+            (if (launcher != null) method(type, "q", launcher, motion) else null)
+                ?: type.declaredMethods.firstOrNull { m ->
+                    m.parameterTypes.size == 2 && m.parameterTypes[1] == motion
+                }?.apply { isAccessible = true }
+        } else {
+            runCatching { cl.loadClass("com.android.quickstep.i4") }.getOrNull()
+                ?.declaredMethods?.firstOrNull { m ->
+                    m.parameterTypes.size == 2 && m.parameterTypes[0] == motion
+                }?.apply { isAccessible = true }
+        }
+
+        // 收尾：当前是控制器 .f(TeardownState)；旧版是无参 .s()。
+        val finish: Method? = if (onController) {
+            type.declaredMethods.firstOrNull { m ->
+                m.parameterTypes.size == 1 &&
+                    m.parameterTypes[0].name.endsWith("TeardownState") &&
+                    m.returnType == java.lang.Void.TYPE
+            }?.apply { isAccessible = true }
+        } else {
+            runCatching { type.getDeclaredMethod("s").apply { isAccessible = true } }.getOrNull()
+                ?.takeIf { it.parameterTypes.isEmpty() }
+        }
+
+        // 事件对象随版本在 BackEvent / BackMotionEvent 间漂移：两套 getter 各自绑定
+        // 声明它们的类，update 时按事件实际类型挑一套，避免跨类型 invoke。
+        data class EventGetters(
+            val progress: Method,
+            val edge: Method,
+            val touchY: Method,
+        )
+        // BackMotionEvent 的 getProgress/getSwipeEdge 可能继承自 BackEvent，
+        // 沿类层次向上找，避免 getDeclaredMethod 只查本类而取不到。
+        fun findGetter(c: Class<*>, name: String): Method? {
+            var scan: Class<*>? = c
+            while (scan != null && scan != Any::class.java) {
+                runCatching { scan.getDeclaredMethod(name).apply { isAccessible = true } }.getOrNull()
+                    ?.let { return it }
+                scan = scan.superclass
+            }
+            return null
+        }
+        fun gettersOf(c: Class<*>): EventGetters? {
+            val p = findGetter(c, "getProgress") ?: return null
+            val e = findGetter(c, "getSwipeEdge") ?: return null
+            val t = findGetter(c, "getTouchY") ?: return null
+            return EventGetters(p, e, t)
+        }
+        val eventGetters = gettersOf(event)
+        val motionGetters = gettersOf(motion)
+        val startEdge = motionGetters?.edge
 
         // 控制器 → 本手势是否由我方接管
         val gestures = WeakHashMap<Any, Boolean>()
@@ -267,7 +357,9 @@ internal object HomeBackPrediction {
         }
 
         hook(update, "home_back_update") { chain ->
-            val owner = runCatching { ownerOf(chain.thisObject) }.getOrNull()
+            // 当前：事件/owner 在 fn5 实例上；回退：事件在方法参数、owner 从回调字段解析。
+            val owner = if (onController) ownerOfFn5?.invoke(chain.thisObject)
+                else runCatching { ownerOf(chain.thisObject) }.getOrNull()
             // 有起手势钩子时以它记录的判定为准；没有则逐帧问开关，保证功能不失效
             val active = if (begin != null) {
                 owner != null && synchronized(gestures) { gestures[owner] } == true
@@ -275,9 +367,23 @@ internal object HomeBackPrediction {
                 enabled()
             }
             if (!active) return@hook chain.proceed()
-            val eventArg = chain.args.getOrNull(eventIndex) ?: return@hook chain.proceed()
+            val eventArg = if (onController) eventOf?.invoke(chain.thisObject)
+                else chain.args.getOrNull(eventIndex)
+            if (eventArg == null) return@hook chain.proceed()
+            // 按事件实际类型挑 getter，就地提取数值；提取失败则本帧不接管。
+            val getters = if (event.isInstance(eventArg)) eventGetters
+                else if (motion.isInstance(eventArg)) motionGetters
+                else null
+            if (getters == null) return@hook chain.proceed()
+            val values = runCatching {
+                Triple(
+                    getters.progress.invoke(eventArg) as Float,
+                    getters.edge.invoke(eventArg) as Int,
+                    getters.touchY.invoke(eventArg) as Float,
+                )
+            }.getOrNull() ?: return@hook chain.proceed()
             val previous = frame.get()
-            frame.set(Active(owner, eventArg))
+            frame.set(Active(owner, values.first, values.second, values.third))
             try { chain.proceed() } finally {
                 if (previous == null) frame.remove() else frame.set(previous)
             }
@@ -285,11 +391,15 @@ internal object HomeBackPrediction {
 
         begin?.let { beginMethod ->
             hook(beginMethod, "home_back_begin") { chain ->
-                val listener = chain.args.getOrNull(1) ?: return@hook chain.proceed()
-                val owner = runCatching { ownerOf(listener) }.getOrNull()
-                    ?: return@hook chain.proceed()
-                val edgeValue = chain.args.getOrNull(0)
-                    ?.let { runCatching { startEdge?.invoke(it) as? Int }.getOrNull() }
+                // 当前：owner=thisObject、BME 在 args[1]；旧版：owner 从 args[1] 解析、BME 在 args[0]。
+                val owner = if (onController) {
+                    chain.thisObject
+                } else {
+                    val listener = chain.args.getOrNull(1) ?: return@hook chain.proceed()
+                    runCatching { ownerOf(listener) }.getOrNull() ?: return@hook chain.proceed()
+                }
+                val eventArg = chain.args.getOrNull(if (onController) 1 else 0)
+                val edgeValue = eventArg?.let { runCatching { startEdge?.invoke(it) as? Int }.getOrNull() }
                 synchronized(gestures) {
                     gestures[owner] = enabled() && edgeValue in listOf(0, 1)
                 }
@@ -328,13 +438,17 @@ internal object HomeBackPrediction {
                 if (id != 0) res.getDimension(id) else null
             } ?: (FALLBACK_MARGIN_DP * android.content.res.Resources.getSystem().displayMetrics.density)
 
+            // 当前控制器把插值后的进度作为变换参数传入（args[4]），优先用它；
+            // edge / touchY 由 update 就地提取，跨钩子只传基础类型。
+            val progressValue = (chain.args.getOrNull(4) as? Float)?.takeIf { it in 0f..1f }
+                ?: active.progress
             val projected = runCatching {
                 preview(
                     width = screen.width().toFloat(),
                     height = screen.height().toFloat(),
-                    progress = progress.invoke(active.event) as Float,
-                    edge = edge.invoke(active.event) as Int,
-                    deltaY = (touchY.invoke(active.event) as Float) - initial.y,
+                    progress = progressValue,
+                    edge = active.edge,
+                    deltaY = active.touchY - initial.y,
                     margin = margin,
                 )
             }.getOrNull() ?: return@hook chain.proceed()
@@ -376,12 +490,12 @@ internal object HomeBackPrediction {
         }
 
         // 全量反优化，防 ART 内联绕过钩子
-        listOfNotNull(type, callback, animator)
+        listOfNotNull(type, runCatching { cl.loadClass("fn5") }.getOrNull())
             .flatMap { it.declaredMethods.toList() }
             .forEach { runCatching { deopt(it) } }
 
         log(
-            "event=home_back result=ok callback=${callback.name} update=${update.name}" +
+            "event=home_back result=ok type=${type.name} update=${update.name}" +
                 " begin=${begin != null} finish=${finish != null} crop=${crop != null}" +
                 " radius=${initialRadius != null && endRadius != null}" +
                 " session=${sessionProgress != null} context=${launcherReference != null}"

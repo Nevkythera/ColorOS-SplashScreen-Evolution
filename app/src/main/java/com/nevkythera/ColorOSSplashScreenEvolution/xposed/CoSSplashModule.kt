@@ -6408,7 +6408,7 @@ class CoSSplashModule : XposedModule() {
                 FrameLayout.LayoutParams(size, size).apply { gravity = Gravity.CENTER }
             )
             alignIndicator(
-                splashScreenView, morphView, findIconView(splashScreenView),
+                splashScreenView, morphView, findDecorAnchor(splashScreenView),
                 size, size, below = false, what = "morph"
             )
 
@@ -6453,7 +6453,7 @@ class CoSSplashModule : XposedModule() {
                 FrameLayout.LayoutParams(width, height).apply { gravity = Gravity.CENTER }
             )
             alignIndicator(
-                splashScreenView, barView, findIconView(splashScreenView),
+                splashScreenView, barView, findDecorAnchor(splashScreenView),
                 width, height, below = true, what = "loading_bar"
             )
 
@@ -6501,7 +6501,7 @@ class CoSSplashModule : XposedModule() {
                 ).apply { gravity = Gravity.CENTER }
             )
             val branding = findBrandingView(splashScreenView)
-            val iconForAlign = if (REMOVE_ICON) null else findIconView(splashScreenView)
+            val iconForAlign = if (REMOVE_ICON) null else findDecorAnchor(splashScreenView)
             alignAppName(splashScreenView, tv, branding, iconForAlign, "app_name")
 
             cseLog(
@@ -6543,6 +6543,14 @@ class CoSSplashModule : XposedModule() {
         // dp 为正 = 向上偏移（屏幕 Y 轴向下为正，故取负）。
         val dy = -APP_NAME_OFFSET_Y * density
 
+        // 图标锚点动态解析：首次传入的候选可能失效（自带动画图标延迟布局 / 尺寸为 0），
+        // 每次重排都重新查找，覆盖图标晚于装饰层出现的场景。
+        fun resolveIconAnchor(): View? {
+            if (REMOVE_ICON) return null
+            if (iconView != null && iconView.width > 0 && iconView.height > 0) return iconView
+            return findDecorAnchor(parent)?.takeIf { it.width > 0 && it.height > 0 }
+        }
+
         fun applyAlign(why: String): Boolean = runCatching {
             if (parent.width <= 0 || parent.height <= 0) return false
             val parentLoc = IntArray(2)
@@ -6554,11 +6562,11 @@ class CoSSplashModule : XposedModule() {
             var cy = parentCenterY
             if (APP_NAME_POSITION == APP_NAME_POS_BELOW_ICON) {
                 // 图标正下方
-                if (iconView != null && iconView.width > 0 && iconView.height > 0) {
+                resolveIconAnchor()?.let { anchor ->
                     val loc = IntArray(2)
-                    iconView.getLocationOnScreen(loc)
-                    cx = loc[0] - parentLoc[0] + iconView.width / 2f
-                    cy = loc[1] - parentLoc[1] + iconView.height + gap
+                    anchor.getLocationOnScreen(loc)
+                    cx = loc[0] - parentLoc[0] + anchor.width / 2f
+                    cy = loc[1] - parentLoc[1] + anchor.height + gap
                 }
             } else {
                 // 底部：优先对齐品牌图（原品牌图位置），否则屏幕底部居中
@@ -6577,34 +6585,36 @@ class CoSSplashModule : XposedModule() {
             true
         }.getOrDefault(false)
 
+        // 布局监听挂在父容器：动画图标常晚于装饰层布局完成，parent 尺寸确定后触发重排。
         val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             runCatching { applyAlign("layout_change") }
         }
-        val anchor = brandingView ?: iconView
-        anchor?.addOnLayoutChangeListener(layoutListener)
+        parent.addOnLayoutChangeListener(layoutListener)
         target.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                if (anchor != null) {
-                    runCatching { anchor.removeOnLayoutChangeListener(layoutListener) }
-                }
+                runCatching { parent.removeOnLayoutChangeListener(layoutListener) }
             }
         })
 
         val observer = parent.viewTreeObserver
-        if (!observer.isAlive) return
+        if (!observer.isAlive) {
+            if (!exitAnimating) target.visibility = View.VISIBLE
+            return
+        }
         var tries = 0
+        val maxTries = 40
         observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 tries++
-                val ok = runCatching { applyAlign("predraw") }.getOrDefault(false)
-                if (ok || tries >= 10) {
+                val ok = applyAlign("predraw")
+                if (ok || tries >= maxTries) {
                     runCatching { parent.viewTreeObserver.removeOnPreDrawListener(this) }
                     if (!ok) {
                         cseLog(
                             Log.INFO, TAG,
                             "event=hook_hit id=align_app_name target=$what " +
-                                "reason=not_laid_out keep=center"
+                                "reason=anchor_unavailable keep=center tries=$tries"
                         )
                         if (!exitAnimating) target.visibility = View.VISIBLE
                     }
@@ -6866,6 +6876,74 @@ class CoSSplashModule : XposedModule() {
         return null
     }
 
+    /**
+     * 装饰层（应用名称 / 加载条 / 几何指示器）的定位锚点。
+     *
+     * 不能直接用 [findIconView]：应用自带 SplashScreen 动画图标时，图标 View 可能
+     * 出现三种锚点失效——反射不到 `mIconView`、尺寸尚未测量为 0、或回退遍历把模块
+     * 自己插入的全屏背景图当成图标。这里按可信度排序返回候选：
+     *  ① 反射字段（含常见 ROM 别名），且过滤掉模块自加的装饰层；
+     *  ② 递归遍历整棵子树，跳过模块装饰层与铺满父容器的背景 View；
+     *  ③ 都没有则返回 null，由调用方等待布局或走中心兜底。
+     */
+    private fun findDecorAnchor(splashScreenView: View): View? {
+        // 品牌图也是 ImageView，兜底遍历时必须排除，否则会把指示器定位到底部品牌图。
+        val branding = findBrandingView(splashScreenView)
+
+        // ① 反射字段优先：AOSP 原生名 + 常见 ROM 别名。
+        val fieldNames = arrayOf(
+            "mIconView", "mIconImageView", "mSplashIconView", "mAnimatedIconView"
+        )
+        runCatching {
+            var c: Class<*>? = splashScreenView.javaClass
+            while (c != null && c != View::class.java) {
+                for (name in fieldNames) {
+                    val f = runCatching { c!!.getDeclaredField(name) }.getOrNull() ?: continue
+                    f.isAccessible = true
+                    val v = runCatching { f.get(splashScreenView) as? View }.getOrNull()
+                    if (v != null && v !== branding && !isOwnDecorView(v)) return v
+                }
+                c = c.superclass
+            }
+        }
+
+        // ② 递归遍历：只要尺寸已测出来、且不是模块装饰层 / 全屏背景 / 品牌图，就当锚点。
+        findIconViewByTree(splashScreenView, branding)?.let { return it }
+
+        // ③ 让调用方去等布局（动画图标常延迟出现），不要在这里 fixed 到父容器中心。
+        return null
+    }
+
+    /** 模块自己插入的装饰层（背景图 / 指示器 / 应用名称），不能当定位锚点。 */
+    private fun isOwnDecorView(v: View): Boolean {
+        val tag = v.tag as? String ?: return false
+        return tag == TAG_SPLASH_IMAGE || tag == TAG_MORPH_SHAPE ||
+            tag == TAG_LOADING_BAR || tag == TAG_APP_NAME
+    }
+
+    /** 递归找可当锚点的图标 View：跳过模块装饰层、铺满父容器的 View 与品牌图。 */
+    private fun findIconViewByTree(root: View, branding: View?): View? {
+        if (root !is android.view.ViewGroup) return null
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child === branding || isOwnDecorView(child)) continue
+            val lp = child.layoutParams
+            val fillsParent = lp != null &&
+                lp.width == android.view.ViewGroup.LayoutParams.MATCH_PARENT &&
+                lp.height == android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            if (fillsParent) continue
+            if (child is ImageView) return child
+        }
+        // 直接子层没找到，再递归进每个非装饰子层。
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child === branding || isOwnDecorView(child)) continue
+            val nested = findIconViewByTree(child, branding)
+            if (nested != null) return nested
+        }
+        return null
+    }
+
     
     private fun alignIndicator(
         parent: FrameLayout,
@@ -6876,30 +6954,28 @@ class CoSSplashModule : XposedModule() {
         below: Boolean,
         what: String
     ) {
-        if (iconView == null) {
-            cseLog(
-                Log.INFO, TAG,
-                "event=hook_hit id=align_indicator target=$what reason=icon_view_null keep=center"
-            )
-            target.visibility = View.VISIBLE
-            return
-        }
-
         val density = parent.resources.displayMetrics.density
         val gap = (BELOW_ICON_GAP_DP * density).toInt()
         val dx = (INDICATOR_OFFSET_X * density).toInt()
         val dy = (-INDICATOR_OFFSET_Y * density).toInt()
 
+        // 锚点动态解析：传入的候选可能失效（自带动画图标首次未布局、尺寸为 0、
+        // 或在取图链路里被换源），每次重排都重新查找，覆盖图标延迟出现的场景。
+        fun resolveAnchor(): View? {
+            if (iconView != null && iconView.width > 0 && iconView.height > 0) return iconView
+            return findDecorAnchor(parent)?.takeIf { it.width > 0 && it.height > 0 }
+        }
+
         /** 按图标当前位置重设 target 的 margin。返回是否成功定位。 */
         fun applyAlign(why: String): Boolean = runCatching {
-            if (iconView.width <= 0 || iconView.height <= 0) return false
+            val anchor = resolveAnchor() ?: return false
             if (parent.width <= 0 || parent.height <= 0) return false
             val parentLoc = IntArray(2)
             val iconLoc = IntArray(2)
             parent.getLocationOnScreen(parentLoc)
-            iconView.getLocationOnScreen(iconLoc)
+            anchor.getLocationOnScreen(iconLoc)
 
-            val cx = iconLoc[0] - parentLoc[0] + iconView.width / 2f
+            val cx = iconLoc[0] - parentLoc[0] + anchor.width / 2f
             val iconTop = iconLoc[1] - parentLoc[1]
 
             // below = true：水平对齐图标中心、垂直放到图标下方 [BELOW_ICON_GAP_DP] dp（加载条）；
@@ -6907,9 +6983,9 @@ class CoSSplashModule : XposedModule() {
             // 最后叠加用户的指示器位移。
             val left = kotlin.math.round(cx - width / 2f).toInt() + dx
             val top = if (below) {
-                kotlin.math.round((iconTop + iconView.height + gap).toFloat()).toInt() + dy
+                kotlin.math.round((iconTop + anchor.height + gap).toFloat()).toInt() + dy
             } else {
-                kotlin.math.round(iconTop + iconView.height / 2f - height / 2f).toInt() + dy
+                kotlin.math.round(iconTop + anchor.height / 2f - height / 2f).toInt() + dy
             }
 
             val lp = target.layoutParams as? FrameLayout.LayoutParams
@@ -6929,39 +7005,45 @@ class CoSSplashModule : XposedModule() {
                 Log.INFO, TAG,
                 "event=hook_hit id=align_indicator target=$what why=$why left=$left top=$top " +
                     "size=${width}x$height parentWH=${parent.width}x${parent.height} " +
-                    "iconWH=${iconView.width}x${iconView.height}"
+                    "iconWH=${anchor.width}x${anchor.height}"
             )
             true
         }.getOrDefault(false)
 
+        // 布局监听挂在父容器：动画图标往往晚于装饰层布局完成，parent 尺寸确定后
+        // 会触发一次重排；不再依赖可能为 null 的初始 iconView。
         val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             runCatching { applyAlign("layout_change") }
         }
-        iconView.addOnLayoutChangeListener(layoutListener)
+        parent.addOnLayoutChangeListener(layoutListener)
         // 视图移除时注销，避免持有已回收的视图
         target.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                runCatching { iconView.removeOnLayoutChangeListener(layoutListener) }
+                runCatching { parent.removeOnLayoutChangeListener(layoutListener) }
             }
         })
 
-        // preDraw 兜底：等首次布局完成（icon 尚未测量时 width/height 为 0）
+        // preDraw 轮询：每帧动态重查锚点，等图标布局完成（含自带动画图标延迟测量）。
+        // 帧数放宽到 40，覆盖动画图标首帧尺寸为 0 的情况。
         val observer = parent.viewTreeObserver
-        if (!observer.isAlive) return
+        if (!observer.isAlive) {
+            if (!exitAnimating) target.visibility = View.VISIBLE
+            return
+        }
         var tries = 0
+        val maxTries = 40
         observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 tries++
-                val ok = runCatching { applyAlign("predraw") }.getOrDefault(false)
-                // 定位成功，或等够 10 帧放弃（保持 CENTER）
-                if (ok || tries >= 10) {
+                val ok = applyAlign("predraw")
+                if (ok || tries >= maxTries) {
                     runCatching { parent.viewTreeObserver.removeOnPreDrawListener(this) }
                     if (!ok) {
                         cseLog(
                             Log.INFO, TAG,
                             "event=hook_hit id=align_indicator target=$what " +
-                                "reason=icon_not_laid_out keep=center"
+                                "reason=anchor_unavailable keep=center tries=$tries"
                         )
                         if (!exitAnimating) target.visibility = View.VISIBLE
                     }

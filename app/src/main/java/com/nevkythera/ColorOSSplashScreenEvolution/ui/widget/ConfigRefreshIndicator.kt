@@ -47,8 +47,9 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  * 顶栏配置刷新状态容器。
  *
  * 刷新中显示文字与圆环，完成后容器收窄、文字淡出、圆环切换为 Material Design
- * 对勾图标并展开；COUI 走与顶栏返回按钮同款的官方按钮材质（含拖拽形变），
- * M3E 走 Material 容器并对齐屏幕右边距，颜色均由主题角色提供。
+ * 对勾图标并展开；COUI 用官方 IconButton 的扁平形态（关闭顶栏按钮材质，避免
+ * 材质底在长条容器上形成半透明遮罩），M3E 走 Material 容器并对齐屏幕右边距，
+ * 颜色均由主题角色提供。
  */
 @Composable
 fun ConfigRefreshIndicator(modifier: Modifier = Modifier) {
@@ -106,24 +107,16 @@ private fun ConfigRefreshIndicatorContent(
         .height(40.dp)
         .semantics { contentDescription = description }
 
-    // COUI 容器内的按钮带拖拽形变，按下期间由外层关闭 pager 用户滚动，
-    // 避免拖拽被 ViewPager 抢走（与顶栏图标按钮同一套机制）。
-    val isHomePager = LocalTopBarTouchCaptured.current
-    val guardedModifier = if (isCoui) {
-        containerModifier.captureTopBarTouch(isHomePager)
-    } else {
-        containerModifier
-    }
-
     // 对勾用项目内置的 Material Symbols rounded 勾；两套主题同一份资源，
     // 只按主题切图标绘制组件。出场交给外层 AnimatedVisibility 的水平伸缩收拢，
     // 这里只做透明度切换，不再对勾自身做中心缩放。
     val checkPainter = painterResource(R.drawable.check)
     val content: @Composable () -> Unit = {
         Row(
-            // COUI 的 IconButton 自带内容内边距；M3E 的 Surface 没有，
-            // 显式补水平边距，让几何指示器与容器右缘对称、无大片空白。
-            modifier = if (isCoui) Modifier else Modifier.padding(horizontal = 10.dp),
+            // 两套主题都显式补水平边距：COUI 的 IconButton 内部是 Center 对齐、
+            // 不提供内容内边距，文字会贴住左缘；M3E 的 Surface 同样没有。
+            // 统一 10.dp 让文字左缘与指示器右缘对称、无大片空白。
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -185,18 +178,20 @@ private fun ConfigRefreshIndicatorContent(
     }
 
     if (isCoui) {
-        // 复刻顶栏返回按钮同款材质：ThemedIconButton 的 COUI 分支用官方
-        // IconButton 默认参数，不覆写圆角/最小尺寸，也不额外 clip 或叠透明度层。
+        // 关闭顶栏按钮材质：materialPanel 会在内容上叠一层 filtered backdrop 与
+        // press/hover mask，长条容器上表现为半透明黑色遮罩盖住文字。material=false
+        // 走官方扁平形态，保留 40dp 尺寸与中心对齐，不额外 clip 或叠透明度层。
         CouiIconButton(
             onClick = {},
-            modifier = guardedModifier,
+            modifier = containerModifier,
             enabled = true,
+            material = false,
         ) {
             content()
         }
     } else {
         Surface(
-            modifier = guardedModifier,
+            modifier = containerModifier,
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
             shape = CircleShape,
             tonalElevation = 0.dp,

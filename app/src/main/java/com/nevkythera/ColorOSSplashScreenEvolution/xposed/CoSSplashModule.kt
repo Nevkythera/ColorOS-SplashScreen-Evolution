@@ -3080,13 +3080,13 @@ class CoSSplashModule : XposedModule() {
                         //       **绕过 mHighResIconProvider.getIcon()/getIconExt**（模块替换 hook
                         //       的唯一落点）；
                         //     · else → getIcon() → getIconExt()（替换图标 hook 落点）。
-                        //   两个开关都必须清它：
-                        //     · 忽略动画(DISABLE_PREVIEW) → 停掉自带动画（本意）；
-                        //     · 替换图标(REPLACE_ICON) → 逼系统走第三支，否则自带动画应用的
-                        //       图标来源被 mSplashScreenIcon 占住，替换 hook 全部落空，
-                        //       表现为「只开替换图标时部分应用无图标」。
+                        //   只在「忽略动画」(DISABLE_PREVIEW) 时清空：停掉应用自带动画，
+                        //   走原生大图标遮罩。「替换图标获取方式」按界面承诺保留自带动画，
+                        //   不清它 —— 带动画应用继续走第二支显示原生动画图标；对这类图标
+                        //   的来源是「跳过替换」而非「换源」，见 resolveSplashIcon 与
+                        //   builder_create_icon_drawable 的动画放行分支。
                         //   取色不依赖 mSplashScreenIcon。
-                        if (DISABLE_PREVIEW || REPLACE_ICON) runCatching {
+                        if (DISABLE_PREVIEW) runCatching {
                             val fSplashIcon = attrs?.javaClass?.getDeclaredField("mSplashScreenIcon")
                                 ?.apply { isAccessible = true }
                             val cur = if (fSplashIcon != null && attrs != null)
@@ -3728,14 +3728,13 @@ class CoSSplashModule : XposedModule() {
      * 能取到 attrs 对象；而 attrs 还可能来自 `getWindowAttrsIfPresent`
      * 的缓存 copyFrom、或 `getWindowAttrsForQuickStart` 回填，这些路径能
      * 绕过那次清空 —— 这正是「单独开启忽略应用自带图标没效果」的成因。
-     * 这里在 getWindowAttrs 出口直接置 null，与 builder_build 的清空白
+     * 这里在 getWindowAttrs 出口直接置 null，与 builder_build 的清空
      * 形成双保险，覆盖所有带 splash 动画的应用。
      *
-     * 两个开关都依赖这次清空：
-     *  · DISABLE_PREVIEW「忽略动画」→ 停掉自带动画（本意）；
-     *  · REPLACE_ICON「替换图标」→ 逼 build() 走 else 分支的 getIcon()/getIconExt，
-     *    否则自带动画应用的图标来源被 mSplashScreenIcon 占住，替换 hook 全部落空
-     *    （表现为「只开替换图标时部分应用无图标」）。
+     * 只有 DISABLE_PREVIEW「忽略动画」清动画图标：停掉自带动画（本意）。
+     * REPLACE_ICON「替换图标」不清 —— 按界面承诺保留自带动画；对带动画
+     * 应用的图标处理是「跳过替换、保留原生」，见 resolveSplashIcon 与
+     * builder_create_icon_drawable 的动画放行分支。
      * 本钩子只清动画图标，不决定图标来源，也不触碰 mForceBigIcon 等来源/形状字段。
      */
     private fun installIgnoreSplashAnimHook(cl: ClassLoader) {
@@ -3767,7 +3766,7 @@ class CoSSplashModule : XposedModule() {
                     .intercept { chain ->
                         refreshConfigSilently()
                         val result = chain.proceed()
-                        if ((DISABLE_PREVIEW || REPLACE_ICON) && fnGate()) {
+                        if (DISABLE_PREVIEW && fnGate()) {
                             val attrs = chain.args.getOrNull(1)
                             val before = if (fSplashIcon != null && attrs != null) {
                                 runCatching { fSplashIcon.get(attrs) }.getOrNull()
@@ -4101,20 +4100,20 @@ class CoSSplashModule : XposedModule() {
                                 // C17 实测 getIconExt 从不命中，图标最终一定经过
                                 //   SplashViewBuilder#createIconDrawable。唯一实现在
                                 //   [resolveSplashIcon]，与 getIconExt 路径完全同源。
-                                // 解耦：这条接线**只服务 REPLACE_ICON**。旧条件
-                                //   `(REPLACE_ICON || DISABLE_PREVIEW)` 把「忽略动画」也
-                                //   OR 进来，等于让动画回落链路从这里注入图标（合入）。
-                                //   现在 DISABLE_PREVIEW 只在自己的接线（builder_build /
-                                //   installIgnoreSplashAnimHook）回落动画，不注入图标。
-                                // 的「两个开关都关完全不碰 args[0]」同样成立：
-                                //   REPLACE_ICON 关（含 DISABLE_PREVIEW 单独开）→ 不进块 →
-                                //   零干预，保留系统按 mFinalIconSize 处理好的 BitmapDrawable。
+                                // 这条接线只服务 REPLACE_ICON：DISABLE_PREVIEW 只在自己的
+                                //   接线（builder_build / installIgnoreSplashAnimHook）回落动画，
+                                //   不注入图标。
+                                // 动画放行：REPLACE_ICON 承诺「应用自带 SplashScreen 动画时
+                                //   保留动画」。带动画的应用在 build() 走第二支
+                                //   createIconDrawable(mSplashScreenIcon)，此处若换源会把动画
+                                //   覆盖成静态包服务图标。故 hasAnim 时不注入，args[0] 保持
+                                //   原生动画图标，动画正常播放；只有静态图标才换源。
+                                val current = args.getOrNull(0) as? Drawable
+                                val hasAnim = isSplashAnimationDrawable(current)
                                 if (fnGate() && !iconReplaced &&
-                                    REPLACE_ICON &&
+                                    REPLACE_ICON && !hasAnim &&
                                     pkg.isNotBlank() && appContext != null
                                 ) {
-                                    val current = args.getOrNull(0) as? Drawable
-                                    val hasAnim = isSplashAnimationDrawable(current)
                                     val resolved = runCatching {
                                         resolveSplashIcon(
                                             appContext.packageManager, pkg, null, current
@@ -4993,7 +4992,8 @@ class CoSSplashModule : XposedModule() {
         //   接线）彻底分开：
         //   · 两者都没开    ：默认取图（应用适配动画 → 清单图标 → 系统兜底）
         //   · 仅开「忽略」  ：不注入图标，系统走原生大图标遮罩 + 原生取图（loadIcon）
-        //   · 开「替换」    ：(必先开「忽略」) 图标来自包服务
+        //   · 仅开「替换」  ：静态图标来自包服务；自带动画图标放行、保留原生动画
+        //   · 两者都开      ：停动画 + 静态图标来自包服务（动画图标已被清空，无动画可覆盖）
         val drawable: Drawable = if (targetPkg == "com.android.settings" || fnGate()) {
             runCatching {
                 when {
@@ -5112,18 +5112,15 @@ class CoSSplashModule : XposedModule() {
      * 供 getIconExt / createIconDrawable 兜底两种入口共用，
      * **返回 null = 保留原生取图结果，不覆盖**。
      *
-     * 两个开关必须解耦：若合在一条链路里，分支① `DISABLE_PREVIEW && hasAnim && !REPLACE_ICON`
-     * 由「忽略动画」自己调 `pm.getApplicationIcon`（native_big_icon_fallback），
-     * 等于把「替换图标获取方式」的取图活也一并做了；分支② `REPLACE_ICON` 里又判
-     * `!DISABLE_PREVIEW` —— 两个开关互相引用、互相短路。
-     * 这就是「忽略应用 splashscreen 动画的 hook 把替换图标获取方式也一并合入」的风险。
-     * 两条链路各自放到**对应的接线**上、互不引用：
+     * 两个开关各自落到对应的接线、互不引用：
      *
      *  · [REPLACE_ICON]「替换图标获取方式」→ 接线 = 图标来源（本函数 / getIconExt /
      *    createIconDrawable）。**唯一负责改图标来源**：改由包服务
      *    `PackageManager#getApplicationIcon` 获取（可跟随主题图标包）。
      *    本开关与 DISABLE_PREVIEW 完全独立，这里只判断 REPLACE_ICON 一个值，
      *    不引用 DISABLE_PREVIEW，也不要求其打开。
+     *    例外：应用自带 SplashScreen 动画图标时放行、保留原生动画（界面承诺），
+     *    不换源 —— 换源会把动画覆盖成静态图标。
      *  · [DISABLE_PREVIEW]「忽略应用 SplashScreen 动画」→ 接线 = 动画回落
      *    （builder_build 清 mSplashScreenIcon / mOverlayDrawable、强制原生
      *    splashscreen 类型；installIgnoreSplashAnimHook 在 getWindowAttrs 出口清
@@ -5143,8 +5140,12 @@ class CoSSplashModule : XposedModule() {
         original: Drawable? = null,
     ): Pair<Drawable, String>? {
         // ① 「替换图标获取方式」：唯一改图标来源的接线。独立开关，
-        //    只看 REPLACE_ICON 一个开关，不引用 DISABLE_PREVIEW / hasAnim。
+        //    只看 REPLACE_ICON 一个开关，不引用 DISABLE_PREVIEW。
+        //    应用自带 SplashScreen 动画图标（original）时放行、保留原生动画：
+        //    该开关承诺「自带动画时保留动画」，换源会把动画覆盖成静态图标。
+        //    静态图标才走包服务换源。
         if (REPLACE_ICON) {
+            if (isSplashAnimationDrawable(original)) return null
             return runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
                 ?.let { Pair(it, "package_service") }
         }

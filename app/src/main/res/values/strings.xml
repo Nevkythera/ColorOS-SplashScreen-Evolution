@@ -53,6 +53,9 @@
     <!-- 设备信息 -->
     <string name="android_version">安卓版本</string>
     <string name="device_model">机型</string>
+    <string name="device_fingerprint">设备指纹</string>
+    <string name="systemui_version">SystemUI 版本</string>
+    <string name="coloros_version">ColorOS 版本</string>
 
     <!-- 模块功能 -->
     <string name="force_native_sc">总开关</string>

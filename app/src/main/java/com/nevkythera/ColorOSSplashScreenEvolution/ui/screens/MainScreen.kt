@@ -130,6 +130,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.GallerySaver
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.DynamicLauncherIcon
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.DeviceInfoReader
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.RootManagerDetector
 
@@ -554,6 +555,12 @@ private fun HomePage(
         val model = Build.MODEL
         if (model.startsWith(brand, ignoreCase = true)) model else "$brand $model"
     }
+    // 设备指纹 / SystemUI 版本 / ColorOS 版本，读一次即可（同步反射 + 包查询）。
+    val context = LocalContext.current
+    val deviceFingerprint = remember { DeviceInfoReader.deviceFingerprint() }
+    val systemUiVersion = remember { DeviceInfoReader.systemUiVersion(context) }
+    val colorOsVersion = remember { DeviceInfoReader.colorOsVersion() }
+    val unavailableText = stringResource(R.string.value_none)
 
     // 首页顶栏标题用 about_hero_short：about_hero_title 在英文下是
     // "COS SplashScreen Evolution"，放进只有一行的折叠栏会被截断。
@@ -591,6 +598,33 @@ private fun HomePage(
                         iconRes = R.drawable.aod_tablet,
                         title = stringResource(R.string.device_model),
                         description = deviceModel,
+                        showArrow = false,
+                        onClick = {}
+                    )
+                }
+                entry("coloros_version") {
+                    OptionWidget(
+                        iconRes = R.drawable.architecture,
+                        title = stringResource(R.string.coloros_version),
+                        description = colorOsVersion.ifBlank { unavailableText },
+                        showArrow = false,
+                        onClick = {}
+                    )
+                }
+                entry("systemui_version") {
+                    OptionWidget(
+                        iconRes = R.drawable.ic_restart_systemui,
+                        title = stringResource(R.string.systemui_version),
+                        description = systemUiVersion.ifBlank { unavailableText },
+                        showArrow = false,
+                        onClick = {}
+                    )
+                }
+                entry("device_fingerprint") {
+                    OptionWidget(
+                        iconRes = R.drawable.fingerprint,
+                        title = stringResource(R.string.device_fingerprint),
+                        description = deviceFingerprint.ifBlank { unavailableText },
                         showArrow = false,
                         onClick = {}
                     )

@@ -68,6 +68,9 @@
     <!-- Device information -->
     <string name="android_version">Android version</string>
     <string name="device_model">Device model</string>
+    <string name="device_fingerprint">Device fingerprint</string>
+    <string name="systemui_version">SystemUI version</string>
+    <string name="coloros_version">ColorOS version</string>
 
     <!-- Module features -->
     <string name="force_native_sc">Master switch</string>

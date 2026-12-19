@@ -53,6 +53,7 @@ fun AnimationPage(
                             iconRes = R.drawable.animation,
                             title = stringResource(R.string.exit_animation),
                             description = stringResource(R.string.exit_animation_desc),
+                            launchKey = "anim_exit",
                             onClick = { navActions.open(Route.ExitAnimation) }
                         )
                     }

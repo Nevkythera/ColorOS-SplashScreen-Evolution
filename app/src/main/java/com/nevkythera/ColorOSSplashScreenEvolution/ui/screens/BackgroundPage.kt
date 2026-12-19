@@ -338,6 +338,7 @@ private fun BackgroundPageContent(
                 title = stringResource(R.string.per_app_bg_manage),
                 description = stringResource(R.string.per_app_bg_manage_desc),
                 enabled = enabled,
+                launchKey = "bg_per_app",
                 onClick = { navActions.open(Route.PerAppBgScope) }
             )
         }

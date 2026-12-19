@@ -97,6 +97,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.splash_acquire_scope_title),
                             description = stringResource(R.string.splash_acquire_scope_desc),
+                            launchKey = "misc_splash_acquire",
                             onClick = { navActions.open(Route.Scope(Route.ScopeMode.SPLASH_ACQUIRE)) }
                         )
                     },
@@ -124,6 +125,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.force_show_splash_scope_title),
                             description = stringResource(R.string.force_show_splash_scope_desc),
+                            launchKey = "misc_force_show",
                             onClick = { navActions.open(Route.Scope(Route.ScopeMode.FORCE_SHOW)) }
                         )
                     },

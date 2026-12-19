@@ -135,6 +135,7 @@ fun LauncherUnlockAnimPage(
                             title = stringResource(R.string.unlock_anim_enter_title),
                             description = stringResource(R.string.unlock_anim_enter_desc),
                             enabled = config.unlockAnimEnabled,
+                            launchKey = "unlock_enter_anim",
                             onClick = { navActions.open(Route.LauncherEnterAnim) }
                         )
                     }

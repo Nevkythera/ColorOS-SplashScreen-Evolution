@@ -1052,6 +1052,7 @@ private fun AboutPage(
                         iconRes = R.drawable.settings_outline,
                         title = stringResource(R.string.settings_page_title),
                         description = stringResource(R.string.settings_page_desc),
+                        launchKey = "home_settings",
                         onClick = onOpenSettings
                     )
                 }
@@ -1070,6 +1071,7 @@ private fun AboutPage(
                         iconRes = R.drawable.ic_system_update,
                         title = stringResource(R.string.update_check),
                         description = stringResource(R.string.update_check_desc),
+                        launchKey = "home_update",
                         onClick = onCheckUpdate
                     )
                 }

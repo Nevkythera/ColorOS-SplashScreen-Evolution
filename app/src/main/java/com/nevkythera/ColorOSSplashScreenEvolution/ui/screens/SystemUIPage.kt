@@ -59,6 +59,7 @@ fun SystemUIPage(
                             modifier = Modifier.clip(shape),
                             iconRes = R.drawable.animation,
                             title = stringResource(R.string.aosp_transition_page_title),
+                            launchKey = "systemui_aosp",
                             onClick = { navActions.open(Route.ExtraFeatures) }
                         )
                     }

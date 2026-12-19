@@ -45,7 +45,7 @@ import io.github.suqi8.coui.kmp.overlay.OverlayDialogHost
  *
  * ## 修法
  * 复用 COUI 官方 `DialogContentLayout` + `OverlayDialogHost`（同为 overlay 承载，
- * 能继承 AppTheme 注入的 NavigationEventDispatcherOwner，不触发 的崩溃），
+ * 返回事件由 COUI 的 WindowNavigationEventScope 从本窗口 view tree 解析 owner），
  * 但显式传 `defaultWindowInsetsPadding = false`，关掉这块为独立窗口设计的 IME padding。
  * 输入内容仍用 COUI 官方 `TextField(backgroundMode = Line)` + `FocusRequester`，
  * 保留完整 COUI 17 材质、浮动标签、清除按钮与进退场弹簧。

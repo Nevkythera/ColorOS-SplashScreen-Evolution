@@ -22,8 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.theme.PaletteStyle
@@ -216,44 +214,35 @@ fun AppTheme(
                 motionScheme = MotionScheme.expressive(),
             ) {
                     if (isCoui) {
-                        // 修复 dropdown/dialog 调用即崩：
-                        // COUI 的 OverlayDialog / OverlayDropdownPopup 最终都会进入
-                        // COUIPopupUtils.PopupEntry / DialogContentLayout，两者都调用
-                        // NavigationBackHandler；而 NavigationEventHandler 在
-                        // LocalNavigationEventDispatcherOwner.current == null 时会直接抛
-                        // IllegalStateException("No NavigationEventDispatcher was provided ...")。
-                        // 只套了 COUI Scaffold（提供 popup/dialog state host），没有提供
-                        // dispatcher owner，所以一触发就崩。这里用官方 API 创建根 owner 并注入，
-                        // 覆盖所有 COUI overlay 的 back handler。
-                        val navigationOwner = rememberNavigationEventDispatcherOwner(parent = null)
-                        CompositionLocalProvider(
-                            LocalNavigationEventDispatcherOwner provides navigationOwner,
-                        ) {
-                            // 所有 Activity 共用一个 COUI Scaffold —— 它自带 COUIPopupHost，
-                            // 是 OverlayDialog / OverlayInputDialog / OverlayDropdownPopup 的官方承载。
-                            // 内容整体录制为 overlay backdrop，popup host 作为兄弟节点采样它，
-                            // 得到 ColorOS 17 对话框/菜单的背板模糊与材质描边。
-                            val overlayBackdrop = rememberCouiPageBackdrop(
-                                COUITheme.colorScheme.backgroundWithCard
-                            )
-                            val overlayBlur = remember(overlayBackdrop) {
-                                couiPopupMaterialBlurProvider(overlayBackdrop)
-                            }
-                            io.github.suqi8.coui.kmp.basic.Scaffold(
-                                containerColor = Color.Transparent,
-                                contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-                            ) { _ ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .couiLayerBackdrop(overlayBackdrop)
+                        // 不在此显式提供 NavigationEventDispatcherOwner：单 Activity 下
+                        // COUI 的 Window* 组件（dialog / popup / sheet）会经 WindowNavigationEventScope
+                        // 从本窗口 view tree 解析 owner，页面内的 NavigationBackHandler 则继承同一
+                        // ViewTree owner。若在此注入独立 owner，会把上面两者都遮蔽到收不到系统返回
+                        // 事件的 dispatcher，令预测返回预览退化成 Activity 默认的「回桌面」动画。
+                        // 所有页面共用一个 COUI Scaffold —— 它自带 COUIPopupHost，
+                        // 是 OverlayDialog / OverlayInputDialog / OverlayDropdownPopup 的官方承载。
+                        // 内容整体录制为 overlay backdrop，popup host 作为兄弟节点采样它，
+                        // 得到 ColorOS 17 对话框/菜单的背板模糊与材质描边。
+                        val overlayBackdrop = rememberCouiPageBackdrop(
+                            COUITheme.colorScheme.backgroundWithCard
+                        )
+                        val overlayBlur = remember(overlayBackdrop) {
+                            couiPopupMaterialBlurProvider(overlayBackdrop)
+                        }
+                        io.github.suqi8.coui.kmp.basic.Scaffold(
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+                        ) { _ ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .couiLayerBackdrop(overlayBackdrop)
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalPopupMaterialBlur provides overlayBlur,
+                                    LocalCouiOverlayBackdrop provides overlayBackdrop,
                                 ) {
-                                    CompositionLocalProvider(
-                                        LocalPopupMaterialBlur provides overlayBlur,
-                                        LocalCouiOverlayBackdrop provides overlayBackdrop,
-                                    ) {
-                                        content()
-                                    }
+                                    content()
                                 }
                             }
                         }

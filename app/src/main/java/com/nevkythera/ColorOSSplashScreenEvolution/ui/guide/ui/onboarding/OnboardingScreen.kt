@@ -154,11 +154,11 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.platform.findActi
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsDivider
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsTokens
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.component.SegmentedColumn
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeColorPreset
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetColorScheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSandwich
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CouiCenteredBasicRow
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
@@ -167,8 +167,6 @@ import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.RadioButton
-import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
-import io.github.suqi8.coui.kmp.basic.SwitchDefaults as CouiSwitchDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -347,8 +345,8 @@ fun OnboardingScreen(
     onAppUiStyleChange: (AppUiStyle) -> Unit,
     appThemeMode: AppThemeMode,
     onAppThemeModeChange: (AppThemeMode) -> Unit,
-    couiMonet: Boolean,
-    onCouiMonetChange: (Boolean) -> Unit,
+    themeColorPreset: Int,
+    onThemeColorPresetChange: (Int) -> Unit,
     onDestinationPreparationRequested: () -> Unit,
     onActivationCommitted: (rootGranted: Boolean) -> Unit,
     onExitFinished: () -> Unit,
@@ -644,8 +642,8 @@ fun OnboardingScreen(
                             onUiStyleSelected = onAppUiStyleChange,
                             selectedThemeMode = appThemeMode,
                             onThemeModeSelected = onAppThemeModeChange,
-                            couiMonet = couiMonet,
-                            onCouiMonetChange = onCouiMonetChange,
+                            themeColorPreset = themeColorPreset,
+                            onThemeColorPresetChange = onThemeColorPresetChange,
                             onNext = pageAction(page) { moveTo(DraftStep.Migration) },
                             onBack = pageAction(page) { moveTo(DraftStep.Language) },
                         )
@@ -1133,8 +1131,8 @@ private fun AppearancePage(
     onUiStyleSelected: (AppUiStyle) -> Unit,
     selectedThemeMode: AppThemeMode,
     onThemeModeSelected: (AppThemeMode) -> Unit,
-    couiMonet: Boolean,
-    onCouiMonetChange: (Boolean) -> Unit,
+    themeColorPreset: Int,
+    onThemeColorPresetChange: (Int) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1225,7 +1223,7 @@ private fun AppearancePage(
                     )
                 }
             }
-            // COUI 17 专属：外观卡片组下方展开/收起莫奈取色开关。
+            // COUI 17 专属：外观卡片组下方展开/收起主题色选择。
             // 使用 Compose 官方 AnimatedVisibility + expand/shrinkVertically，
             // 与设置主页的可见性动画语义一致。
             AnimatedVisibility(
@@ -1239,27 +1237,61 @@ private fun AppearancePage(
                         .padding(top = 12.dp),
                     cornerRadius = AppUiTokens.PreferenceCardCornerRadius,
                 ) {
-                    // 引导页为固定浅色 COUI，该开关使用 COUI 官方组件与固定色板，
-                    // 不走 SwitchWidget 的主题分流（其默认读取 theme.LocalAppUiStyle=M3E），
-                    // 也不使用莫奈动态取色（引导页无系统莫奈色源）。
-                    CouiCenteredBasicRow(
-                        title = stringResource(R.string.coui_monet),
-                        summary = stringResource(R.string.coui_monet_desc),
-                        enabled = true,
-                        onClick = { onCouiMonetChange(!couiMonet) },
-                        endActions = {
-                            CouiSwitch(
-                                checked = couiMonet,
-                                onCheckedChange = null,
-                                enabled = true,
-                                colors = CouiSwitchDefaults.switchColors(
-                                    checkedThumbColor = COUITheme.colorScheme.onPrimary,
-                                    uncheckedThumbColor = COUITheme.colorScheme.labelOnColor,
-                                    checkedTrackColor = COUITheme.colorScheme.primary,
-                                ),
-                            )
-                        },
+                    val presets = ThemeColorPreset.available()
+                    val currentPreset = ThemeColorPreset.resolve(themeColorPreset)
+                    Text(
+                        text = stringResource(R.string.theme_color_preset),
+                        color = ActivationInk(),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 16.dp, top = 14.dp),
                     )
+                    Text(
+                        text = stringResource(R.string.theme_color_preset_desc),
+                        color = ActivationMutedInk(),
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 3.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        presets.forEach { preset ->
+                            val selected = preset == currentPreset
+                            val swatch = preset.seedHex?.let { Color(it) }
+                                ?: if (preset == ThemeColorPreset.CouiBlue) Color(0xFF0080FF)
+                                else COUITheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) COUITheme.colorScheme.primary
+                                        else COUITheme.colorScheme.outline,
+                                        shape = CircleShape,
+                                    )
+                                    .padding(3.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .couiPressScale()
+                                    .clickable { onThemeColorPresetChange(preset.ordinal) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (preset == ThemeColorPreset.FollowSystem) {
+                                    Text(
+                                        text = stringResource(R.string.theme_preset_follow_system_mark),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             Text(

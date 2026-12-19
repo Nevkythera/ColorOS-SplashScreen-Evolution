@@ -60,7 +60,7 @@ object ConfigBackup {
      */
     private val SUPPORTED_KEYS = mapOf(
         CseConfig.KEY_UI_THEME to ValueType.INT,
-        CseConfig.KEY_COUI_MONET to ValueType.BOOLEAN,
+        CseConfig.KEY_THEME_COLOR_PRESET to ValueType.INT,
         CseConfig.KEY_AUTO_CHECK_UPDATE to ValueType.BOOLEAN,
         CseConfig.KEY_SETUP_WIZARD_DONE to ValueType.BOOLEAN,
 

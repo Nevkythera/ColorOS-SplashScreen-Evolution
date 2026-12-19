@@ -32,10 +32,7 @@ import io.github.suqi8.coui.kmp.basic.SwitchDefaults
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
-import io.github.suqi8.coui.kmp.theme.Colors
-import io.github.suqi8.coui.kmp.theme.MonetRoles
 import io.github.suqi8.coui.kmp.theme.ThemeController
-import io.github.suqi8.coui.kmp.theme.mapMd3RolesToCOUIColorsCommon
 import io.github.suqi8.coui.kmp.utils.COUIOverscrollFactory
 
 /**
@@ -82,7 +79,7 @@ fun cardIconTint(fallback: Color): Color {
 /**
  * COUI 开关取色。
  *
- * COUI 默认 `SwitchDefaults.switchColors()` 在深色 + 自算莫奈映射下，
+ * COUI 默认 `SwitchDefaults.switchColors()` 在深色 + 莫奈映射下，
  * `checkedTrackColor` / `checkedThumbColor` 会走 COUI 单色派生，真机上出现
  * 「轨道/滑块取色与卡片莫奈色不一致」。这里只在 COUI + 莫奈开启时，把
  * 选中态轨道与滑块显式锚到同一套系统莫奈色；其余情况保留 COUI 官方默认，
@@ -116,20 +113,16 @@ fun couiSwitchColors(): SwitchColors {
  * [ColorScheme] 喂给 [MaterialExpressiveTheme]；基础 widget 通过 [LocalAppUiStyle]
  * 内部切换为 COUI 原生控件（Card / BasicComponent），实现真正的 ColorOS 风格。
  *
- * ## 莫奈取色
- * COUI 原生 `ColorSchemeMode.MonetSystem` 不可用：COUI 的 Monet 路径
- * 依赖 `com.materialkolor.scheme.SchemeTonalSpot` 等类，而本工程 vendoring 的是
- * material-kolor 6.0.0（这些类已挪包/未打包），开启后必现 NoClassDefFoundError。
- * 当前采用 ONextBox 同款做法：
- *   1. 以系统强调色（壁纸派生）为 seed；
- *   2. 用工程 vendored 6.0.0 的 [dynamicColorScheme] 算出 MD3 配色；
- *   3. [toCouiColors] 把 MD3 角色映射进 COUI 固定色板；
- *   4. 通过 `COUITheme(colors = ...)` 注入，完全绕开 COUI 的 Monet 代码路径。
+ * ## COUI 取色
+ * COUI 分支完全由 [ThemeColorPreset] 驱动，走 COUI 官方 [ThemeController]：
+ *   · COUI蓝：固定色板（`themeColor = COUIThemeColors.Blue`）；
+ *   · 彩色预设：以预设 seed 作为 `keyColor`，走 COUI 原生 Monet 配色；
+ *   · 跟随系统：`keyColor = null`，由 COUI `platformDynamicColors` 跟随系统壁纸。
+ * 深浅由 [darkTheme] 决定（MonetDark / MonetLight 或 Dark / Light）。
  *
- * ## 嵌套顺序（关键）
- * 外层 `COUITheme(controller=System)` 只提供**安全固定色板**作为映射基线，
- * 绝不启用任何 Monet 模式；内层 `COUITheme(colors=...)` 注入最终色（固定或莫奈）。
- * 桥接函数必须在内层 content 中调用才能读到最终色。
+ * ## 系统莫奈色（与 COUI 预设解耦）
+ * [LocalSystemMonetColors] 始终单独算一套壁纸派生的系统莫奈色，供 Hero 图标 /
+ * 卡片图标 / 开关取色直取，避免 COUI 单色映射把这些角色钉成纯色。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -144,35 +137,34 @@ fun AppTheme(
     val store = remember { ConfigStore(context) }
     val cfg = store.read()
     val isCoui = forceCoui || cfg.uiTheme == CseConfig.UI_THEME_COUI
-    val useMonet = isCoui && cfg.couiMonet
-    // 系统莫奈色始终计算一套，供 Hero / 卡片图标直取（与 COUI 开关解耦）。
+    val preset = ThemeColorPreset.resolve(cfg.themeColorPreset)
+    val useMonet = isCoui && preset.isMonet
+    // 系统莫奈色始终计算一套，供 Hero / 卡片图标直取（与 COUI 预设解耦）。
     val systemMonet = rememberSystemMonetColorScheme(darkTheme)
 
-    // 安全基线 controller：永远 System（深浅色板），绝不进 MonetSystem 分支。
+    // 外层安全基线：只提供深浅固定色板，不进任何 Monet 模式。
     val controller = remember { ThemeController(colorSchemeMode = ColorSchemeMode.System) }
 
-    COUITheme(controller = controller) {
-        val baseCoui = COUITheme.colorScheme
-
-        // 自算莫奈色。仅在 COUI 主题 + 莫奈开关同时打开时计算。
-        val monetColors = remember(darkTheme, isCoui, useMonet, baseCoui.primary) {
-            if (!useMonet) {
-                null
-            } else {
-                val seed = Color(context.getColor(R.color.system_accent1_500))
-                val md3 = dynamicColorScheme(
-                    keyColor = seed,
-                    isDark = darkTheme,
-                    style = PaletteStyle.TonalSpot,
-                    contrastLevel = 0.0,
-                    colorSpec = ThemeColorSpec.SPEC_2026,
-                )
-                md3.toCouiColors(darkTheme)
-            }
+    // 内层按预设构造 COUI 官方 controller：固定色族 / 种子莫奈 / 跟随系统壁纸。
+    val resolvedController = remember(darkTheme, isCoui, preset) {
+        when {
+            !isCoui -> ThemeController(
+                colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light
+            )
+            preset.isMonet -> ThemeController(
+                colorSchemeMode = if (darkTheme) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight,
+                keyColor = preset.keyColor(),
+            )
+            else -> ThemeController(
+                colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
+                themeColor = preset.themeColor(),
+            )
         }
+    }
 
-        // 内层注入最终 COUI 色板：莫奈开 → 自算色；否则 → 固定色板。
-        COUITheme(colors = monetColors ?: baseCoui) {
+    COUITheme(controller = controller) {
+        // 内层注入预设驱动的最终色板。
+        COUITheme(controller = resolvedController) {
             val colorScheme: ColorScheme? = if (isCoui) {
                 couiBridgedColorScheme()
             } else {
@@ -257,51 +249,6 @@ fun AppTheme(
 }
 
 /**
- * MD3 [ColorScheme] → COUI [Colors] 映射（改用 COUI 官方角色映射）。
- *
- * 用手写 `.copy()` 只覆盖十来个槽，莫奈下卡片色/图标染色与 ColorOS 17 不符。
- * 照 ONextBox 同款做法：直接调用 COUI 官方 [mapMd3RolesToCOUIColorsCommon]，
- * 把 MD3 全套 tonal 角色喂给 [MonetRoles]，由 COUI 单色规则统一推导：
- *   · 卡片色（card / cardBackground / surfaceContainer*）——官方 tonal 梯度；
- *   · 图标染色（labelTheme / primaryText / link / disable）——由 COUIThemeColor.fromColor(primary)
- *     走 single-color token 派生，而非粗暴地全设成 primary；
- *   · 状态层/禁用态/色环等 COUI 专有槽也一并得到正确取值。
- *
- * [mapMd3RolesToCOUIColorsCommon] / [MonetRoles] 在 COUI 里是 internal，
- * 文件头已用 @file:Suppress("INVISIBLE_REFERENCE","INVISIBLE_MEMBER") 放行（ONY 同款）。
- */
-private fun ColorScheme.toCouiColors(dark: Boolean): Colors = mapMd3RolesToCOUIColorsCommon(
-    MonetRoles(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryFixed = primaryFixed,
-        onPrimaryFixed = onPrimaryFixed,
-        error = error,
-        onError = onError,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
-        background = background,
-        onBackground = onBackground,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        surfaceContainerHighest = surfaceContainerHighest,
-        outline = outline,
-        outlineVariant = outlineVariant,
-        onSurfaceVariant = onSurfaceVariant,
-    ),
-    dark,
-)
 
 /**
  * COUI 17 [COUITheme.colorScheme] → Material3 [ColorScheme] 桥接。

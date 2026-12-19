@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.data
 
 import android.content.Context
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeColorPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -252,8 +253,8 @@ data class CseConfig(
     // ---- 应用 UI 主题（纯设置项，不影响 Hook）----
     /** 应用 UI 主题：0 = Material 3 Expressive（默认，完整保留）/ 1 = COUI 17。 */
     val uiTheme: Int = UI_THEME_M3E,
-    /** 莫奈取色：仅 COUI 主题下生效（自读系统色 + vendored material-kolor 计算，非 COUI 原生 Monet）。 */
-    val couiMonet: Boolean = false,
+    /** COUI 主题色预设索引（见 ui.theme.ThemeColorPreset.ordinal），仅 COUI 主题下生效。 */
+    val themeColorPreset: Int = 0,
 
     /**
      * 启动 App 时自动检查更新（纯本地 UI 偏好，默认开）。
@@ -276,6 +277,8 @@ data class CseConfig(
 
         // ── 应用 UI 主题──
         const val KEY_UI_THEME = "ui_theme"
+        const val KEY_THEME_COLOR_PRESET = "theme_color_preset"
+        /** 旧版莫奈开关键，仅用于首次读取时迁移到 [KEY_THEME_COLOR_PRESET]。 */
         const val KEY_COUI_MONET = "coui_monet"
         /** 启动自动检查更新开关（默认开，纯本地偏好）。 */
         const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
@@ -725,7 +728,11 @@ class ConfigStore(context: Context) {
         pinM3eEnabled = repo.getBoolean(CseConfig.KEY_PIN_M3E_ENABLED, CseConfig.PIN_M3E_ENABLED_DEFAULT),
         uiTheme = repo.getInt(CseConfig.KEY_UI_THEME, CseConfig.UI_THEME_M3E)
             .coerceIn(CseConfig.UI_THEME_M3E, CseConfig.UI_THEME_COUI),
-        couiMonet = repo.getBoolean(CseConfig.KEY_COUI_MONET, false),
+        themeColorPreset = if (repo.contains(CseConfig.KEY_THEME_COLOR_PRESET)) {
+            repo.getInt(CseConfig.KEY_THEME_COLOR_PRESET, 0)
+        } else {
+            ThemeColorPreset.fromLegacyMonet(repo.getBoolean(CseConfig.KEY_COUI_MONET, false))
+        },
         autoCheckUpdate = repo.getBoolean(
             CseConfig.KEY_AUTO_CHECK_UPDATE, CseConfig.AUTO_CHECK_UPDATE_DEFAULT
         ),
@@ -1000,8 +1007,8 @@ class ConfigStore(context: Context) {
         _state.value = read()
     }
 
-    fun setCouiMonet(value: Boolean) {
-        repo.setBoolean(CseConfig.KEY_COUI_MONET, value, syncRemote = false)
+    fun setThemeColorPreset(value: Int) {
+        repo.setInt(CseConfig.KEY_THEME_COLOR_PRESET, value, syncRemote = false)
         _state.value = read()
     }
 

@@ -24,6 +24,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalThemeDepthSwitcher
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeColorPreset
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ChoiceWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.OptionWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
@@ -54,9 +55,12 @@ fun SettingsPage(
     val context = LocalContext.current
     val isCouiNow = config.uiTheme == CseConfig.UI_THEME_COUI
     val themeDepthSwitcher = LocalThemeDepthSwitcher.current
-    // recreate 后首帧先隐藏、下一帧再展开，让「莫奈取色」开关有展开动画而不是瞬现。
+    // recreate 后首帧先隐藏、下一帧再展开，让主题色下拉有展开动画而不是瞬现。
     var monetRevealed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { monetRevealed = true }
+    // "跟随系统"在 A12 以下被过滤；可见索引与 ordinal 分离持久化。
+    val availablePresets = ThemeColorPreset.available()
+    val currentPreset = ThemeColorPreset.resolve(config.themeColorPreset)
 
     var languageIndex by remember { mutableStateOf(LocaleManager.current(context)) }
     val languageOptions = listOf(
@@ -101,21 +105,25 @@ fun SettingsPage(
                         }
                     )
                 }
-                // 莫奈取色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
-                entry("coui_monet", visible = isCouiNow && monetRevealed) {
-                    SwitchWidget(
+                // 主题色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
+                entry("theme_color_preset", visible = isCouiNow && monetRevealed) {
+                    ChoiceWidget(
                         iconRes = R.drawable.blur_on,
-                        title = stringResource(R.string.coui_monet),
-                        description = stringResource(R.string.coui_monet_desc),
-                        checked = config.couiMonet,
-                        onCheckedChange = { checked ->
-                            val applyChange = {
-                                store.setCouiMonet(checked)
-                                onConfigChange(config.copy(couiMonet = checked))
-                                ThemeSwitcher.recreateAll(context)
+                        title = stringResource(R.string.theme_color_preset),
+                        description = stringResource(R.string.theme_color_preset_desc),
+                        options = availablePresets.map { it.label },
+                        selectedIndex = availablePresets.indexOf(currentPreset).coerceAtLeast(0),
+                        onSelect = { visibleIndex ->
+                            val target = availablePresets.getOrNull(visibleIndex)?.ordinal
+                            if (target != null && target != config.themeColorPreset) {
+                                val applyChange = {
+                                    store.setThemeColorPreset(target)
+                                    onConfigChange(config.copy(themeColorPreset = target))
+                                    ThemeSwitcher.recreateAll(context)
+                                }
+                                val switcher = themeDepthSwitcher
+                                if (switcher != null) switcher.switch(applyChange) else applyChange()
                             }
-                            val switcher = themeDepthSwitcher
-                            if (switcher != null) switcher.switch(applyChange) else applyChange()
                         }
                     )
                 }
@@ -258,7 +266,9 @@ private fun SettingsConfigBackupGroup(store: ConfigStore) {
                             after.useBackupIcon,
                         )
                     }
-                    if (after.uiTheme != before.uiTheme || after.couiMonet != before.couiMonet) {
+                    if (after.uiTheme != before.uiTheme ||
+                        after.themeColorPreset != before.themeColorPreset
+                    ) {
                         ThemeSwitcher.recreateAll(context)
                     }
                     Toast.makeText(

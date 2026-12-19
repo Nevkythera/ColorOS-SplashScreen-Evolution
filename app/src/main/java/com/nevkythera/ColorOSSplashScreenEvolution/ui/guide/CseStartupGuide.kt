@@ -49,8 +49,8 @@ fun CseStartupGuide(
         )
     }
     var themeMode by remember { mutableStateOf(AppThemeMode.System) }
-    var couiMonet by remember(context) {
-        mutableStateOf(configStore.read().couiMonet)
+    var themeColorPreset by remember(context) {
+        mutableStateOf(configStore.read().themeColorPreset)
     }
 
     OnboardingScreen(
@@ -85,10 +85,10 @@ fun CseStartupGuide(
             themeMode = mode
             onAppearanceApplied(uiStyle, mode)
         },
-        couiMonet = couiMonet,
-        onCouiMonetChange = { enabled ->
-            couiMonet = enabled
-            configStore.setCouiMonet(enabled)
+        themeColorPreset = themeColorPreset,
+        onThemeColorPresetChange = { preset ->
+            themeColorPreset = preset
+            configStore.setThemeColorPreset(preset)
             onAppearanceApplied(uiStyle, themeMode)
         },
         onDestinationPreparationRequested = onDestinationPreparationRequested,

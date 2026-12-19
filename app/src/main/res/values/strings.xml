@@ -372,6 +372,11 @@
     <string name="theme_color_preset_desc">选择主题配色，跟随系统取壁纸色</string>
     <string name="theme_preset_follow_system_mark">系</string>
 
+    <!-- 动画 -->
+    <string name="group_animation">动画</string>
+    <string name="shared_element_transition">共享元素转场</string>
+    <string name="shared_element_transition_desc">打开详情时从卡片位置平滑展开，返回时缩回原位</string>
+
     <!-- GitHub 正式版更新检测 -->
     <string name="update_check">检测更新</string>
     <string name="update_check_desc">检查 GitHub 上的正式版更新</string>
@@ -472,6 +477,11 @@
     <string name="config_import_done">已导入 %1$d 项配置，跳过 %2$d 项</string>
     <string name="config_backup_failed">配置操作失败：%1$s</string>
     <string name="config_backup_excludes_note">导入的图片 / GIF / 视频与字体文件不会随配置备份，需要在新设备上重新导入</string>
+    <string name="config_clear_title">清除配置</string>
+    <string name="config_clear_desc">将所有设置恢复为默认值</string>
+    <string name="config_clear_dialog_title">清除全部配置？</string>
+    <string name="config_clear_dialog_desc">所有自定义设置将恢复为默认值，此操作不可撤销。已导入的图片、GIF、视频与字体文件不会删除。</string>
+    <string name="config_clear_done">配置已清除，已恢复默认值</string>
     <string name="splash_image_not_backed_up_note">导入的图片 / GIF / 视频文件不会随配置备份，恢复配置后需要重新选择</string>
     <string name="app_name_font_not_backed_up_note">导入的字体文件不会随配置备份，恢复配置后需要重新选择</string>
     <string name="onboarding_migration_export_action">导出当前配置</string>

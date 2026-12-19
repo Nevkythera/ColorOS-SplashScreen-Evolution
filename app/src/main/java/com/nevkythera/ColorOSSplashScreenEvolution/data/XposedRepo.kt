@@ -315,6 +315,18 @@ class XposedRepo private constructor(context: Context) {
         notifyHotReload(values.keys)
     }
 
+    /**
+     * 清空全部配置键（恢复默认），保留 [KEY_CONFIG_REVISION] 以便 Hook 侧按版本号刷新。
+     * localPrefs 全清；remotePrefs 只清配置键、保留刷新版本号，避免版本号回退导致 Hook 不刷新。
+     */
+    fun clearAllConfig() {
+        localPrefs.edit { clear() }
+        remotePrefs?.let { remote ->
+            val configKeys = remote.all.keys.filter { it != KEY_CONFIG_REVISION }
+            remote.edit { configKeys.forEach { remove(it) } }
+        }
+    }
+
     private fun SharedPreferences.Editor.putPreferenceValues(values: Map<String, Any>) {
         values.forEach { (key, value) ->
             when (value) {

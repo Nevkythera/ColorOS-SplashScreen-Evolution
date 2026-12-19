@@ -133,6 +133,12 @@ data class CseConfig(
     /** 详细日志（写入 logcat，供排查；默认开启）。 */
     val detailedLog: Boolean = true,
 
+    /**
+     * 共享元素转场动画开关（纯本地 UI 偏好，默认开启，动画逻辑后续实现）。
+     * 关闭时页面转场回退为标准水平滑动；开启时走 C17 界面下沉/模糊的共享元素语言。
+     */
+    val sharedElementTransition: Boolean = true,
+
     /** 自定义启动遮罩背景图片（内容 URI；空 = 未选）。 */
     val splashImageUri: String = "",
     /** 是否启用背景图片（开启后才有渲染）。 */
@@ -457,6 +463,9 @@ data class CseConfig(
         const val PREDICTIVE_BACK_DEFAULT = true
 
         const val KEY_DETAILED_LOG = "detailed_log"
+        /** 共享元素转场动画开关（纯本地 UI 偏好，默认开启）。 */
+        const val KEY_SHARED_ELEMENT_TRANSITION = "shared_element_transition"
+        const val SHARED_ELEMENT_TRANSITION_DEFAULT = true
         const val KEY_SPLASH_IMAGE_URI = "splash_image_uri"
         const val KEY_SPLASH_IMAGE_ENABLED = "splash_image_enabled"
         const val KEY_SPLASH_IMAGE_ALPHA = "splash_image_alpha"
@@ -574,6 +583,15 @@ class ConfigStore(context: Context) {
         HookConfigRefreshCoordinator.schedule(appContext)
     }
 
+    /**
+     * 清空全部配置、恢复默认。清完刷新 StateFlow 并安排 Hook 配置刷新；
+     * 桌面图标启用态由调用方单独同步（涉及 activity-alias），主题由调用方决定是否 recreate。
+     */
+    fun clearAll() {
+        repo.clearAllConfig()
+        refresh()
+    }
+
     fun read(): CseConfig = CseConfig(
         // 模块始终启用；force_native 键仅保留兼容，实际不读取。
         masterSwitch = true,
@@ -649,6 +667,10 @@ class ConfigStore(context: Context) {
         ).coerceIn(0, 200),
         pbLayerBlur = repo.getBoolean(CseConfig.KEY_PB_LAYER_BLUR, false),
         detailedLog = repo.getBoolean(CseConfig.KEY_DETAILED_LOG, true),
+        sharedElementTransition = repo.getBoolean(
+            CseConfig.KEY_SHARED_ELEMENT_TRANSITION,
+            CseConfig.SHARED_ELEMENT_TRANSITION_DEFAULT,
+        ),
         splashImageUri = repo.getString(CseConfig.KEY_SPLASH_IMAGE_URI, "") ?: "",
         splashImageEnabled = repo.getBoolean(CseConfig.KEY_SPLASH_IMAGE_ENABLED, false),
         splashImageAlpha = repo.getInt(CseConfig.KEY_SPLASH_IMAGE_ALPHA, 100).coerceIn(0, 100),
@@ -794,6 +816,10 @@ class ConfigStore(context: Context) {
     )
     fun setReplaceIcon(value: Boolean) = update(CseConfig.KEY_REPLACE_ICON, value)
     fun setDetailedLog(value: Boolean) = update(CseConfig.KEY_DETAILED_LOG, value)
+
+    /** 写共享元素转场动画开关（纯本地 UI 偏好）。 */
+    fun setSharedElementTransition(value: Boolean) =
+        update(CseConfig.KEY_SHARED_ELEMENT_TRANSITION, value)
 
     fun setSplashImageUri(value: String) = update(CseConfig.KEY_SPLASH_IMAGE_URI, value)
 

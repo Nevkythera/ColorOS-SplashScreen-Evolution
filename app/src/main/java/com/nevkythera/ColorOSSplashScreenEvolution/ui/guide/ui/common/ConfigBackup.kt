@@ -63,6 +63,7 @@ object ConfigBackup {
         CseConfig.KEY_THEME_COLOR_PRESET to ValueType.INT,
         CseConfig.KEY_AUTO_CHECK_UPDATE to ValueType.BOOLEAN,
         CseConfig.KEY_SETUP_WIZARD_DONE to ValueType.BOOLEAN,
+        CseConfig.KEY_SHARED_ELEMENT_TRANSITION to ValueType.BOOLEAN,
 
         CseConfig.KEY_MASTER_SWITCH to ValueType.BOOLEAN,
         CseConfig.KEY_SCOPE_MODE to ValueType.STRING,

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 设定页 —— 承载「应用配置」「配置管理」与「调试」三组。
+ * 设定页 —— 按语义分组承载各项配置：外观、动画、个性化、配置管理与调试。
  *
  * 入口在关于页；作为独立二级页用 [BasePanelPage] 承载，主题切换仍走
  * ThemeSwitchDepthHost 提供的景深过渡（最外层包裹整个导航宿主）。
@@ -78,9 +79,9 @@ fun SettingsPage(
         onRestartClick = {},
         isRestartAvailable = false,
     ) {
-        // ---- 应用配置 ----
+        // ---- 外观 ----
         SplicedColumnGroup(
-            title = stringResource(R.string.group_app_config),
+            title = stringResource(R.string.appearance_title),
             entries = buildList {
                 // 主题选择为 dropdown 卡片（ChoiceWidget 已按 COUI / M3E 原生分流）。
                 entry("ui_theme") {
@@ -134,6 +135,32 @@ fun SettingsPage(
                         }
                     )
                 }
+            }
+        )
+
+        // ---- 动画 ----
+        SplicedColumnGroup(
+            title = stringResource(R.string.group_animation),
+            entries = buildList {
+                entry("shared_element_transition") {
+                    SwitchWidget(
+                        iconRes = R.drawable.animation,
+                        title = stringResource(R.string.shared_element_transition),
+                        description = stringResource(R.string.shared_element_transition_desc),
+                        checked = config.sharedElementTransition,
+                        onCheckedChange = {
+                            store.setSharedElementTransition(it)
+                            onConfigChange(config.copy(sharedElementTransition = it))
+                        }
+                    )
+                }
+            }
+        )
+
+        // ---- 个性化（桌面图标 + 一般设置） ----
+        SplicedColumnGroup(
+            title = stringResource(R.string.group_personalize),
+            entries = buildList {
                 entry("show_launcher_icon") {
                     SwitchWidget(
                         iconRes = R.drawable.shortcut,
@@ -256,6 +283,7 @@ fun SettingsPage(
 private fun SettingsConfigBackupGroup(store: ConfigStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showClearDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
@@ -349,6 +377,14 @@ private fun SettingsConfigBackupGroup(store: ConfigStore) {
                     }
                 )
             }
+            entry("config_clear") {
+                OptionWidget(
+                    iconRes = R.drawable.refresh,
+                    title = stringResource(R.string.config_clear_title),
+                    description = stringResource(R.string.config_clear_desc),
+                    onClick = { showClearDialog = true }
+                )
+            }
             entry("config_backup_excludes_note") {
                 Text(
                     text = stringResource(R.string.config_backup_excludes_note),
@@ -361,4 +397,28 @@ private fun SettingsConfigBackupGroup(store: ConfigStore) {
             }
         }
     )
+
+    if (showClearDialog) {
+        BaseDialog(
+            title = stringResource(R.string.config_clear_dialog_title),
+            iconRes = R.drawable.warning_filled,
+            description = stringResource(R.string.config_clear_dialog_desc),
+            onDismissRequest = { showClearDialog = false },
+            onConfirmation = {
+                showClearDialog = false
+                store.clearAll()
+                // 桌面图标是系统级 activity-alias 状态，配置清不掉，需显式恢复默认：
+                // 显示主图标（showLauncherIcon=true）、隐藏备用图标（useBackupIcon=false）。
+                LauncherIconController.setBackupIcon(context, false)
+                LauncherIconController.setIconVisible(context, true, false)
+                Toast.makeText(
+                    context,
+                    R.string.config_clear_done,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                // 主题 / 主题色已被重置，重建让 AppTheme 重新读配置生效。
+                ThemeSwitcher.recreateAll(context)
+            }
+        ) { }
+    }
 }

@@ -41,6 +41,7 @@ fun SystemUIPage(
     onRestartClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val navActions = LocalNavActions.current
 
     BasePanelPage(
         title = stringResource(R.string.feature_systemui),
@@ -58,7 +59,7 @@ fun SystemUIPage(
                             modifier = Modifier.clip(shape),
                             iconRes = R.drawable.animation,
                             title = stringResource(R.string.aosp_transition_page_title),
-                            onClick = { LocalNavActions.current.open(Route.ExtraFeatures) }
+                            onClick = { navActions.open(Route.ExtraFeatures) }
                         )
                     }
                 }

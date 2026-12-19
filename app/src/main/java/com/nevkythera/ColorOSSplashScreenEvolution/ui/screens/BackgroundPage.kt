@@ -86,6 +86,7 @@ private fun BackgroundPageContent(
     onConfigChange: (CseConfig) -> Unit,
     enabled: Boolean
 ) {
+    val navActions = LocalNavActions.current
     //   底层枚举值固定为 0=不替换 / 1=跟随图标取色 / 2=莫奈取色 / 3=自定义，
     //   UI 层用索引↔值映射，避免改动已存配置、破坏老用户升级后的设置。
     val changeBgValueList = listOf(0, 1, 2, 3)
@@ -337,7 +338,7 @@ private fun BackgroundPageContent(
                 title = stringResource(R.string.per_app_bg_manage),
                 description = stringResource(R.string.per_app_bg_manage_desc),
                 enabled = enabled,
-                onClick = { LocalNavActions.current.open(Route.PerAppBgScope) }
+                onClick = { navActions.open(Route.PerAppBgScope) }
             )
         }
         entry(

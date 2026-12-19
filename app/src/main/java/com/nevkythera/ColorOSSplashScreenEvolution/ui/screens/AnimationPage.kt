@@ -37,6 +37,7 @@ fun AnimationPage(
     onRestartClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val navActions = LocalNavActions.current
     BasePanelPage(
         title = stringResource(R.string.feature_animation),
         onBackClick = onBackClick,
@@ -52,7 +53,7 @@ fun AnimationPage(
                             iconRes = R.drawable.animation,
                             title = stringResource(R.string.exit_animation),
                             description = stringResource(R.string.exit_animation_desc),
-                            onClick = { LocalNavActions.current.open(Route.ExitAnimation) }
+                            onClick = { navActions.open(Route.ExitAnimation) }
                         )
                     }
                     // GPU 硬件加速：始终显示，置于动画页列表最底部。

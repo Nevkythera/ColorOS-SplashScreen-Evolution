@@ -32,6 +32,7 @@ fun MiscPage(
     onRestartClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val navActions = LocalNavActions.current
     BasePanelPage(
         title = stringResource(R.string.feature_misc),
         onBackClick = onBackClick,
@@ -96,7 +97,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.splash_acquire_scope_title),
                             description = stringResource(R.string.splash_acquire_scope_desc),
-                            onClick = { LocalNavActions.current.open(Route.Scope(Route.ScopeMode.SPLASH_ACQUIRE)) }
+                            onClick = { navActions.open(Route.Scope(Route.ScopeMode.SPLASH_ACQUIRE)) }
                         )
                     },
                     // 「强制显示遮罩」。入口形态参照 splash_acquire_scope，
@@ -123,7 +124,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.force_show_splash_scope_title),
                             description = stringResource(R.string.force_show_splash_scope_desc),
-                            onClick = { LocalNavActions.current.open(Route.Scope(Route.ScopeMode.FORCE_SHOW)) }
+                            onClick = { navActions.open(Route.Scope(Route.ScopeMode.FORCE_SHOW)) }
                         )
                     },
                     StableEntry(

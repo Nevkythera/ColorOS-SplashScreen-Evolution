@@ -72,6 +72,10 @@ val m3eModules = setOf(
     "material3-ripple",
 )
 configurations.all {
+    // 取色引擎已整棵 vendoring 到 com.materialkolor.* 源码。vendored COUI 模块
+    // 仍传递 material-color-utilities-android，二者含同名类，R8 阶段会冲突，
+    // 故统一排除该 group 的外部传递依赖，只保留工程内 vendoring 的版本。
+    exclude(group = "com.materialkolor")
     resolutionStrategy.eachDependency {
         if (requested.group == "androidx.compose.material3" && requested.name in m3eModules) {
             useVersion(m3eVersion)

@@ -170,6 +170,7 @@ private enum class Tab(
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
+    val navActions = LocalNavActions.current
     val repo = remember { XposedRepo.getInstance(context) }
     val store = remember { ConfigStore(context) }
 
@@ -427,7 +428,7 @@ fun MainScreen() {
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
                     // 改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
-                    onCheckUpdate = { LocalNavActions.current.open(Route.Update) }
+                    onCheckUpdate = { navActions.open(Route.Update) }
                 )
             }
         }
@@ -543,7 +544,7 @@ fun MainScreen() {
                 onLater = { updateController.dismiss() },
                 onGoUpdate = {
                     updateController.dismiss()
-                    LocalNavActions.current.open(Route.Update)
+                    navActions.open(Route.Update)
                 },
             )
         }
@@ -1057,6 +1058,7 @@ private fun SettingPage(
     restartEnabled: Boolean,
     onRestartClick: () -> Unit
 ) {
+    val navActions = LocalNavActions.current
 
     // 「返回指示器」是 ColorOS 17 / Android 17 专属功能。非 17 的机型点
     // 击入口时不进页面，而是弹对话框引导去 COE App —— 这里只管显隐。
@@ -1082,7 +1084,7 @@ private fun SettingPage(
                         title = stringResource(R.string.scope_title),
                         description = stringResource(R.string.scope_desc),
                         onClick = {
-                            LocalNavActions.current.open(Route.Scope(Route.ScopeMode.NORMAL))
+                            navActions.open(Route.Scope(Route.ScopeMode.NORMAL))
                         }
                     )
                 }
@@ -1092,7 +1094,7 @@ private fun SettingPage(
                         iconRes = R.drawable.android,
                         title = stringResource(R.string.feature_icon),
                         description = stringResource(R.string.feature_icon_desc),
-                        onClick = { LocalNavActions.current.open(Route.Icon) }
+                        onClick = { navActions.open(Route.Icon) }
                     )
                 }
                 entry("feature_bottom") { shape ->
@@ -1101,7 +1103,7 @@ private fun SettingPage(
                         iconRes = R.drawable.dock_to_bottom_filled,
                         title = stringResource(R.string.feature_bottom),
                         description = stringResource(R.string.feature_bottom_desc),
-                        onClick = { LocalNavActions.current.open(Route.Bottom) }
+                        onClick = { navActions.open(Route.Bottom) }
                     )
                 }
                 entry("feature_background") { shape ->
@@ -1110,7 +1112,7 @@ private fun SettingPage(
                         iconRes = R.drawable.format_color_fill,
                         title = stringResource(R.string.feature_background),
                         description = stringResource(R.string.feature_background_desc),
-                        onClick = { LocalNavActions.current.open(Route.Background) }
+                        onClick = { navActions.open(Route.Background) }
                     )
                 }
                 entry("feature_animation") { shape ->
@@ -1119,7 +1121,7 @@ private fun SettingPage(
                         iconRes = R.drawable.animation,
                         title = stringResource(R.string.feature_animation),
                         description = stringResource(R.string.feature_animation_desc),
-                        onClick = { LocalNavActions.current.open(Route.Animation) }
+                        onClick = { navActions.open(Route.Animation) }
                     )
                 }
                 entry("feature_misc") { shape ->
@@ -1128,7 +1130,7 @@ private fun SettingPage(
                         iconRes = R.drawable.grid_off_filled,
                         title = stringResource(R.string.feature_misc),
                         description = stringResource(R.string.feature_misc_desc),
-                        onClick = { LocalNavActions.current.open(Route.Misc) }
+                        onClick = { navActions.open(Route.Misc) }
                     )
                 }
             }
@@ -1146,7 +1148,7 @@ private fun SettingPage(
                         title = stringResource(R.string.feature_systemui),
 
                         onClick = {
-                            LocalNavActions.current.open(Route.SystemUI)
+                            navActions.open(Route.SystemUI)
                         }
                     )
                 }
@@ -1159,7 +1161,7 @@ private fun SettingPage(
                         title = stringResource(R.string.feature_launcher_unlock_anim),
 
                         onClick = {
-                            LocalNavActions.current.open(Route.LauncherUnlock)
+                            navActions.open(Route.LauncherUnlock)
                         }
                     )
                 }

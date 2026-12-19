@@ -59,6 +59,7 @@ fun LauncherUnlockAnimPage(
     onRestartLauncher: () -> Unit
 ) {
     val context = LocalContext.current
+    val navActions = LocalNavActions.current
 
     // 打开总开关并实际发出作用域申请后的提示框（审批失败时由回调收回）。
     var showScopeRequestedDialog by remember { mutableStateOf(false) }
@@ -134,7 +135,7 @@ fun LauncherUnlockAnimPage(
                             title = stringResource(R.string.unlock_anim_enter_title),
                             description = stringResource(R.string.unlock_anim_enter_desc),
                             enabled = config.unlockAnimEnabled,
-                            onClick = { LocalNavActions.current.open(Route.LauncherEnterAnim) }
+                            onClick = { navActions.open(Route.LauncherEnterAnim) }
                         )
                     }
                     // 图标动态圆角（强制拉面条分层动画 + 圆角过渡到屏幕圆角）

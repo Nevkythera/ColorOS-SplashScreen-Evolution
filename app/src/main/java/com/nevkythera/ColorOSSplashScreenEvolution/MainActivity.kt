@@ -49,6 +49,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.RootNavDisplay
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeRecreateNavState
 
 class MainActivity : ComponentActivity() {
 
@@ -140,14 +141,21 @@ class MainActivity : ComponentActivity() {
 private fun CseNavHost() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appState = remember { AppState(context) }
-    val backStack = rememberNavBackStack(Route.Home)
+    // 主题切换 recreate 后，从 recreate 前的快照恢复导航栈（冷启动无标记 → Home）。
+    // 只消费一次；remember 保证后续重组不会重复读取单例。
+    val restoredStack = remember { ThemeRecreateNavState.consume() }
+    val backStack = rememberNavBackStack(*(restoredStack ?: arrayOf(Route.Home)))
 
     fun open(route: Route) {
         if (backStack.lastOrNull() == route) return
         backStack.add(route)
+        ThemeRecreateNavState.record(backStack)
     }
     fun back() {
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+            ThemeRecreateNavState.record(backStack)
+        }
     }
     val navActions = remember { NavActions(open = { open(it) }, back = { back() }) }
 

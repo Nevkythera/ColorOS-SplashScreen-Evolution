@@ -154,12 +154,14 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.platform.findActi
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsDivider
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.settings.SettingsTokens
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.component.SegmentedColumn
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeColorPreset
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberSystemMonetColorScheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregMatteVideoSandwich
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoPlayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.BootregVideoScaleMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseConfettiOverlay
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ChoiceWidget
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
@@ -1231,6 +1233,8 @@ private fun AppearancePage(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
+                // 直接复用设置页同款 ChoiceWidget 下拉卡片，替换原先会挤在一起的色点容器。
+                // 引导页始终走 COUI，补上 theme 包的 LocalAppUiStyle 让 ChoiceWidget 选 COUI 原生下拉。
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1239,57 +1243,19 @@ private fun AppearancePage(
                 ) {
                     val presets = ThemeColorPreset.available()
                     val currentPreset = ThemeColorPreset.resolve(themeColorPreset)
-                    Text(
-                        text = stringResource(R.string.theme_color_preset),
-                        color = ActivationInk(),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 16.dp, top = 14.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.theme_color_preset_desc),
-                        color = ActivationMutedInk(),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 3.dp),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    CompositionLocalProvider(
+                        LocalAppUiStyle provides com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle.COUI,
                     ) {
-                        presets.forEach { preset ->
-                            val selected = preset == currentPreset
-                            val swatch = preset.seedHex?.let { Color(it) }
-                                ?: if (preset == ThemeColorPreset.CouiBlue) Color(0xFF0080FF)
-                                else COUITheme.colorScheme.primary
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) COUITheme.colorScheme.primary
-                                        else COUITheme.colorScheme.outline,
-                                        shape = CircleShape,
-                                    )
-                                    .padding(3.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch)
-                                    .clickable { onThemeColorPresetChange(preset.ordinal) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (preset == ThemeColorPreset.FollowSystem) {
-                                    Text(
-                                        text = stringResource(R.string.theme_preset_follow_system_mark),
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
+                        ChoiceWidget(
+                            iconRes = R.drawable.blur_on,
+                            title = stringResource(R.string.theme_color_preset),
+                            description = stringResource(R.string.theme_color_preset_desc),
+                            options = presets.map { it.label },
+                            selectedIndex = presets.indexOf(currentPreset).coerceAtLeast(0),
+                            onSelect = { index ->
+                                presets.getOrNull(index)?.let { onThemeColorPresetChange(it.ordinal) }
+                            },
+                        )
                     }
                 }
             }

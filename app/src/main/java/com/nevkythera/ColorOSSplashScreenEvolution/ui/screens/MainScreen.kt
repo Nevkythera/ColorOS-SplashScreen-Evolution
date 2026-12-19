@@ -76,7 +76,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.navigationBars
@@ -401,7 +400,6 @@ fun MainScreen() {
                 )
 
                 Tab.ABOUT -> AboutPage(
-                    store = store,
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
                     // 改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
@@ -921,7 +919,6 @@ private fun SettingPage(
 
 @Composable
 private fun AboutPage(
-    store: ConfigStore,
     bottomSpacer: Dp,
     barSurfaceColor: Color,
     onCheckUpdate: () -> Unit = {},
@@ -1167,32 +1164,6 @@ private fun AboutPage(
                         tintIcon = false,
                         //   跳转 COUI Expressive 的 Telegram 群组。
                         onClick = { openUrl(context, MATERIAL_YOU_1DOT_URL) }
-                    )
-                }
-            }
-        )
-
-        // ---- 调试（移到「喜欢 Material You 设计？」组正下方）----
-        //   便于测试启动引导：重置后下次启动应用会重新显示四页向导。
-        SplicedColumnGroup(
-            title = stringResource(R.string.debug_group_title),
-            entries = buildList {
-                entry("reset_setup_wizard") {
-                    OptionWidget(
-                        iconRes = R.drawable.ic_restart_device,
-                        title = stringResource(R.string.debug_reset_wizard_title),
-                        description = stringResource(R.string.debug_reset_wizard_desc),
-                        onClick = {
-                            // 同时清掉引导草稿（draft_step / 协议勾选 / completed），
-                            // 否则下次进入引导页会读到最后停留的页而不是第一页。
-                            OnboardingPreferences.reset(context)
-                            store.setSetupWizardDone(false)
-                            Toast.makeText(
-                                context,
-                                R.string.debug_reset_wizard_done,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
                     )
                 }
             }

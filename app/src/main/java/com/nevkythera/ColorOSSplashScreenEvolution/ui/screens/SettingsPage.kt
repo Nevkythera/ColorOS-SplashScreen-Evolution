@@ -21,6 +21,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalThemeDepthSwitcher
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeColorPreset
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 设定页 —— 承载「应用配置」与「配置管理」两组。
+ * 设定页 —— 承载「应用配置」「配置管理」与「调试」三组。
  *
  * 入口在关于页；作为独立二级页用 [BasePanelPage] 承载，主题切换仍走
  * ThemeSwitchDepthHost 提供的景深过渡（最外层包裹整个导航宿主）。
@@ -221,6 +222,32 @@ fun SettingsPage(
         )
 
         SettingsConfigBackupGroup(store = store)
+
+        // ---- 调试 ----
+        //   便于测试启动引导：重置后下次启动应用会重新显示四页向导。
+        SplicedColumnGroup(
+            title = stringResource(R.string.debug_group_title),
+            entries = buildList {
+                entry("reset_setup_wizard") {
+                    OptionWidget(
+                        iconRes = R.drawable.ic_restart_device,
+                        title = stringResource(R.string.debug_reset_wizard_title),
+                        description = stringResource(R.string.debug_reset_wizard_desc),
+                        onClick = {
+                            // 同时清掉引导草稿（draft_step / 协议勾选 / completed），
+                            // 否则下次进入引导页会读到最后停留的页而不是第一页。
+                            OnboardingPreferences.reset(context)
+                            store.setSetupWizardDone(false)
+                            Toast.makeText(
+                                context,
+                                R.string.debug_reset_wizard_done,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    )
+                }
+            }
+        )
     }
 }
 

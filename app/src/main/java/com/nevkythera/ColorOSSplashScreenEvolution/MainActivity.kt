@@ -4,26 +4,43 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.CseStartupGuide
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppThemeMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppUiStyle
@@ -44,9 +61,37 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MainScreen
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MiscPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SettingsPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SystemUIPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.HomeTopBarProjection
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalLeashPlateBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberPageBackdrop
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.C17StableChromeSceneLayer
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.DetailNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LaunchDirection
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalDetailNav
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalLaunchOriginReporter
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalLaunchSnapshotReporter
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalLaunchSourceTracker
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalSharedController
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalSourceCardHidden
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.PredictiveBackMotion
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.RootNavDisplay
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SharedElementController
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SharedElementSourceTransform
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SharedElementWindowLayer
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SharedWindowSurface
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.launchOriginFrom
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.rememberChromeRouteVisibility
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.reportViewport
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseHomeChromeLayer
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.rememberNavBarAutoHideState
+import dev.chrisbanes.haze.rememberHazeState
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.CancellationException
+import androidx.navigation3.ui.NavDisplayTransitionEffects
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestartPromptState
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestarter
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeRecreateNavState
@@ -73,6 +118,9 @@ class MainActivity : ComponentActivity() {
             var destinationPrepared by remember { mutableStateOf(false) }
             var appDarkTheme by remember { mutableStateOf<Boolean?>(null) }
             var appearanceRevision by remember { mutableStateOf(0) }
+            // 配置导入 / 清除后打出的「待重启」标记。用 wizardDone 而非 destinationPrepared
+            // 作为闸门：引导页导入时主页虽已在底层组合，但引导流程尚未结束，不能提前弹窗。
+            val restartPending by AppRestartPromptState.pending.collectAsState()
 
             Box(modifier = Modifier.fillMaxSize()) {
                 if (wizardDone || destinationPrepared) {
@@ -80,6 +128,23 @@ class MainActivity : ComponentActivity() {
                         AppTheme(darkTheme = appDarkTheme ?: isSystemInDarkTheme()) {
                             ThemeSwitchDepthHost {
                                 CseNavHost()
+                            }
+                            // 配置导入 / 清除要求重启应用：设置页操作时已在主页，立即弹；
+                            // 引导页导入时 wizardDone 仍为 false，等引导流程走完进入主页后再弹。
+                            // 必须放在 AppTheme 内：COUI 的 BaseDialog 依赖其 overlay 宿主。
+                            if (wizardDone && restartPending) {
+                                BaseDialog(
+                                    title = stringResource(R.string.restart_app_dialog_title),
+                                    iconRes = R.drawable.ic_restart_device,
+                                    description = stringResource(R.string.restart_app_dialog_desc),
+                                    showDismiss = false,
+                                    onDismissRequest = {
+                                        AppRestarter.restartApp(this@MainActivity)
+                                    },
+                                    onConfirmation = {
+                                        AppRestarter.restartApp(this@MainActivity)
+                                    },
+                                ) { }
                             }
                         }
                     }
@@ -137,27 +202,110 @@ class MainActivity : ComponentActivity() {
  * 各 entry 直接调用原 Composable：配置页读 AppState 共享的 store，onBackClick 接到
  * back stack 出栈，onRestartClick / onRestartLauncher 保留原重启逻辑。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CseNavHost() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val appState = remember { AppState(context) }
     // 主题切换 recreate 后，从 recreate 前的快照恢复导航栈（冷启动无标记 → Home）。
     // 只消费一次；remember 保证后续重组不会重复读取单例。
     val restoredStack = remember { ThemeRecreateNavState.consume() }
     val backStack = rememberNavBackStack(*(restoredStack ?: arrayOf(Route.Home)))
 
-    fun open(route: Route) {
-        if (backStack.lastOrNull() == route) return
-        backStack.add(route)
-        ThemeRecreateNavState.record(backStack)
+    // ---- 共享元素转场控制器（NevaX 同款）----
+    // 由设置页「共享元素转场」开关统一控制。开/关只影响转场语言，不改变导航语义：
+    // 关闭时 pendingOrigin 不会被卡片写入，launch() 返回 false，退化为标准 NavDisplay 页面滑动。
+    val controller = remember { SharedElementController() }
+    val transitionScope = rememberCoroutineScope()
+
+    // Home chrome 状态 hoist 到根：与 NevaX 一致，顶栏投影和悬浮底栏作为 Activity 根的
+    // 常驻 chrome 层夹在 leash 的 Icon / Task 两个表面之间，普通页面 push/pop 时随
+    // route visibility 滑入滑出，而不是挂在会被覆盖的页面层。
+    val pagerState = rememberPagerState(initialPage = 0) { 3 }
+    val navBarAutoHide = rememberNavBarAutoHideState()
+    val rootBackdrop = rememberPageBackdrop()
+    val navHazeState = rememberHazeState()
+    val topBarTouchCaptured = remember { mutableStateOf(false) }
+    val topBarProjection = remember { HomeTopBarProjection() }
+    controller.enabled = appState.config.sharedElementTransition
+    controller.predictiveScope = transitionScope
+    controller.animationScope = transitionScope
+    controller.onPush = { route ->
+        if (backStack.lastOrNull() != route) {
+            backStack.add(route)
+            ThemeRecreateNavState.record(backStack)
+        }
     }
-    fun back() {
+    controller.onPop = {
         if (backStack.size > 1) {
             backStack.removeAt(backStack.lastIndex)
             ThemeRecreateNavState.record(backStack)
         }
     }
+
+    // 弹簧用可取消的调度任务驱动：新方向（返回打断打开）能立刻反向复用同一组 Animatable
+    // 的当前值与速度，而不是在 collect 里阻塞等待上一轮动画结束。
+    LaunchedEffect(Unit) {
+        snapshotFlow { controller.animation }.collect { anim ->
+            if (anim != null) controller.scheduleAnimation(anim)
+        }
+    }
+
+    fun open(route: Route) {
+        if (backStack.lastOrNull() == route) return
+        // 消费卡片按下时冻结的 origin / sourceKey / snapshot。
+        val origin = controller.pendingOrigin
+        val sourceKey = controller.pendingSourceKey
+        val snapshot = controller.pendingSnapshot
+        controller.pendingOrigin = null
+        controller.pendingSourceKey = null
+        controller.pendingSnapshot = null
+        val fromHome = backStack.lastOrNull() == Route.Home
+        // 首页卡片 → 一级配置页：共享元素展开。leashActive 时点别的卡片走并行换窗（A→B）。
+        if ((fromHome || controller.leashActive) && route !is Route.Home && origin != null &&
+            controller.launch(route, origin, sourceKey, snapshot)) return
+        // 普通导航（如二级页里再开子页）离开共享元素世界，先收起 leash。
+        if (controller.leashActive) controller.park()
+        backStack.add(route)
+        ThemeRecreateNavState.record(backStack)
+    }
+
+    fun back() {
+        // leash 打开/关闭中：交给 controller 反向或收尾，不直接出栈。
+        if (controller.requestBack()) return
+        if (controller.animation != null && controller.session != null) {
+            controller.park()
+            return
+        }
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+            ThemeRecreateNavState.record(backStack)
+        }
+    }
+
+    val openLatest = rememberUpdatedState { r: Route -> open(r) }
+    val backLatest = rememberUpdatedState { back() }
     val navActions = remember { NavActions(open = { open(it) }, back = { back() }) }
+    val detailNav = remember {
+        DetailNavActions(open = { openLatest.value(it) }, back = { backLatest.value() })
+    }
+
+    // 每个非 Home 路由一棵可移动内容树：动画期间由 leash 绘制，落位后由 Nav entry 绘制。
+    // movableContentOf 保证同一棵组合在两处之间搬运而不重建（页面状态 / 滚动位置得以保留）。
+    val detailTrees = remember { mutableMapOf<Route, @Composable () -> Unit>() }
+    fun detailTree(route: Route): @Composable () -> Unit = detailTrees.getOrPut(route) {
+        movableContentOf { CseDetailBody(route, appState) }
+    }
+    fun detailEntryContent(route: Route): @Composable () -> Unit = {
+        if (controller.owns(route)) {
+            // leash 拥有真实树时，Nav entry 只放一个 readiness marker；落地首帧由它通知 controller。
+            Box(Modifier.fillMaxSize().onGloballyPositioned {
+                if (controller.session?.route == route &&
+                    controller.animation?.direction == LaunchDirection.Opening
+                ) controller.markReady(controller.session!!)
+            })
+        } else detailTree(route)()
+    }
 
     val restartSystemUi: () -> Unit = {
         Thread { SystemUiRestarter.restartSystemUi(context.applicationContext) }.start()
@@ -168,81 +316,34 @@ private fun CseNavHost() {
 
     val entryProvider = remember(appState, navActions, restartSystemUi, restartLauncher) {
         entryProvider<NavKey> {
-            entry<Route.Home> { MainScreen() }
-
-            // 五个配置页：签名一致，共用 config/store/onConfigChange/masterEnabled。
-            entry<Route.Icon> {
-                val config = appState.config
-                IconPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.Bottom> {
-                val config = appState.config
-                BottomPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.Background> {
-                val config = appState.config
-                BackgroundPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.Animation> {
-                val config = appState.config
-                AnimationPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.Misc> {
-                val config = appState.config
-                MiscPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
-                    { back() }, restartSystemUi)
-            }
-
-            entry<Route.ExtraFeatures> {
-                val config = appState.config
-                ExtraFeaturesPage(config, appState.store, appState.onConfigChange,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.SystemUI> {
-                val config = appState.config
-                SystemUIPage(config, appState.store, appState.onConfigChange,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.ExitAnimation> {
-                val config = appState.config
-                ExitAnimationPage(config, appState.store, appState.onConfigChange,
-                    { back() }, restartSystemUi)
-            }
-            entry<Route.LauncherUnlock> {
-                val config = appState.config
-                LauncherUnlockAnimPage(config, appState.store, appState.onConfigChange,
-                    { back() }, restartSystemUi, restartLauncher)
-            }
-            entry<Route.LauncherEnterAnim> {
-                val config = appState.config
-                LauncherEnterAnimPage(config, appState.store, appState.onConfigChange,
-                    { back() }, restartSystemUi, restartLauncher)
-            }
-
-            entry<Route.Scope> { route ->
-                val config = appState.config
-                when (route.mode) {
-                    Route.ScopeMode.NORMAL ->
-                        ScopePage(config, appState.store, appState.onConfigChange, { back() })
-                    Route.ScopeMode.SPLASH_ACQUIRE ->
-                        SplashAcquireScopePage(config, appState.store, appState.onConfigChange, { back() })
-                    Route.ScopeMode.FORCE_SHOW ->
-                        ForceShowScopePage(config, appState.store, appState.onConfigChange, { back() })
+            entry<Route.Home> {
+                SharedElementSourceTransform(controller = controller, active = controller.leashActive) {
+                    MainScreen(
+                        pagerState = pagerState,
+                        navBarAutoHide = navBarAutoHide,
+                        topBarTouchCaptured = topBarTouchCaptured,
+                        topBarProjection = topBarProjection,
+                        rootBackdrop = rootBackdrop,
+                        navHazeState = navHazeState,
+                    )
                 }
             }
-            entry<Route.PerAppBgScope> {
-                val config = appState.config
-                PerAppBgScopePage(config, appState.store, appState.onConfigChange, { back() })
-            }
-            entry<Route.Update> { UpdateRoutePage(onBack = { back() }) }
-            entry<Route.Settings> {
-                val config = appState.config
-                SettingsPage(config, appState.store, appState.onConfigChange, { back() })
-            }
+
+            // 一级配置页：全部走 detailEntryContent，动画期间真实树由 leash 绘制。
+            entry<Route.Icon> { detailEntryContent(Route.Icon)() }
+            entry<Route.Bottom> { detailEntryContent(Route.Bottom)() }
+            entry<Route.Background> { detailEntryContent(Route.Background)() }
+            entry<Route.Animation> { detailEntryContent(Route.Animation)() }
+            entry<Route.Misc> { detailEntryContent(Route.Misc)() }
+            entry<Route.ExtraFeatures> { detailEntryContent(Route.ExtraFeatures)() }
+            entry<Route.SystemUI> { detailEntryContent(Route.SystemUI)() }
+            entry<Route.ExitAnimation> { detailEntryContent(Route.ExitAnimation)() }
+            entry<Route.LauncherUnlock> { detailEntryContent(Route.LauncherUnlock)() }
+            entry<Route.LauncherEnterAnim> { detailEntryContent(Route.LauncherEnterAnim)() }
+            entry<Route.Scope> { route -> detailEntryContent(route)() }
+            entry<Route.PerAppBgScope> { detailEntryContent(Route.PerAppBgScope)() }
+            entry<Route.Update> { detailEntryContent(Route.Update)() }
+            entry<Route.Settings> { detailEntryContent(Route.Settings)() }
         }
     }
     val entries = rememberDecoratedNavEntries(
@@ -251,21 +352,209 @@ private fun CseNavHost() {
         entryProvider = entryProvider,
     )
 
+    val sharedTransitionOn by rememberUpdatedState(appState.config.sharedElementTransition)
+    val rootTransitionEffects = remember(sharedTransitionOn) {
+        NavDisplayTransitionEffects(
+            // 开关关闭时保留系统标准圆角裁切；开启时 leash 自己画插值圆角，避免二次裁切。
+            enableCornerClip = !sharedTransitionOn,
+            dimAmount = 0.5f,
+            blockInputDuringTransition = true,
+            popDirectionFollowsSwipeEdge = false,
+        )
+    }
+
     CompositionLocalProvider(
         LocalAppState provides appState,
         LocalNavActions provides navActions,
+        // 卡片按下：冻结 origin + sourceKey；返回落点：跟随滚动持续上报最新 rect。
+        LocalLaunchOriginReporter provides { key, visual, hit ->
+            if (visual.width > 0f && visual.height > 0f) {
+                controller.pendingOrigin = launchOriginFrom(visual, hit, 1f)
+                controller.pendingSourceKey = key
+            }
+        },
+        LocalLaunchSourceTracker provides { key, visual, hit ->
+            if (visual.width > 0f && visual.height > 0f) {
+                controller.onSourceMeasured(key, launchOriginFrom(visual, hit, 1f))
+            }
+        },
+        // 只隐藏被点中卡片自身的像素，布局槽位保留（"进入动画层"但仍占位）。
+        LocalSourceCardHidden provides { key ->
+            controller.activeSourceKey == key || controller.outgoingOwnsSource(key)
+        },
+        // 按下时捕获的干净卡片像素快照，供 leash 的替身卡片绘制。
+        LocalLaunchSnapshotReporter provides { key, bitmap ->
+            if (bitmap != null) controller.publishCapturedSnapshot(key, bitmap)
+        },
+        LocalDetailNav provides detailNav,
+        LocalSharedController provides controller,
+        // 把飞行替身卡片注入每一页 backdrop：静止时 lambda 为 null，零副作用。
+        LocalLeashPlateBackdrop provides { controller.leashPlateBackdropDraw?.invoke(this) },
     ) {
-        // 返回手势只由 RootNavDisplay 内部的 NavigationBackHandler 处理：它持有逐帧
-        // TransitionState，侧滑时页面跟手位移。若在此再挂一个无预览的 BackHandler，
-        // 两者会抢占返回事件，手势退化为系统级 Activity 返回（预览直接回桌面）。
-        // 三键/硬件返回同样由该 handler 的 onBackCompleted 覆盖，无需额外兜底。
-        RootNavDisplay(
-            entries = entries,
-            modifier = Modifier.fillMaxSize(),
-            // 界面下沉+模糊是共享元素转场的语言，普通页面 push 只做标准水平滑动，
-            // 不能套用；否则每次进入二级页都会看到被覆盖页下沉。
-            enableWorkspaceSink = false,
-            onBack = { back() },
-        )
+        // leash 动画期间的三键/硬件返回：走同一条 C17 关闭路径。静止时由下方
+        // PredictiveBackHandler 的无进度分支处理三键返回，两者配对、不重复。
+        BackHandler(enabled = controller.animation != null) { back() }
+
+        // 手势返回：逐帧把 C17 窗口变换交给 controller。enabled 在整个手势期间保持 true，
+        // 中途打开动画结束也不会移除回调吞掉手势。
+        PredictiveBackHandler(
+            enabled = appState.config.sharedElementTransition &&
+                controller.backInterceptable(backStack.lastOrNull()),
+        ) { events ->
+            var motion: PredictiveBackMotion? = null
+            var gestureStartedSettled: Boolean? = null
+            try {
+                events.collect { event: BackEventCompat ->
+                    if (gestureStartedSettled == null) {
+                        gestureStartedSettled = controller.animation == null
+                    }
+                    if (gestureStartedSettled == false) return@collect
+                    val m = motion ?: controller.startPredictiveBack().also { motion = it }
+                        ?: return@collect
+                    controller.updatePredictiveBack(m, event)
+                }
+                val m = motion
+                if (m == null) backLatest.value() else controller.commitPredictiveBack(m)
+            } catch (cancellation: CancellationException) {
+                motion?.let { controller.cancelPredictiveBack(it) }
+                throw cancellation
+            }
+        }
+
+        // 未变换的宿主层测量 viewport 并承载页面底色；leash 的卡片矩形插值都相对它。
+        // 根层背景必须是实色：base scene 下沉/模糊后露出的边缘不能被壁纸或黑色透出。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(COUITheme.colorScheme.backgroundWithCard)
+                .reportViewport { controller.viewport = it },
+        ) {
+            RootNavDisplay(
+                entries = entries,
+                modifier = Modifier.fillMaxSize(),
+                animate = !controller.suppressTransition,
+                // leash 接管期间关闭 NavigationBackHandler，返回手势交给 PredictiveBackHandler，
+                // 避免两者抢占导致侧滑直接回桌面。
+                handleBack = !controller.leashActive,
+                // leash 期间被覆盖的 Home 必须保持组合在原地（滚动状态 + 卡片 window bounds 存活，
+                // 供关闭动画"从哪来回哪去"），否则列表被回收、落点失效。
+                keepCoveredAlive = controller.leashActive,
+                // 下沉+模糊属于共享元素语言，普通页面 push 仍走标准水平滑动。
+                enableWorkspaceSink = false,
+                transitionEffects = rootTransitionEffects,
+                onBack = { back() },
+            )
+
+            // ---------- (1) ICON surfaces：稳定 chrome 之下 ----------
+            if (controller.leashActive) {
+                controller.outgoingAnimations.toList().forEach { outgoing ->
+                    key("icon", outgoing) {
+                        SharedElementWindowLayer(
+                            controller = controller,
+                            viewport = controller.viewport,
+                            animation = outgoing,
+                            sessionOverride = outgoing.session,
+                            surface = SharedWindowSurface.Icon,
+                            onOutgoingFinished = { controller.finishOutgoing(it) },
+                        ) {}
+                    }
+                }
+                SharedElementWindowLayer(
+                    controller = controller,
+                    viewport = controller.viewport,
+                    surface = SharedWindowSurface.Icon,
+                ) {}
+            }
+
+            // ---------- (2) STABLE CHROME：夹在 Icon / Task 两个表面之间 ----------
+            // 常驻绘制，不随 leash 挂载/卸载；普通页面 push/pop 时 360ms 滑出/滑回，
+            // leash 期间 Home 仍是 base，顶栏投影与底栏都保持在屏幕最终位置。
+            val homeIsFrontmost = backStack.lastOrNull() == Route.Home || controller.leashActive
+            val chromeRouteVisibility by rememberChromeRouteVisibility(homeIsFrontmost)
+            C17StableChromeSceneLayer(
+                transformActive = controller.leashActive,
+                workspaceScaleProgress = { controller.workspaceScaleProgress() },
+                workspaceAlphaProgress = { controller.workspaceAlphaProgress() },
+                workspaceBlurProgress = { controller.workspaceBlurProgress() },
+                routeVisibility = chromeRouteVisibility,
+            ) {
+                CseHomeChromeLayer(
+                    topBarVisible = controller.leashActive,
+                    pagerState = pagerState,
+                    navBarAutoHide = navBarAutoHide,
+                    rootBackdrop = rootBackdrop,
+                    navHazeState = navHazeState,
+                    topBarProjection = topBarProjection,
+                )
+            }
+
+            // ---------- (3) TASK surfaces：稳定 chrome 之上 ----------
+            if (controller.leashActive) {
+                controller.outgoingAnimations.toList().forEach { outgoing ->
+                    key("task", outgoing) {
+                        SharedElementWindowLayer(
+                            controller = controller,
+                            viewport = controller.viewport,
+                            animation = outgoing,
+                            sessionOverride = outgoing.session,
+                            surface = SharedWindowSurface.Task,
+                        ) { detailTree(outgoing.session.route)() }
+                    }
+                }
+                SharedElementWindowLayer(
+                    controller = controller,
+                    viewport = controller.viewport,
+                    surface = SharedWindowSurface.Task,
+                ) { controller.activeRoute?.let { detailTree(it)() } }
+            }
+        }
+    }
+}
+
+/**
+ * 一级页面的统一内容分发，供 leash 与 Nav entry 共用同一棵 movableContent。
+ *
+ * 与 NevaX 的 DetailBody 不同，CSE 的配置页都是纯本地页面（无网络加载），因此不需要
+ * DetailSeedStore 预热；页面直接读 AppState 的共享 store，回调用 LocalDetailNav，
+ * 保证在 leash 上和在导航栈里是同一份内容。
+ */
+@Composable
+private fun CseDetailBody(route: Route, appState: AppState) {
+    val nav = LocalDetailNav.current
+    val config = appState.config
+    when (route) {
+        is Route.Icon -> IconPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.Bottom -> BottomPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.Background -> BackgroundPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.Animation -> AnimationPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.Misc -> MiscPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.ExtraFeatures -> ExtraFeaturesPage(config, appState.store, appState.onConfigChange,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.SystemUI -> SystemUIPage(config, appState.store, appState.onConfigChange,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.ExitAnimation -> ExitAnimationPage(config, appState.store, appState.onConfigChange,
+            nav.back, { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() })
+        is Route.LauncherUnlock -> LauncherUnlockAnimPage(config, appState.store, appState.onConfigChange,
+            nav.back,
+            { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() },
+            { Thread { SystemUiRestarter.restartLauncher(appState.context.applicationContext) }.start() })
+        is Route.LauncherEnterAnim -> LauncherEnterAnimPage(config, appState.store, appState.onConfigChange,
+            nav.back,
+            { Thread { SystemUiRestarter.restartSystemUi(appState.context.applicationContext) }.start() },
+            { Thread { SystemUiRestarter.restartLauncher(appState.context.applicationContext) }.start() })
+        is Route.Scope -> when (route.mode) {
+            Route.ScopeMode.NORMAL -> ScopePage(config, appState.store, appState.onConfigChange, nav.back)
+            Route.ScopeMode.SPLASH_ACQUIRE -> SplashAcquireScopePage(config, appState.store, appState.onConfigChange, nav.back)
+            Route.ScopeMode.FORCE_SHOW -> ForceShowScopePage(config, appState.store, appState.onConfigChange, nav.back)
+        }
+        is Route.PerAppBgScope -> PerAppBgScopePage(config, appState.store, appState.onConfigChange, nav.back)
+        is Route.Update -> UpdateRoutePage(onBack = nav.back)
+        is Route.Settings -> SettingsPage(config, appState.store, appState.onConfigChange, nav.back)
+        is Route.Home -> Unit
     }
 }

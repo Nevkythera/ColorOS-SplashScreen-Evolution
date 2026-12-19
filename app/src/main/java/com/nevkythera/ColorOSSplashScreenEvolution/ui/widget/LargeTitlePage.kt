@@ -23,11 +23,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -51,6 +53,10 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.couiPopupMaterialBlu
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberCouiPageBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeBlurStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.topBarHazeProgressive
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalPageExtraBottomPadding
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalTopBarProjectionActive
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalTopBarProjectionRegistrar
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalTopBarSuppressed
 import dev.chrisbanes.haze.blur.blurEffect
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -224,6 +230,13 @@ fun LargeTitlePage(
      * 原生材质仍在，不会出现「透明栏体被误触穿透」。
      */
     topBarGlassEnabled: Boolean = true,
+    /**
+     * Home tab 的普通滚动容器注册表：C17 leash 关闭时要把手势转发给同一份 ScrollState，
+     * 让来源卡片继续上报实时矩形。返回反注册函数；非 Home 页使用默认空实现。
+     */
+    scrollStateSink: (ScrollState) -> (() -> Unit)? = { null },
+    /** COUI 顶栏状态注册表：关闭 hit layer 的 nestedScroll 要驱动同一份顶栏状态。 */
+    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // 顶栏滚动行为按主题分流。
@@ -234,6 +247,20 @@ fun LargeTitlePage(
     // 两套 state 都用普通 remember 自建（不用 saveable），避免切语言 Activity 重建后
     // 两份旧值异步恢复、collapsedFraction 与列表滚动脱钩。
     val isCoui = LocalAppUiStyle.current == AppUiStyle.COUI
+
+    // 顶栏 chrome 投影（对齐 NevaX HomeTopBarProjection）：Home pager 的每个 tab 页会注入
+    // registrar，把本页真实顶栏注册给根 chrome 层；共享元素 leash 期间 base scene 里的这份
+    // 被 suppressed（画成 alpha=0 的布局占位），由 chrome 层那份清晰、未下沉的投影顶替。
+    // 两份读取同一组滚动 / 搜索 / backdrop 状态，落位交接在视觉上完全一致。
+    // 非 Home 页面没有 registrar / 未 suppressed / 未投影，本段完全 no-op，行为不变。
+    val topBarSuppressed = LocalTopBarSuppressed.current
+    val chromeTopBarRegistrar = LocalTopBarProjectionRegistrar.current
+    // 未显式传 bottomSpacer 的页面读取根 chrome 层注入的留白；显式传值仍优先。
+    val effectiveBottomSpacer = if (bottomSpacer == 0.dp) {
+        LocalPageExtraBottomPadding.current
+    } else {
+        bottomSpacer
+    }
 
     // 折叠/展开高度按主题 token 算（都含 statusBar），在 state 创建之前算好，
     // 便于给强制折叠页注入折叠初值；COUI 的 displayedHeightOffset 在 followOffset
@@ -263,6 +290,11 @@ fun LargeTitlePage(
         io.github.suqi8.coui.kmp.basic.TopAppBarState(
             initialHeightOffsetLimit, initialHeightOffset, 0f
         )
+    }
+    // 把真实 COUI 顶栏状态交给 Home tab（对齐 NevaX CouiPageScaffold.topBarStateSink）。
+    DisposableEffect(couiBarState, appBarStateSink) {
+        appBarStateSink?.invoke(couiBarState)
+        onDispose { }
     }
     // 两个 ScrollBehavior 必须跨重组稳定 —— 勾选应用更新 config 会触发 ScopePage 整页重组。
     // 若 behavior 随重组新建：COUI 侧 COUIScrollBehavior 的默认参数 `canScroll={true}`
@@ -313,6 +345,11 @@ fun LargeTitlePage(
     }
 
     val scrollState = remember { ScrollState(0) }
+    // 注册本页滚动状态给 C17 关闭 hit layer（对齐 NevaX rememberHomeScrollSink）。
+    DisposableEffect(scrollState, scrollStateSink) {
+        val unregister = scrollStateSink(scrollState)
+        onDispose { unregister?.invoke() }
+    }
 
     // density / statusBarPx / 折叠展开高度已在 state 创建前算好。
 
@@ -390,7 +427,7 @@ fun LargeTitlePage(
                         top = expandedBarHeight + barAreaHeight +
                             with(density) { barOffset().toDp() } +
                             lazyContentPadding.calculateTopPadding(),
-                        bottom = 16.dp + bottomSpacer +
+                        bottom = 16.dp + effectiveBottomSpacer +
                             lazyContentPadding.calculateBottomPadding()
                     )
                 ) {
@@ -403,7 +440,7 @@ fun LargeTitlePage(
                         // 固定高度排版页（检查更新）不套滚动容器 ——
                         // verticalScroll 以 Infinity 测高会让内部 weight 失效。
                         .then(if (contentFillHeight) Modifier else Modifier.verticalScroll(scrollState))
-                        .padding(top = expandedBarHeight + barAreaHeight, bottom = 16.dp + bottomSpacer)
+                        .padding(top = expandedBarHeight + barAreaHeight, bottom = 16.dp + effectiveBottomSpacer)
                         // ★ 内容跟栏体一起上移：栏体收缩量就是 heightOffset。
                         .graphicsLayer { translationY = barOffset() }
                 ) {
@@ -437,6 +474,12 @@ fun LargeTitlePage(
         //     一块 progressive gradient blur + 竖向渐变 sheet + 滚动淡入的完整实现，
         //     自带 `alpha = min(1, scrollOffset/30dp)`。这里作为 ② Box 的子节点绘制，
         //     `matchParentSize` 铺满与 ② 同样的高度，clipRect 依旧裁下沿与 barArea 对齐。
+        // ===== 顶栏视觉打包为可复用 lambda（对齐 NevaX CouiPageTopBar 的 realBar 注册机制）=====
+        // base scene 正常绘制一份；Home pager 页同时把这份 lambda 注册到根 chrome 层，
+        // leash 期间由 chrome 层投影同一份（清晰、未随 base scene 下沉），base scene 这份
+        // 画成 alpha=0 的布局占位。两份读取同一组滚动/折叠状态，落位交接无缝。
+        // 非 Home 页无 registrar / 未 suppressed / 未投影，本段零影响。
+        val realTopBar: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -495,9 +538,16 @@ fun LargeTitlePage(
                     // tint 须画在模糊之上：若用 drawBehind 会被模糊盖住，观感就成了均匀磨砂，
                     // 而非「COUI 逐层模糊」。
                     val blurThresholdPx = 30f * density.density
-                    val glowAlpha = (
-                        kotlin.math.abs(barOffset()) / blurThresholdPx
-                        ).coerceIn(0f, 1f)
+                    // 投影态强制磨砂拉满（对齐 NevaX glowScrollPx=10000）：chrome 层那份顶栏
+                    // 不随列表滚动淡入，整段动画保持稳定磨砂底，避免「渐显遮罩 / 落位跳变」。
+                    // 在顶栏 lambda 内部读取投影态：chrome 层投影时外层 provides true
+                    // → 磨砂拉满且稳定；base scene 正常绘制时读到 false → 随滚动淡入。
+                    // 两份读同一组 state，落位交接无缝。
+                    val glowAlpha = if (LocalTopBarProjectionActive.current) {
+                        1f
+                    } else {
+                        (kotlin.math.abs(barOffset()) / blurThresholdPx).coerceIn(0f, 1f)
+                    }
                     // 模糊盒高度 = 当前栏体高度，与 ② 的 clipRect 下沿同值。
                     // 在 composition 用与 glowAlpha 同一个 barOffset() 值计算，保证 alpha 与几何同帧。
                     val glowBarHeight = if (barArea != null) {
@@ -696,6 +746,21 @@ fun LargeTitlePage(
             }
         }
 
+        } // realTopBar lambda 结束
+
+        // ===== 顶栏落位：base scene 与 chrome 投影二选一 =====
+        // Home pager 页通过 LocalTopBarProjectionRegistrar 把这份顶栏 lambda 注册给根
+        // chrome 层；leash 期间 base scene 画 alpha=0 的布局占位（保留测量高度、内容 padding
+        // 不跳），由 chrome 层那份清晰、未下沉的投影顶替。非 Home 页无 registrar / 未 suppressed
+        // → 正常绘制，行为与改造前完全一致。
+        chromeTopBarRegistrar?.invoke(realTopBar)
+        if (topBarSuppressed) {
+            Box(Modifier.fillMaxSize().alpha(0f)) { realTopBar() }
+        } else {
+            realTopBar()
+        }
+
+        // overlay 浮层（重启菜单等）不参与 chrome 投影，始终留在 base scene 正常绘制。
         overlay()
     }
     }

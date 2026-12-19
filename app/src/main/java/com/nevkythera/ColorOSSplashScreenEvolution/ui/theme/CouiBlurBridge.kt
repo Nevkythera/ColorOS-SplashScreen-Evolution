@@ -3,8 +3,10 @@ package com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
@@ -93,8 +95,41 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
 @Composable
 fun rememberCouiPageBackdrop(surfaceColor: Color): Backdrop? {
     if (!isRuntimeShaderSupported()) return null
+    // ONextBox `rememberChromeBlurBackdrop(backgroundLayer)` parity：把当前共享元素替身卡片
+    // 注入每一页 backdrop 的 drawContent() 之前，让顶栏磨砂（采样 backdrop）也模糊到飞行卡片。
+    // 静止时 plateBackdrop 为 null（controller.leashPlateBackdropDraw 未发布），完全无副作用。
+    val plateBackdrop = LocalLeashPlateBackdrop.current
     return rememberLayerBackdrop {
         drawRect(surfaceColor)
+        if (plateBackdrop != null) plateBackdrop()
+        drawContent()
+    }
+}
+
+/**
+ * ONextBox `rememberChromeBlurBackdrop(backgroundLayer)` parity：一个额外的绘制回调，在每次
+ * 页面 backdrop 录制时、于 `drawContent()` 之前合成进去。C17 leash 期间这里把共享元素替身
+ * 卡片画进 backdrop（在页面的捕获坐标系），于是顶栏 `TopAppBarGlow` 采样 backdrop 时会把
+ * 替身卡片一起模糊。没有它，挂在 Activity 根 leash（chrome 之下）的替身卡片不会进入 backdrop
+ * 捕获，从磨砂顶栏下方经过时保持清晰 —— 即“替身卡片不被 topbar 模糊”。静止时为空实现。
+ *
+ * 由 Activity 根层注入：`{ controller.leashPlateBackdropDraw?.invoke(this) }`；
+ * 深层 Home tab 的页面 backdrop 都读到同一个 local。
+ */
+val LocalLeashPlateBackdrop = staticCompositionLocalOf<(DrawScope.() -> Unit)?> { null }
+
+/**
+ * NevaX `rememberPageBackdrop()` parity：以 COUI 主题色为底、注入替身卡片层的页面 backdrop。
+ * 供需要“主题底色 + plate 注入”语义的调用点使用（Activity 根层的 rootBackdrop）。
+ */
+@Composable
+fun rememberPageBackdrop(): Backdrop? {
+    if (!isRuntimeShaderSupported()) return null
+    val background = COUITheme.colorScheme.backgroundWithCard
+    val plateBackdrop = LocalLeashPlateBackdrop.current
+    return rememberLayerBackdrop {
+        drawRect(background)
+        if (plateBackdrop != null) plateBackdrop()
         drawContent()
     }
 }

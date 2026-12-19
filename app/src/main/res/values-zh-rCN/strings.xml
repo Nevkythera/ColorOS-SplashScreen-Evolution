@@ -484,6 +484,8 @@
     <string name="config_clear_dialog_title">清除全部配置？</string>
     <string name="config_clear_dialog_desc">所有自定义设置将恢复为默认值，此操作不可撤销。已导入的图片、GIF、视频与字体文件不会删除。</string>
     <string name="config_clear_done">配置已清除，已恢复默认值</string>
+    <string name="restart_app_dialog_title">重启应用</string>
+    <string name="restart_app_dialog_desc">配置已更新，需要重新启动应用才能完全生效。点击下方「确定」后将自动重启。</string>
     <string name="splash_image_not_backed_up_note">导入的图片 / GIF / 视频文件不会随配置备份，恢复配置后需要重新选择</string>
     <string name="app_name_font_not_backed_up_note">导入的字体文件不会随配置备份，恢复配置后需要重新选择</string>
     <string name="onboarding_migration_export_action">导出当前配置</string>

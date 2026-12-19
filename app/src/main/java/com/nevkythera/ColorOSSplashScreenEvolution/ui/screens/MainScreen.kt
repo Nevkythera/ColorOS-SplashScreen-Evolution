@@ -137,6 +137,17 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.RootManagerDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.snapshotFlow
+import io.github.suqi8.coui.kmp.blur.Backdrop
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.HomeTopBarProjection
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalPageExtraBottomPadding
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalTopBarProjectionRegistrar
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.LocalTopBarSuppressed
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.LocalSharedController
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.NavBarAutoHideState
+import dev.chrisbanes.haze.HazeState
 
 
 private enum class Tab(
@@ -158,13 +169,28 @@ private enum class Tab(
  *    ├ HorizontalPager（三页签：首页 / 设置 / 关于）
  *    └ NavigationBar（底部三页签，选中态用 filled 图标）
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun MainScreen() {
+fun MainScreen(
+    /** 根层 hoist 的 pager 状态：与 chrome 层底栏/顶栏投影共享同一选中页。 */
+    pagerState: PagerState,
+    /** 根层 hoist 的底栏显隐驱动：由各页滚动增量翻转，chrome 层底栏读取。 */
+    navBarAutoHide: NavBarAutoHideState,
+    /** 顶栏按钮触摸独占：与 chrome 层共享，动画期间禁止 pager 横滑。 */
+    topBarTouchCaptured: MutableState<Boolean>,
+    /** 三个 tab 的真实顶栏投影登记表：LargeTitlePage 注册，chrome 层投影。 */
+    topBarProjection: HomeTopBarProjection,
+    /** COUI 底栏材质采样 backdrop（根层注入替身卡片层）。 */
+    rootBackdrop: Backdrop?,
+    /** M3E 底栏 haze 采样状态。 */
+    navHazeState: HazeState,
+) {
     val context = LocalContext.current
     val navActions = LocalNavActions.current
     val repo = remember { XposedRepo.getInstance(context) }
     val store = remember { ConfigStore(context) }
+    // 共享元素转场控制器：height/scroll 补偿 + 投影抑制均从它读取。
+    val sharedController = LocalSharedController.current
 
     // GitHub 正式版更新检测。控制器随 MainScreen 存活，
     // 自动检查带 6h 冷却；手动入口在关于页。以 versionName（如 2.2.14）为检测基准。
@@ -185,14 +211,28 @@ fun MainScreen() {
     // LSPosed 作用域缺失列表（空 = 完整）。期望表见 XposedRepo.EXPECTED_SCOPE。
     var missingScope by remember { mutableStateOf(repo.missingScope()) }
 
-    val pagerState = rememberPagerState(initialPage = 0) { Tab.entries.size }
     val scope = rememberCoroutineScope()
 
     // 底栏随容器滚动显隐的驱动（COUI 原生 FloatingNavigationBar 的 visible）。
-    // 滚动增量由各页 LargeTitlePage 上报；切页时强制恢复显示，避免残留上滑隐藏态。
-    val navBarAutoHide = rememberNavBarAutoHideState()
+    // 状态由根层 hoist；滚动增量由各页 LargeTitlePage 上报，切页时强制恢复显示。
     LaunchedEffect(pagerState.currentPage) {
         navBarAutoHide.show()
+        // 关闭动画的落点跟随当前 tab 的列表 / 顶栏状态；CSE 的功能入口卡片在「设置」页。
+        if (sharedController != null) {
+            sharedController.activeHomeTab = when (Tab.entries[pagerState.currentPage]) {
+                Tab.HOME -> "home"
+                Tab.SETTING -> "settings"
+                Tab.ABOUT -> "about"
+            }
+        }
+    }
+
+    // 连续 pager 位置供关闭窗口做横向落点补偿；用 fraction 保证横滑未结束时也不跳页。
+    if (sharedController != null) {
+        LaunchedEffect(Unit) {
+            snapshotFlow { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+                .collect { sharedController.homePagerPage = it }
+        }
     }
 
     // 首次进入：探测 root、校正桌面图标开关的真实状态
@@ -320,20 +360,8 @@ fun MainScreen() {
     //   与页内那套互不相干。
     val isCouiUiNow = LocalAppUiStyle.current == AppUiStyle.COUI
     val barSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    // COUI：coui-blur（供原生导航栏胶囊材质）。
-    val couiBackdrop = rememberCouiPageBackdrop(barSurfaceColor)
-    // COUI 原生控件的材质 + 动效 provider（LocalMaterialBackdrop / LocalPopupMaterialBlur）。
-    // 基于 couiBackdrop（记录端 = 下方 Pager），导航栏是它的兄弟采样端 —— 不构成自采样。
-    val couiMaterialBackdrop = remember(couiBackdrop) { couiMaterialBackdropProvider(couiBackdrop) }
-    val couiPopupBlur = remember(couiBackdrop) { couiPopupMaterialBlurProvider(couiBackdrop) }
-
-    // M3E 底栏玻璃改走 haze。Pager 内容层标 hazeSource、底栏是 hazeEffect，
-    //   共享一个 HazeState（兄弟节点）。
-    // 底栏用**单片均匀模糊** —— blurEffect 的 progressive
-    //   保持默认 null 即 uniform blur（haze 源码：progressive=null → uniform blurring effect）。
-    //   整条底栏模糊强度一致，无「上浅下糊」过渡。COUI 分支不走这里（走 coui-blur）。
-    val navHazeState = rememberHazeState()
-    val navHazeBlurStyle = topBarHazeBlurStyle(containerColor = barSurfaceColor)
+    // COUI 底栏 backdrop 由根层 hoist：base scene 的 Pager 是记录端，根 chrome 层底栏是采样端。
+    // M3E 底栏 haze 状态同样由根层 hoist，保证采样端/记录端能在跨层级场景下共享。
     // 悬浮底栏占位 = 底栏高 + 导航条 inset；内容从栏后穿过。
     val bottomBarSpace = 76.dp +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -349,15 +377,13 @@ fun MainScreen() {
     ) {
         // 顶栏按钮按下期间暂时关闭 pager 用户滚动 —— 从按钮起手的横向拖拽
         // 不被 pager 截走，按钮的 COUI 拖拽形变（press scale / 橡皮筋 / 回弹）完整保留。
-        // 不消费任何触摸事件，只切换开关；抬起/取消后自动恢复滚动。
-        val topBarTouchCaptured = remember { mutableStateOf(false) }
         CompositionLocalProvider(
             LocalTopBarTouchCaptured provides topBarTouchCaptured,
-            LocalNavBarScrollReporter provides { dy -> navBarAutoHide.onScroll(dy) },
         ) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !topBarTouchCaptured.value,
+            userScrollEnabled = !topBarTouchCaptured.value &&
+                sharedController?.homePagerScrollLocked != true,
             // 三页全部常驻组合。HorizontalPager 默认 beyondViewportPageCount=0 —— 页面一旦滑出视口
             // 仍会被 Pager 自身 dispose，切回来时整页重组：ScrollState(0) 令滚动回顶、
             // couiBarState/m3eBarState 重置令 topbar 回展开态、haze/backdrop 采样端
@@ -370,10 +396,23 @@ fun MainScreen() {
                 // COUI 主题用 coui-blur 记录（供原生导航栏材质）；
                 // M3E 标 hazeSource（底栏 hazeEffect 的采样源）。
                 .then(
-                    if (isCouiUiNow) Modifier.couiLayerBackdrop(couiBackdrop)
+                    if (isCouiUiNow) Modifier.couiLayerBackdrop(rootBackdrop)
                     else Modifier.hazeSource(navHazeState)
                 )
         ) { page ->
+            val tabKey = when (Tab.entries[page]) {
+                Tab.HOME -> "home"
+                Tab.SETTING -> "settings"
+                Tab.ABOUT -> "about"
+            }
+            CompositionLocalProvider(
+                LocalTopBarProjectionRegistrar provides { bar ->
+                    topBarProjection.register(page, bar)
+                },
+                LocalTopBarSuppressed provides (sharedController?.leashActive == true),
+                LocalNavBarScrollReporter provides { dy -> navBarAutoHide.onScroll(dy) },
+                LocalPageExtraBottomPadding provides bottomBarSpace,
+            ) {
             // 页面内容常驻组合：切页不因 settledPage 变化而整体销毁重建，
             // 保留各页滚动位置与组件状态。Pager 顶层 backdrop 记录在整个 Pager 上，
             // 不依赖页面重建，顶栏模糊仍随滚动正常采样。
@@ -386,7 +425,13 @@ fun MainScreen() {
                     missingScope = missingScope,
                     onRequestScope = { requestMissingScope() },
                     bottomSpacer = bottomBarSpace,
-                    barSurfaceColor = barSurfaceColor
+                    barSurfaceColor = barSurfaceColor,
+                    scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
+                    appBarStateSink = { state ->
+                        if (sharedController != null) {
+                            sharedController.registerHomeAppBar(tabKey, state)
+                        }
+                    },
                 )
 
                 Tab.SETTING -> SettingPage(
@@ -396,7 +441,13 @@ fun MainScreen() {
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
                     restartEnabled = rootInfo.hasSu,
-                    onRestartClick = { showRestartMenu = true }
+                    onRestartClick = { showRestartMenu = true },
+                    scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
+                    appBarStateSink = { state ->
+                        if (sharedController != null) {
+                            sharedController.registerHomeAppBar(tabKey, state)
+                        }
+                    },
                 )
 
                 Tab.ABOUT -> AboutPage(
@@ -405,93 +456,21 @@ fun MainScreen() {
                     // 改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
                     onCheckUpdate = { navActions.open(Route.Update) },
                     onOpenSettings = { navActions.open(Route.Settings) },
+                    scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
+                    appBarStateSink = { state ->
+                        if (sharedController != null) {
+                            sharedController.registerHomeAppBar(tabKey, state)
+                        }
+                    },
                 )
             }
-        }
+            }
+        } // CompositionLocalProvider(page locals)
         } // CompositionLocalProvider(LocalTopBarTouchCaptured)
 
-        // 悬浮底栏（overlay）。内容从它背后穿过，所以它必须画在 Pager 之后、
-        // 且与 Pager 平级（记录端/Pager 与采样端/底栏是兄弟）。
-        // COUI 主题下换成 ColorOS 17 悬浮胶囊底栏（自带材质，不用额外模糊层）；
-        //       M3E 维持原整条磨砂玻璃栏。
-        // COUI 原生导航栏的材质/拖拽动效依赖 LocalMaterialBackdrop / LocalPopupMaterialBlur。
-        // 在导航栏子树内注入基于 couiBackdrop（记录端 = 上方 Pager，二者兄弟）的 provider。
-        if (isCouiUiNow) {
-            // 换成 COUI 原生 FloatingNavigationBar（自带 reorder 拖拽 + 胶囊弹簧 + 背景模糊）；
-            //       M3E 维持原整条磨砂玻璃栏。
-            CompositionLocalProvider(
-                LocalMaterialBackdrop provides couiMaterialBackdrop,
-                LocalPopupMaterialBlur provides couiPopupBlur,
-            ) {
-                CouiFloatingNavBar(
-                    tabs = CouiMainTabs,
-                    selectedPage = pagerState.currentPage,
-                    onSelect = { index ->
-                        scope.launch { pagerState.animateScrollToPage(index) }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    visible = navBarAutoHide.visible,
-                )
-            }
-        } else {
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .then(
-                    // M3E 底栏走 haze 单片均匀模糊（progressive 默认 null）——
-                    // 整条强度一致，不做「上浅下糊」渐变。haze 2.0 minSdk 33 走 RenderEffect。
-                    Modifier.hazeEffect(state = navHazeState) {
-                        blurEffect {
-                            style = navHazeBlurStyle
-                        }
-                    }
-                )
-                // 壳消费点击，避免穿透到底下滚过的列表项。
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-        ) {
-            NavigationBar(
-                // 恒透明：模糊与半透明底由外层壳负责。
-                containerColor = Color.Transparent
-            ) {
-                Tab.entries.forEachIndexed { index, dest ->
-                    val selected = pagerState.currentPage == index
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            scope.launch { pagerState.animateScrollToPage(index) }
-                        },
-                        icon = {
-                            // 显式 tint —— 图标矢量本身是写死的白色，
-                            // 深色模式下未选中项会被 NavigationBarItemDefaults 交给
-                            // LocalContentColor，若上游未正确下发就会残留黑色/不可见。
-                            Icon(
-                                painter = painterResource(
-                                    id = if (selected) dest.focusIcon else dest.icon
-                                ),
-                                contentDescription = stringResource(dest.labelRes),
-                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        label = { Text(stringResource(dest.labelRes)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            // 补齐未选中文字/图标颜色，避免深色模式反色失效。
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    )
-                }
-            }
-        }
-        }
+        // 悬浮底栏（顶栏投影 + 底栏）已按 NevaX 完整 hoist 到根层 chrome：
+        // 见 MainActivity.CseNavHost 中的 C17StableChromeSceneLayer / HomeChromeLayer。
+        // 这里只保留 base scene 的 Pager 内容，不再重复绘制底栏。
 
         // COUI 主题改用原生 OverlayDialog 二次确认菜单；M3E 保持手写浮层。
         if (LocalAppUiStyle.current == AppUiStyle.COUI) {
@@ -538,7 +517,9 @@ private fun HomePage(
     missingScope: List<String>,
     onRequestScope: () -> Unit,
     bottomSpacer: Dp,
-    barSurfaceColor: Color
+    barSurfaceColor: Color,
+    scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
+    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
 ) {
     // 设备信息：安卓版本 / 机型，读一次即可
     val androidVersion = remember {
@@ -567,7 +548,9 @@ private fun HomePage(
         bottomSpacer = bottomSpacer,
         glassTintColor = barSurfaceColor,
         isHomePage = true,
-        configRefreshIndicatorEnabled = true
+        configRefreshIndicatorEnabled = true,
+        scrollStateSink = scrollStateSink,
+        appBarStateSink = appBarStateSink,
     ) {
         // ---- 状态卡：模块激活状态 + 作用域完整性 + root 状态 ----
         StatusCard(
@@ -801,7 +784,9 @@ private fun SettingPage(
     bottomSpacer: Dp,
     barSurfaceColor: Color,
     restartEnabled: Boolean,
-    onRestartClick: () -> Unit
+    onRestartClick: () -> Unit,
+    scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
+    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
 ) {
     val navActions = LocalNavActions.current
 
@@ -816,7 +801,9 @@ private fun SettingPage(
         isRestartAvailable = true,
         restartEnabled = restartEnabled,
         onRestartClick = onRestartClick,
-        configRefreshIndicatorEnabled = true
+        configRefreshIndicatorEnabled = true,
+        scrollStateSink = scrollStateSink,
+        appBarStateSink = appBarStateSink,
     ) {
         SplicedColumnGroup(
             title = stringResource(R.string.group_module_function),
@@ -828,6 +815,7 @@ private fun SettingPage(
                         iconRes = R.drawable.scope,
                         title = stringResource(R.string.scope_title),
                         description = stringResource(R.string.scope_desc),
+                        launchKey = "home_scope",
                         onClick = {
                             navActions.open(Route.Scope(Route.ScopeMode.NORMAL))
                         }
@@ -839,6 +827,7 @@ private fun SettingPage(
                         iconRes = R.drawable.android,
                         title = stringResource(R.string.feature_icon),
                         description = stringResource(R.string.feature_icon_desc),
+                        launchKey = "home_icon",
                         onClick = { navActions.open(Route.Icon) }
                     )
                 }
@@ -848,6 +837,7 @@ private fun SettingPage(
                         iconRes = R.drawable.dock_to_bottom_filled,
                         title = stringResource(R.string.feature_bottom),
                         description = stringResource(R.string.feature_bottom_desc),
+                        launchKey = "home_bottom",
                         onClick = { navActions.open(Route.Bottom) }
                     )
                 }
@@ -857,6 +847,7 @@ private fun SettingPage(
                         iconRes = R.drawable.format_color_fill,
                         title = stringResource(R.string.feature_background),
                         description = stringResource(R.string.feature_background_desc),
+                        launchKey = "home_background",
                         onClick = { navActions.open(Route.Background) }
                     )
                 }
@@ -866,6 +857,7 @@ private fun SettingPage(
                         iconRes = R.drawable.animation,
                         title = stringResource(R.string.feature_animation),
                         description = stringResource(R.string.feature_animation_desc),
+                        launchKey = "home_animation",
                         onClick = { navActions.open(Route.Animation) }
                     )
                 }
@@ -875,6 +867,7 @@ private fun SettingPage(
                         iconRes = R.drawable.grid_off_filled,
                         title = stringResource(R.string.feature_misc),
                         description = stringResource(R.string.feature_misc_desc),
+                        launchKey = "home_misc",
                         onClick = { navActions.open(Route.Misc) }
                     )
                 }
@@ -891,7 +884,7 @@ private fun SettingPage(
                         modifier = Modifier.clip(shape),
                         iconRes = R.drawable.animation,
                         title = stringResource(R.string.feature_systemui),
-
+                        launchKey = "home_systemui",
                         onClick = {
                             navActions.open(Route.SystemUI)
                         }
@@ -904,7 +897,7 @@ private fun SettingPage(
                         modifier = Modifier.clip(shape),
                         iconRes = R.drawable.home_filled,
                         title = stringResource(R.string.feature_launcher_unlock_anim),
-
+                        launchKey = "home_launcher_unlock",
                         onClick = {
                             navActions.open(Route.LauncherUnlock)
                         }
@@ -923,6 +916,8 @@ private fun AboutPage(
     barSurfaceColor: Color,
     onCheckUpdate: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
+    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
 ) {
     // 作者卡片彩蛋对话框。
     var showAuthorDialog by remember { mutableStateOf(false) }
@@ -965,6 +960,8 @@ private fun AboutPage(
         bottomSpacer = bottomSpacer,
         glassTintColor = barSurfaceColor,
         configRefreshIndicatorEnabled = true,
+        scrollStateSink = scrollStateSink,
+        appBarStateSink = appBarStateSink,
         // 背景装饰层，落在卡片之下、顶栏模糊采样之内。
         // 透传 scrollState：M3E 图形随列表带阻尼上移（视差）并随滚动淡出。
         backgroundContent = { scrollState ->

@@ -31,6 +31,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.OptionWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestartPromptState
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeSwitcher
@@ -327,11 +328,9 @@ private fun SettingsConfigBackupGroup(store: ConfigStore) {
                             after.useBackupIcon,
                         )
                     }
-                    if (after.uiTheme != before.uiTheme ||
-                        after.themeColorPreset != before.themeColorPreset
-                    ) {
-                        ThemeSwitcher.recreateAll(context)
-                    }
+                    // 导入是全量改写偏好：不在这里逐个 recreate，统一交给 MainActivity
+                    // 在进入主页后弹「重启应用」dialog，由用户确认后冷启动整进程。
+                    AppRestartPromptState.mark()
                     Toast.makeText(
                         context,
                         context.getString(
@@ -416,8 +415,9 @@ private fun SettingsConfigBackupGroup(store: ConfigStore) {
                     R.string.config_clear_done,
                     Toast.LENGTH_SHORT,
                 ).show()
-                // 主题 / 主题色已被重置，重建让 AppTheme 重新读配置生效。
-                ThemeSwitcher.recreateAll(context)
+                // 全量配置已清空：交给 MainActivity 在进入主页后弹「重启应用」dialog，
+                // 由用户确认后冷启动整进程，让所有单例重新读盘。
+                AppRestartPromptState.mark()
             }
         ) { }
     }

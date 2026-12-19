@@ -485,6 +485,8 @@
     <string name="config_clear_dialog_title">Clear all configuration?</string>
     <string name="config_clear_dialog_desc">All custom settings will be restored to defaults. This cannot be undone. Imported images, GIFs, videos and fonts will not be deleted.</string>
     <string name="config_clear_done">Configuration cleared, defaults restored</string>
+    <string name="restart_app_dialog_title">Restart app</string>
+    <string name="restart_app_dialog_desc">Configuration updated. Restart the app for all changes to take full effect. Tap OK to restart automatically.</string>
     <string name="splash_image_not_backed_up_note">Imported images, GIFs and videos are not included in configuration backups. Select them again after restoring.</string>
     <string name="app_name_font_not_backed_up_note">Imported fonts are not included in configuration backups. Select the font again after restoring.</string>
     <string name="onboarding_migration_export_action">Export Current Configuration</string>

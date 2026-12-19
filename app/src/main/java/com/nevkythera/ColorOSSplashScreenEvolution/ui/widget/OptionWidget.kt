@@ -16,6 +16,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalHideItemIcon
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.cardIconTint
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.reportCardClick
 import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -45,9 +46,24 @@ fun OptionWidget(
     tintIcon: Boolean = true,
     showArrow: Boolean = true,
     /** 图标边长。默认 24dp（列表项常规尺寸）；品牌图标可调大。 */
-    iconSize: Dp = 24.dp
+    iconSize: Dp = 24.dp,
+    /**
+     * 共享元素转场的来源卡片标识。非空时本卡片按下会捕获自身矩形与像素快照，
+     * 供一级页面的展开/回收动画使用；点击仍由本行处理，转场由导航层消费 origin。
+     * 仅主页功能入口卡片传入，其余设置行保持 null 走普通点击。
+     */
+    launchKey: String? = null
 ) {
     val effectiveIconRes = if (LocalHideItemIcon.current) null else iconRes
+    // launchKey 非空时用 reportCardClick 包住点击：它在按下时上报 origin/快照、持续跟踪
+    // 卡片矩形，并把点击委托给 onClick。COUI 分支同样需要这层（只是不透传 clip modifier）。
+    val sharedClick = if (launchKey != null) {
+        Modifier.reportCardClick(
+            key = launchKey,
+            visualRectProvider = { it },
+            onClick = onClick,
+        )
+    } else Modifier
     if (LocalAppUiStyle.current == AppUiStyle.COUI) {
         // COUI 行由外层 CardListGroup 负责圆角/分割线，忽略传入的 M3E clip(shape)。
         // 用 content 重载底座，左侧图标相对整卡垂直居中（多行描述不顶在标题行）。
@@ -55,7 +71,8 @@ fun OptionWidget(
             title = title,
             summary = description,
             enabled = enabled,
-            onClick = onClick,
+            modifier = sharedClick,
+            onClick = if (launchKey != null) null else onClick,
             startAction = effectiveIconRes?.let { res ->
                 {
                     CouiIcon(
@@ -83,12 +100,12 @@ fun OptionWidget(
     val arrowTint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
 
     BaseWidget(
-        modifier = modifier,
+        modifier = modifier.then(sharedClick),
         title = title,
         description = description,
         shape = LocalSegmentedItemShape.current,
         icon = if (effectiveIconRes != null) painterResource(id = effectiveIconRes) else null,
-        onClick = onClick,
+        onClick = if (launchKey != null) null else onClick,
         enabled = enabled,
         iconSize = iconSize,
         iconTint = if (tintIcon) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,

@@ -1969,7 +1969,12 @@ private fun MigrationPage(
                     ConfigBackup.importFromUri(context, uri)
                 }
             }.fold(
-                onSuccess = { MigrationImportState.Imported },
+                onSuccess = {
+                    // 全量配置导入成功：标记待重启。引导页还没走完，MainActivity 会等
+                    // 进入主页后再弹「重启应用」dialog，让用户先过完引导流程。
+                    com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestartPromptState.mark()
+                    MigrationImportState.Imported
+                },
                 onFailure = { error ->
                     MigrationImportState.Failed(error.localizedMessage.orEmpty())
                 },

@@ -475,7 +475,6 @@ private fun CseNavHost() {
                 transformActive = controller.leashActive,
                 workspaceScaleProgress = { controller.workspaceScaleProgress() },
                 workspaceAlphaProgress = { controller.workspaceAlphaProgress() },
-                workspaceBlurProgress = { controller.workspaceBlurProgress() },
                 routeVisibility = chromeRouteVisibility,
             ) {
                 CseHomeChromeLayer(

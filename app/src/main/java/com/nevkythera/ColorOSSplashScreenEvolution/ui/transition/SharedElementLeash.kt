@@ -244,13 +244,17 @@ internal fun SharedElementWindowLayer(
                     snapshot.width.toFloat() / snapshot.height.toFloat()
                 } else 0f
             }
-            // ONextBox `rememberChromeBlurBackdrop(backgroundLayer)` parity: publish how to paint
-            // THIS plate into the Home page backdrop so the frosted top bar blurs it as it passes
-            // underneath. Only the FOREGROUND Icon plate (below the chrome) is injected — the Task
-            // surface is above the chrome and must not be sampled. frame/snapshot are read fresh
-            // each record frame, so the blur follows the animation 1:1. Nulled when the plate is
-            // fully covered (taskAlpha reaches 1) or the leash retires, restoring the idle backdrop.
-            if (!isOutgoing && snapshot != null) {
+            // ONextBox 权威实现从不把飞行 plate 注入页面 backdrop：它的顶栏磨砂靠 native
+            // window blur 采样整窗，飞行卡片在 chrome 之下被自然模糊。CSE 用 coui-blur 的
+            // 页面 backdrop 采样，才需要手动注入 —— 但只能用于 OPENING（卡片从顶栏下方长大，
+            // 需要被磨砂模糊）。
+            // 收缩态顶栏透出替身卡片 bug：closing / predictive 返回上一级时，窗口是缩小的
+            // 替身，若仍注入，收缩态顶栏（glowAlpha=1）采样 backdrop 会把这张接近全屏的
+            // 退出页快照画进顶栏背景 —— 表现为「顶栏背景后面显示替身卡片、定在屏幕最顶上、
+            // 与替身卡片同时销毁」。对齐 ONextBox：这些阶段一律不注入，并清掉 opening 残留。
+            val injectPlateBackdrop = !isOutgoing && backMotion == null &&
+                direction == LaunchDirection.Opening && snapshot != null
+            if (injectPlateBackdrop) {
                 controller.leashPlateBackdropDraw = {
                     val f = frame
                     val pw = f.width.roundToInt().coerceAtLeast(1)

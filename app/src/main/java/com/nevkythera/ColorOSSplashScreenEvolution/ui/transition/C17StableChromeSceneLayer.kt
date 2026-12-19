@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,8 +58,10 @@ internal val LocalChromeContentOpacity = staticCompositionLocalOf<() -> Float> {
  * 变换镜像 `SharedElementSourceTransform`（base scene）：绕中心 scale 1 -> [SOURCE_SCALE]，
  * 与源场景几何同步下沉。
  *
- * 模糊：与 ONextBox（底栏不模糊）不同，本层在 C17 下沉期间施加与 base scene 相同的像素模糊，
- * 让底栏 / 顶栏随工作区一起融进模糊；但静止态不挂模糊，保持 COUI 实时材质。
+ * 模糊：严格对齐 ONextBox —— chrome 层**不做整体模糊**。像素模糊只作用于 base scene
+ * （launcher / 工作区背景，无 UI 控件），顶栏 / 底栏保持实时材质清晰。此前对本层施加
+ * `.blur(SOURCE_BLUR_DP * blurProgress)` 会把含控件的 chrome 整层栅格化成位图，展开态
+ * 顶栏没有磨砂底时标题 / 按钮就呈灰色（"控件变灰"）。移除后该回归消失。
  * `ModulateAlpha` 让延迟内容透明度不产生第二次压平。
  */
 @Composable
@@ -68,7 +69,6 @@ internal fun C17StableChromeSceneLayer(
     transformActive: Boolean,
     workspaceScaleProgress: () -> Float,
     workspaceAlphaProgress: () -> Float,
-    workspaceBlurProgress: () -> Float,
     routeVisibility: Float = 1f,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -79,8 +79,7 @@ internal fun C17StableChromeSceneLayer(
         (if (transformActive) 1f - workspaceAlphaProgress().coerceIn(0f, 1f) else 1f) * visibility
     }
     val contentOpacity = remember { { latestContentOpacity() } }
-    val blurProgress = if (transformActive) workspaceBlurProgress().coerceIn(0f, 1f) else 0f
-    var chromeModifier = modifier
+    val chromeModifier = modifier
         .fillMaxSize()
         .graphicsLayer {
             val scale = if (transformActive) {
@@ -92,7 +91,6 @@ internal fun C17StableChromeSceneLayer(
             translationY = (1f - visibility) * hideDistancePx
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
-    if (blurProgress > 0f) chromeModifier = chromeModifier.blur((SOURCE_BLUR_DP * blurProgress).dp)
     CompositionLocalProvider(LocalChromeContentOpacity provides contentOpacity) {
         Box(chromeModifier) {
             content()

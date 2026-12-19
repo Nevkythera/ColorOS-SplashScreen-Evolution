@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,9 +54,6 @@ fun SettingsPage(
     val context = LocalContext.current
     val isCouiNow = config.uiTheme == CseConfig.UI_THEME_COUI
     val themeDepthSwitcher = LocalThemeDepthSwitcher.current
-    // recreate 后首帧先隐藏、下一帧再展开，让主题色下拉有展开动画而不是瞬现。
-    var monetRevealed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { monetRevealed = true }
     // "跟随系统"在 A12 以下被过滤；M3E 下再隐藏 COUI 专属的「COUI蓝」。
     // 可见索引与 ordinal 分离持久化。
     val availablePresets = if (isCouiNow) {
@@ -114,7 +110,7 @@ fun SettingsPage(
                 // 两个主题都能选主题色；M3E 下隐藏 COUI 专属的「COUI蓝」。
                 // COUI蓝从 COUI 带进 M3E 时只是临时按「跟随系统」生效，持久化值不动；
                 // 用户在 M3E 下真正改了配色才写回，此后两个主题都跟随它。
-                entry("theme_color_preset", visible = monetRevealed) {
+                entry("theme_color_preset") {
                     ChoiceWidget(
                         iconRes = R.drawable.blur_on,
                         title = stringResource(R.string.theme_color_preset),

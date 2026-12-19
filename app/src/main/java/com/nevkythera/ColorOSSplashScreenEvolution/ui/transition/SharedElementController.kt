@@ -829,28 +829,15 @@ class SharedElementController {
                 )
             )
         }
-        // 2. Cancel the foreground job and predictive reset; the outgoing leash owns its own now.
+        // 2. Cancel only the foreground spring job. Align with the reference implementation:
+        // the predictive progress rebound started at commit is left running on the SAME motion
+        // object that is handed to the outgoing leash (predictive = handingPredictive above).
+        // Cancelling it and restarting a fresh rebound here forks the outer C17 transform from
+        // its commit-time timeline; combined with a freshly created window motion that left the
+        // transferred window stuck mid-hand — a full-screen, unclipped copy of the previous page
+        // stranded beneath the newly opened one. No cancel / no restart: one motion, one rebound.
         animationJob?.cancel()
-        animation?.predictive?.progressJob?.cancel()
-        predictiveBackMotion?.progressJob?.cancel()
         predictiveBackMotion = null
-        // 交接出去的窗口，外侧 C17 transform 的 progress 回弹必须与内侧 geometry 同步收缩：
-        // 若 progress 用更快的 reset spring(400/1) 先回到 0，外侧 scale 会放大回 1（全屏），
-        // 而内侧 geometry 的 close spring(160/0.84) 还在收缩、frame 仍接近全屏，窗口 A 便以
-        // 全屏、无圆角裁剪、taskAlpha=1（所有控件显示）盖住 base scene —— 就是"透出上一次
-        // 退出页面、无背景遮罩、等当前页关闭才消失"。统一用 close spring，让外侧 scale 与
-        // 内侧 frame 一起缩回卡片，消除这个中间态。
-        if (handingPredictive != null) {
-            handingPredictive.progressJob = predictiveScope?.launch {
-                val reboundVelocity = handingPredictive.progress.velocity
-                handingPredictive.progress.stop()
-                handingPredictive.progress.animateTo(
-                    targetValue = 0f,
-                    initialVelocity = reboundVelocity,
-                    animationSpec = specsFor(LaunchDirection.Closing).geometry,
-                )
-            }
-        }
         if (detailPushed) { onPop(); detailPushed = false }
 
         // 3. Establish the new foreground opening. geometry/radius restart from the tapped card;

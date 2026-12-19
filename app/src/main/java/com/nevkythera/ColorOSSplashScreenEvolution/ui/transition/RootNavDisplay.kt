@@ -144,9 +144,16 @@ internal fun <T : Any> RootNavDisplay(
                 }
             }
             // Disposing covered layers is what rebuilds the network-backed Home list and resets
-            // its scroll. While the leash owns the transition, retain every in-stack layer.
-            if (!animate && !dragging && !keepCoveredAlive) {
-                layers.removeAll { it.scene.key != scene.key }
+            // its scroll. While the leash owns the transition, retain ONLY the in-stack layer(s)
+            // (the covered Home) — never a route that has already been popped off the back stack.
+            // A predictive-back commit / parallel handoff pops the detail route but can leave its
+            // layer here; once the leash retires that route owns() goes false and the stale layer
+            // recomposes into the FULL detail page (no scrim, all controls) stranded under the new
+            // page until the leash finally ends. Drop every out-of-stack layer unconditionally.
+            if (!animate && !dragging) {
+                layers.removeAll { layer ->
+                    layer.scene.key != scene.key && layer.scene.key !in stackKeys
+                }
             }
         }
         previousKeys.clear()
@@ -155,13 +162,16 @@ internal fun <T : Any> RootNavDisplay(
 
     fun removeFinishedLayers() {
         if (currentDragging) return
-        // Keep every in-stack layer alive while the leash transition owns the screen; otherwise
-        // the covered Home layer is discarded mid-transition and rebuilt on return.
-        if (keepCoveredAlive) return
         val current = layers.firstOrNull { it.scene.key == currentKey } ?: return
         val currentSettled = !current.offset.isRunning && abs(current.offset.value) < 0.001f
         val outgoingMoving = layers.any { it.target == 1f && it.offset.isRunning }
         layers.removeAll { layer ->
+            // While the leash owns the screen, keep ONLY in-stack layers (the covered Home) so
+            // its scroll state and card bounds survive for the closing landing. Out-of-stack
+            // layers are never protected: a predictive commit / handoff pops the detail route,
+            // and retaining its layer lets it recompose into the full detail page once owns()
+            // flips false — stranded, unclipped, until the current page closes. Always retire it.
+            if (keepCoveredAlive && layer.scene.key in stackKeys) return@removeAll false
             layer !== current && !layer.offset.isRunning && (
                 (layer.target == 1f && abs(layer.offset.value - 1f) < 0.001f) ||
                     (layer.target == RootCoveredPageOffset && currentSettled && !outgoingMoving)

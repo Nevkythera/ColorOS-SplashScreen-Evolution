@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -243,10 +242,16 @@ private fun CseNavHost() {
         LocalAppState provides appState,
         LocalNavActions provides navActions,
     ) {
-        BackHandler(enabled = backStack.size > 1) { back() }
+        // 返回手势只由 RootNavDisplay 内部的 NavigationBackHandler 处理：它持有逐帧
+        // TransitionState，侧滑时页面跟手位移。若在此再挂一个无预览的 BackHandler，
+        // 两者会抢占返回事件，手势退化为系统级 Activity 返回（预览直接回桌面）。
+        // 三键/硬件返回同样由该 handler 的 onBackCompleted 覆盖，无需额外兜底。
         RootNavDisplay(
             entries = entries,
             modifier = Modifier.fillMaxSize(),
+            // 界面下沉+模糊是共享元素转场的语言，普通页面 push 只做标准水平滑动，
+            // 不能套用；否则每次进入二级页都会看到被覆盖页下沉。
+            enableWorkspaceSink = false,
             onBack = { back() },
         )
     }

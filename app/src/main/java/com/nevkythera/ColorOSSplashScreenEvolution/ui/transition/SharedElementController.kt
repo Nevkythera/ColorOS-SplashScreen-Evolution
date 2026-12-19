@@ -188,9 +188,17 @@ class SharedElementController {
      */
     private var closeAnchorAppBarOffset: Float? = null
 
-    /** Raw scrollbar estimate, in "scroll amount" space (grows as content scrolls up). */
+    /**
+     * Raw scrollbar estimate, in "scroll amount" space (grows as content scrolls up).
+     *
+     * 必须读 [homeScrollStates]（关闭 hit layer 实际驱动的同一个 ScrollableState），而不是
+     * [homeLazyLists]。NevaX 的 tab 注册 LazyListState，两个 map 里是同一对象，读哪个都一样；
+     * 但本项目的功能卡片页用普通 ScrollState（Column + verticalScroll），只进 homeScrollStates、
+     * 从不在 homeLazyLists 里。若读后者会恒为 null，closeDragOffset 永远是 0，
+     * 替身卡片便不再跟随手指/列表位移。
+     */
     private fun rawScrollOffsetPx(): Float? =
-        homeLazyLists[activeHomeTab]?.scrollIndicatorState?.scrollOffset?.toFloat()
+        homeScrollStates[activeHomeTab]?.scrollIndicatorState?.scrollOffset?.toFloat()
 
     /**
      * Current visible Home tab's DRAWN top app bar offset (negative when collapsed), or 0.
@@ -826,23 +834,20 @@ class SharedElementController {
         animation?.predictive?.progressJob?.cancel()
         predictiveBackMotion?.progressJob?.cancel()
         predictiveBackMotion = null
-        // The outgoing window's self-drive only springs geometry/radius, NOT the predictive
-        // transform, so restart the handed motion's progress rebound here (same spec as a
-        // normal commit close). Without this the transferred C17 transform would freeze at
-        // its last hand frame instead of easing back to 0 as the window returns to its card.
+        // 交接出去的窗口，外侧 C17 transform 的 progress 回弹必须与内侧 geometry 同步收缩：
+        // 若 progress 用更快的 reset spring(400/1) 先回到 0，外侧 scale 会放大回 1（全屏），
+        // 而内侧 geometry 的 close spring(160/0.84) 还在收缩、frame 仍接近全屏，窗口 A 便以
+        // 全屏、无圆角裁剪、taskAlpha=1（所有控件显示）盖住 base scene —— 就是"透出上一次
+        // 退出页面、无背景遮罩、等当前页关闭才消失"。统一用 close spring，让外侧 scale 与
+        // 内侧 frame 一起缩回卡片，消除这个中间态。
         if (handingPredictive != null) {
             handingPredictive.progressJob = predictiveScope?.launch {
-                // stop() is suspend; read velocity after stopping so the rebound starts clean.
-                handingPredictive.progress.stop()
                 val reboundVelocity = handingPredictive.progress.velocity
+                handingPredictive.progress.stop()
                 handingPredictive.progress.animateTo(
                     targetValue = 0f,
                     initialVelocity = reboundVelocity,
-                    animationSpec = spring(
-                        dampingRatio = PREDICTIVE_RESET_DAMPING,
-                        stiffness = PREDICTIVE_RESET_STIFFNESS,
-                        visibilityThreshold = 0.0005f,
-                    ),
+                    animationSpec = specsFor(LaunchDirection.Closing).geometry,
                 )
             }
         }

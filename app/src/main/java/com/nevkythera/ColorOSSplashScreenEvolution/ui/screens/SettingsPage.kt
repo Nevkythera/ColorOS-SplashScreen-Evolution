@@ -1,0 +1,321 @@
+package com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.Nevkythera.ColorOSSplashScreenEvolution.R
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalThemeDepthSwitcher
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ChoiceWidget
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.OptionWidget
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeSwitcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 设定页 —— 承载「应用配置」与「配置管理」两组。
+ *
+ * 入口在关于页；作为独立二级页用 [BasePanelPage] 承载，主题切换仍走
+ * ThemeSwitchDepthHost 提供的景深过渡（最外层包裹整个导航宿主）。
+ * 语言索引在本页自持：LocaleManager.apply() 会重建 Activity，重建后由
+ * LocaleManager.current() 重新读回，这里只需记住索引供当前组合回显。
+ */
+@Composable
+fun SettingsPage(
+    config: CseConfig,
+    store: ConfigStore,
+    onConfigChange: (CseConfig) -> Unit,
+    onBackClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isCouiNow = config.uiTheme == CseConfig.UI_THEME_COUI
+    val themeDepthSwitcher = LocalThemeDepthSwitcher.current
+    // recreate 后首帧先隐藏、下一帧再展开，让「莫奈取色」开关有展开动画而不是瞬现。
+    var monetRevealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { monetRevealed = true }
+
+    var languageIndex by remember { mutableStateOf(LocaleManager.current(context)) }
+    val languageOptions = listOf(
+        stringResource(R.string.language_follow_system),
+        stringResource(R.string.language_zh_cn),
+        stringResource(R.string.language_en),
+    )
+
+    BasePanelPage(
+        title = stringResource(R.string.settings_page_title),
+        onBackClick = onBackClick,
+        onRestartClick = {},
+        isRestartAvailable = false,
+    ) {
+        // ---- 应用配置 ----
+        SplicedColumnGroup(
+            title = stringResource(R.string.group_app_config),
+            entries = buildList {
+                // 主题选择为 dropdown 卡片（ChoiceWidget 已按 COUI / M3E 原生分流）。
+                entry("ui_theme") {
+                    ChoiceWidget(
+                        iconRes = R.drawable.format_color_fill,
+                        title = stringResource(R.string.ui_theme),
+                        description = stringResource(R.string.feature_appearance_desc),
+                        selectedIndex = if (isCouiNow) 1 else 0,
+                        options = listOf("M3E", "COUI 17.0"),
+                        onSelect = { index ->
+                            val target = if (index == 1) {
+                                CseConfig.UI_THEME_COUI
+                            } else {
+                                CseConfig.UI_THEME_M3E
+                            }
+                            if (target != config.uiTheme) {
+                                val applyChange = {
+                                    store.setUiTheme(target)
+                                    onConfigChange(config.copy(uiTheme = target))
+                                    ThemeSwitcher.recreateAll(context)
+                                }
+                                val switcher = themeDepthSwitcher
+                                if (switcher != null) switcher.switch(applyChange) else applyChange()
+                            }
+                        }
+                    )
+                }
+                // 莫奈取色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
+                entry("coui_monet", visible = isCouiNow && monetRevealed) {
+                    SwitchWidget(
+                        iconRes = R.drawable.blur_on,
+                        title = stringResource(R.string.coui_monet),
+                        description = stringResource(R.string.coui_monet_desc),
+                        checked = config.couiMonet,
+                        onCheckedChange = { checked ->
+                            val applyChange = {
+                                store.setCouiMonet(checked)
+                                onConfigChange(config.copy(couiMonet = checked))
+                                ThemeSwitcher.recreateAll(context)
+                            }
+                            val switcher = themeDepthSwitcher
+                            if (switcher != null) switcher.switch(applyChange) else applyChange()
+                        }
+                    )
+                }
+                entry("show_launcher_icon") {
+                    SwitchWidget(
+                        iconRes = R.drawable.shortcut,
+                        title = stringResource(R.string.show_launcher_icon),
+                        checked = config.showLauncherIcon,
+                        onCheckedChange = { on ->
+                            if (LauncherIconController.setIconVisible(context, on, config.useBackupIcon)) {
+                                store.setShowLauncherIcon(on)
+                                onConfigChange(config.copy(showLauncherIcon = on))
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.switch_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    )
+                }
+                // 备用桌面图标（MD3 四叶草 + 中心 CSE）。
+                // 真正的桌面切换走 LauncherIconController.setBackupIcon（两个
+                // 互斥 activity-alias 的启用态）；此处仅持久化 UI 态供回显。
+                entry("use_backup_icon") {
+                    SwitchWidget(
+                        iconRes = R.drawable.tile,
+                        title = stringResource(R.string.use_backup_icon),
+                        checked = config.useBackupIcon,
+                        onCheckedChange = { on ->
+                            if (LauncherIconController.setBackupIcon(context, on)) {
+                                store.setUseBackupIcon(on)
+                                onConfigChange(config.copy(useBackupIcon = on))
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.switch_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    )
+                }
+                entry("detailed_log") {
+                    SwitchWidget(
+                        iconRes = R.drawable.log,
+                        title = stringResource(R.string.detailed_log),
+                        description = stringResource(R.string.detailed_log_desc),
+                        checked = config.detailedLog,
+                        onCheckedChange = {
+                            store.setDetailedLog(it)
+                            onConfigChange(config.copy(detailedLog = it))
+                        }
+                    )
+                }
+                entry("language") {
+                    // 顺序很重要 —— 先持久化，再重建。
+                    // LocaleManager.apply() 内部会 recreate()，新 Activity 起来时
+                    // 必须已经能读到新语言（由 persist 保证）。
+                    ChoiceWidget(
+                        iconRes = R.drawable.language,
+                        title = stringResource(R.string.language),
+                        description = stringResource(R.string.language_desc),
+                        selectedIndex = languageIndex,
+                        options = languageOptions,
+                        onSelect = { index ->
+                            if (index != languageIndex) {
+                                LocaleManager.persist(context, index)
+                                LocaleManager.apply(index)
+                                languageIndex = index
+                            }
+                        }
+                    )
+                }
+                if (context.resources.configuration.locales[0].language == "en") {
+                    entry("language_ai_note") {
+                        Text(
+                            text = stringResource(R.string.language_ai_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                        )
+                    }
+                }
+            }
+        )
+
+        SettingsConfigBackupGroup(store = store)
+    }
+}
+
+/** 配置管理（导出 / 导入）。 */
+@Composable
+private fun SettingsConfigBackupGroup(store: ConfigStore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ConfigBackup.MIME_TYPE),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = runCatching {
+                withContext(Dispatchers.IO) { ConfigBackup.exportToUri(context, uri) }
+            }.fold(
+                onSuccess = { context.getString(R.string.config_export_done, it.count) },
+                onFailure = {
+                    context.getString(
+                        R.string.config_backup_failed,
+                        it.localizedMessage.orEmpty(),
+                    )
+                },
+            )
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val before = store.read()
+            val result = runCatching {
+                withContext(Dispatchers.IO) { ConfigBackup.importFromUri(context, uri, store) }
+            }
+            result.fold(
+                onSuccess = { imported ->
+                    val after = store.read()
+                    if (after.showLauncherIcon != before.showLauncherIcon ||
+                        after.useBackupIcon != before.useBackupIcon
+                    ) {
+                        LauncherIconController.setBackupIcon(context, after.useBackupIcon)
+                        LauncherIconController.setIconVisible(
+                            context,
+                            after.showLauncherIcon,
+                            after.useBackupIcon,
+                        )
+                    }
+                    if (after.uiTheme != before.uiTheme || after.couiMonet != before.couiMonet) {
+                        ThemeSwitcher.recreateAll(context)
+                    }
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.config_import_done,
+                            imported.imported,
+                            imported.skipped,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onFailure = { error ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.config_backup_failed,
+                            error.localizedMessage.orEmpty(),
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+        }
+    }
+
+    SplicedColumnGroup(
+        title = stringResource(R.string.group_config_backup),
+        entries = buildList {
+            entry("config_export") {
+                OptionWidget(
+                    iconRes = R.drawable.ic_config_export,
+                    title = stringResource(R.string.config_export_title),
+                    description = stringResource(R.string.config_export_desc),
+                    onClick = { exportLauncher.launch("cse-config.json") }
+                )
+            }
+            entry("config_import") {
+                OptionWidget(
+                    iconRes = R.drawable.ic_config_import,
+                    title = stringResource(R.string.config_import_title),
+                    description = stringResource(R.string.config_import_desc),
+                    onClick = {
+                        importLauncher.launch(arrayOf(ConfigBackup.MIME_TYPE, "text/*"))
+                    }
+                )
+            }
+            entry("config_backup_excludes_note") {
+                Text(
+                    text = stringResource(R.string.config_backup_excludes_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                )
+            }
+        }
+    )
+}

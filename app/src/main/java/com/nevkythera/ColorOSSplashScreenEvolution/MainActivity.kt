@@ -42,6 +42,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.LauncherEnterAnimP
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.LauncherUnlockAnimPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MainScreen
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MiscPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SettingsPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SystemUIPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
@@ -230,6 +231,10 @@ private fun CseNavHost() {
                 PerAppBgScopePage(config, appState.store, appState.onConfigChange, { back() })
             }
             entry<Route.Update> { UpdateRoutePage(onBack = { back() }) }
+            entry<Route.Settings> {
+                val config = appState.config
+                SettingsPage(config, appState.store, appState.onConfigChange, { back() })
+            }
         }
     }
     val entries = rememberDecoratedNavEntries(

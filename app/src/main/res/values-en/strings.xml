@@ -38,6 +38,9 @@
     <string name="group_app_config">App configuration</string>
     <string name="group_module_function">Module features</string>
     <string name="group_about">About</string>
+    <!-- Settings page (entry from About tab) -->
+    <string name="settings_page_title">Settings</string>
+    <string name="settings_page_desc">App configuration and config management</string>
     <string name="group_author">Author</string>
     <string name="group_predecessors">Credits</string>
     <string name="group_device_info">Device information</string>

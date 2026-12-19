@@ -45,6 +45,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Update : Route
 
+    /** 设定页：应用配置（主题/图标/语言/日志）与配置管理（导入导出）。 */
+    @Serializable
+    data object Settings : Route
+
     /** 锁屏进入桌面动画。 */
     @Serializable
     data object LauncherUnlock : Route

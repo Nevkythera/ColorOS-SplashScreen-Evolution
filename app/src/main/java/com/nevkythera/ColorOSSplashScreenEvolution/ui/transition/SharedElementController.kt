@@ -568,6 +568,10 @@ class SharedElementController {
         val motion = PredictiveBackMotion()
         suppressTransition = true
         predictiveBackMotion = motion
+        // predictive 返回一开始就撤掉替身卡片的 backdrop 注入：手势会让窗口缩小，
+        // 若 opening 残留的 lambda 继续存在，收缩态顶栏会采样到那张退出页快照。
+        // 由 leash 每次组合做「注入或清空」是主修复，这里在状态转换点再即时清一次。
+        leashPlateBackdropDraw = null
         detailPushed = false // route is popped below; a commit must not pop it again
         onPop()
         return motion

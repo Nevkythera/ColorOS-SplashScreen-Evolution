@@ -1,12 +1,20 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.toIntSize
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SOURCE_BLUR_DP
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
@@ -84,6 +92,60 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
  */
 
 /**
+ * 共享元素转场期间 base scene 的下沉模糊进度。
+ *
+ * COUI 稳定 chrome（顶栏 / 悬浮底栏）**不做整体像素模糊**——那会把含控件的层栅格化成位图，
+ * 展开态顶栏标题/按钮会变灰（对齐 ONextBox 的 chrome 层）。改为让 chrome 材质的 backdrop
+ * **采样源**带上下沉模糊：屏幕显示层仍由 layerBackdrop 节点独立绘制，控件始终清晰。
+ *
+ * 由 Activity 根 CseNavHost 提供 `{ controller.workspaceBlurProgress() }`；默认 0 时
+ * [rememberWorkspaceAwareBackdrop] 完全退化为原始 backdrop，零副作用。
+ */
+val LocalWorkspaceBlurProgress = compositionLocalOf<() -> Float> { { 0f } }
+
+/**
+ * 创建一个 backdrop：其**采样层**在转场期间带下沉模糊，屏幕显示层保持清晰。
+ *
+ * coui-blur 的自定义 onDraw 会把子树画两次——一次由 layerBackdrop 节点画到屏幕，一次录进
+ * backdrop.graphicsLayer 供材质采样。这里只对后者施加 blur：先把内容录进 [sampleLayer]，
+ * 再带 [RenderEffect] 画进采样层。屏幕那份不经过 onDraw，因此顶栏/底栏控件不被栅格化。
+ *
+ * 同时保留替身卡片注入（[LocalLeashPlateBackdrop]）：静止时 lambda 为空绘制，零副作用。
+ */
+@Composable
+private fun rememberWorkspaceAwareBackdrop(
+    surfaceColor: Color,
+    workspaceBlurProgress: () -> Float,
+): Backdrop? {
+    if (!isRuntimeShaderSupported()) return null
+    val plateBackdrop = LocalLeashPlateBackdrop.current
+    val density = LocalDensity.current
+    val sampleLayer = rememberGraphicsLayer()
+    return rememberLayerBackdrop {
+        drawRect(surfaceColor)
+        if (plateBackdrop != null) plateBackdrop()
+        // 只在转场下沉期间给「采样层」加模糊。读取的是 Animatable-backed 进度，绘制阶段
+        // 读 State 会自动订阅失效，动画每帧都能重录。
+        val progress = workspaceBlurProgress().coerceIn(0f, 1f)
+        if (progress > 0f) {
+            val contentScope = this
+            val radiusPx = SOURCE_BLUR_DP * progress * density.density
+            // 先把内容录进独立层，再给该层设置模糊 RenderEffect 并绘制到 backdrop 采样层。
+            // drawLayer 的 renderEffect 参数在本项目 Compose 版本不可用，改在 layer 上设置。
+            sampleLayer.record(size.toIntSize()) { contentScope.drawContent() }
+            sampleLayer.renderEffect = AndroidRenderEffect.createBlurEffect(
+                radiusPx,
+                radiusPx,
+                Shader.TileMode.CLAMP,
+            ).asComposeRenderEffect()
+            drawLayer(sampleLayer)
+        } else {
+            drawContent()
+        }
+    }
+}
+
+/**
  * 创建一页的 COUI backdrop（记录端）。
  *
  * 内部先垫一层不透明 [surfaceColor] 再录内容：采样到空白区时 runtime shader 的混合
@@ -93,18 +155,10 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
  * @return 设备不支持 runtime shader（Android < 13）时返回 null。
  */
 @Composable
-fun rememberCouiPageBackdrop(surfaceColor: Color): Backdrop? {
-    if (!isRuntimeShaderSupported()) return null
-    // ONextBox `rememberChromeBlurBackdrop(backgroundLayer)` parity：把当前共享元素替身卡片
-    // 注入每一页 backdrop 的 drawContent() 之前，让顶栏磨砂（采样 backdrop）也模糊到飞行卡片。
-    // 静止时 plateBackdrop 为 null（controller.leashPlateBackdropDraw 未发布），完全无副作用。
-    val plateBackdrop = LocalLeashPlateBackdrop.current
-    return rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        if (plateBackdrop != null) plateBackdrop()
-        drawContent()
-    }
-}
+fun rememberCouiPageBackdrop(
+    surfaceColor: Color,
+    workspaceBlurProgress: () -> Float = LocalWorkspaceBlurProgress.current,
+): Backdrop? = rememberWorkspaceAwareBackdrop(surfaceColor, workspaceBlurProgress)
 
 /**
  * ONextBox `rememberChromeBlurBackdrop(backgroundLayer)` parity：一个额外的绘制回调，在每次
@@ -119,20 +173,17 @@ fun rememberCouiPageBackdrop(surfaceColor: Color): Backdrop? {
 val LocalLeashPlateBackdrop = staticCompositionLocalOf<(DrawScope.() -> Unit)?> { null }
 
 /**
- * NevaX `rememberPageBackdrop()` parity：以 COUI 主题色为底、注入替身卡片层的页面 backdrop。
- * 供需要“主题底色 + plate 注入”语义的调用点使用（Activity 根层的 rootBackdrop）。
+ * NevaX `rememberPageBackdrop()` parity：以页面同款底色为底、注入替身卡片层的页面 backdrop。
+ * 供需要“页面底色 + plate 注入”语义的调用点使用（Activity 根层的 rootBackdrop）。
+ *
+ * @param surfaceColor backdrop 采样空白区的底色，默认沿用 COUI 主题色。Activity 根层传入
+ *   与页面同款的 surfaceContainer，使 Monet / 主题色取色时材质采样底不再残留中性色。
  */
 @Composable
-fun rememberPageBackdrop(): Backdrop? {
-    if (!isRuntimeShaderSupported()) return null
-    val background = COUITheme.colorScheme.backgroundWithCard
-    val plateBackdrop = LocalLeashPlateBackdrop.current
-    return rememberLayerBackdrop {
-        drawRect(background)
-        if (plateBackdrop != null) plateBackdrop()
-        drawContent()
-    }
-}
+fun rememberPageBackdrop(
+    surfaceColor: Color = COUITheme.colorScheme.backgroundWithCard,
+    workspaceBlurProgress: () -> Float = LocalWorkspaceBlurProgress.current,
+): Backdrop? = rememberWorkspaceAwareBackdrop(surfaceColor, workspaceBlurProgress)
 
 /**
  * 把 COUI 的 [MaterialBackdropSpec] 直接映射成 coui-blur 的 [ViewBlurStyle]。

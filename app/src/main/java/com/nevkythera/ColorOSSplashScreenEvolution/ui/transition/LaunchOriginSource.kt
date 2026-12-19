@@ -29,6 +29,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.component.LocalSegmentedItemBottomRadius
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.m3e.component.LocalSegmentedItemTopRadius
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalAppUiStyle
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 
@@ -41,7 +45,8 @@ import kotlinx.coroutines.launch
  * card during the transition and lets a later scroll update the return origin — ONextBox's
  * `hiddenSourceModes` + `onLaunchOriginChanged` equivalent.
  */
-val LocalLaunchOriginReporter = compositionLocalOf<(String, Rect, Rect) -> Unit> { { _, _, _ -> } }
+/** 上报按下卡片的矩形 + 真实快照圆角（top/bottom dp）。圆角供替身卡片起飞时匹配源卡片形状。 */
+val LocalLaunchOriginReporter = compositionLocalOf<(String, Rect, Rect, Float, Float) -> Unit> { { _, _, _, _, _ -> } }
 
 /** Continuous rect reporting for the currently-transitioning source card (scroll follow). */
 val LocalLaunchSourceTracker = compositionLocalOf<(String, Rect, Rect) -> Unit> { { _, _, _ -> } }
@@ -116,7 +121,14 @@ fun Modifier.trackLaunchOrigin(outRect: () -> androidx.compose.runtime.MutableSt
  * Build the origin passed to the controller from a measured rect and the live press scale.
  * `hitRect` is the full clickable area; [rect] is the icon/visual core inset from it.
  */
-fun launchOriginFrom(rect: Rect, hitRect: Rect, pressScale: Float, gridPosition: Offset = Offset.Zero): LaunchOrigin {
+fun launchOriginFrom(
+    rect: Rect,
+    hitRect: Rect,
+    pressScale: Float,
+    gridPosition: Offset = Offset.Zero,
+    cardTopCornerDp: Float = CARD_CORNER_DP,
+    cardBottomCornerDp: Float = CARD_CORNER_DP,
+): LaunchOrigin {
     val bounded = pressScale.coerceIn(0.85f, 1f)
     val width = rect.width * bounded
     val height = rect.height * bounded
@@ -136,6 +148,8 @@ fun launchOriginFrom(rect: Rect, hitRect: Rect, pressScale: Float, gridPosition:
         pressScale = bounded,
         gridLeft = gridPosition.x,
         gridTop = gridPosition.y,
+        cardTopCornerDp = cardTopCornerDp,
+        cardBottomCornerDp = cardBottomCornerDp,
     )
 }
 
@@ -215,6 +229,19 @@ fun Modifier.reportCardClick(
     val reporter = LocalLaunchOriginReporter.current
     val tracker = LocalLaunchSourceTracker.current
     val snapshotReporter = LocalLaunchSnapshotReporter.current
+    // 动态采集源卡片真实圆角：M3E 卡片组是非对称圆角（首/尾 16dp、中间 5dp），由
+    // SegmentedColumn 通过 LocalSegmentedItemTopRadius/BottomRadius 下发；COUI 卡片是
+    // 统一 24dp（CARD_CORNER_DP），且不在 SegmentedColumn 作用域内（读到的是默认 16dp），
+    // 故按主题分流，COUI 一律用 COUI 卡片圆角。这样替身卡片起飞时与源卡片形状一致。
+    val cardTopCornerDp: Float
+    val cardBottomCornerDp: Float
+    if (LocalAppUiStyle.current == AppUiStyle.M3E) {
+        cardTopCornerDp = LocalSegmentedItemTopRadius.current.value
+        cardBottomCornerDp = LocalSegmentedItemBottomRadius.current.value
+    } else {
+        cardTopCornerDp = CARD_CORNER_DP
+        cardBottomCornerDp = CARD_CORNER_DP
+    }
     val isHidden = LocalSourceCardHidden.current(key)
     val controller = LocalSharedController.current
     // Launch cards use a press-only highlight (highlight while held, no release pulse) instead of
@@ -285,7 +312,7 @@ fun Modifier.reportCardClick(
             SharedAnimLog.Category.INTERACTION,
         )
         if (bounds.width > 0f && bounds.height > 0f) {
-            reporter(key, visualRectProvider(bounds), bounds)
+            reporter(key, visualRectProvider(bounds), bounds, cardTopCornerDp, cardBottomCornerDp)
         }
         onClick()
     }

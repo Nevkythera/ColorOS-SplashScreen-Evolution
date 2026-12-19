@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -122,24 +123,41 @@ fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
                 .background(baseColor)
         ) {
             // 中间层：内容缩放 + 模糊。绘制层变换，不改测量与命中区域。
+            //
+            // 缩放与模糊必须拆成两个独立的 graphicsLayer，并显式锁定缩放中心：
+            //  1. scale 层只做 scaleX/scaleY，transformOrigin 固定为 TransformOrigin.Center。
+            //     共享转场接入后，content() 内部多了常驻 chrome 层与 leash 窗口层，它们各自
+            //     带 graphicsLayer；若把 scale 和 renderEffect 塞进同一层，blur 的 CLAMP 边界
+            //     会改变该层有效绘制区，使默认 Center 的 pivot 相对内容漂移 —— 表现为下沉时
+            //     「缩放中心不正确」（内容偏向一侧缩小而非以屏幕中心为轴）。显式 Center +
+            //     独立层可让轴心稳定在内容正中，与共享转场其它层的 transformOrigin 口径一致。
+            //  2. blur 单独一层，只负责 RenderEffect，不参与任何几何变换。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            renderEffect = if (blurPx >= 0.5f) {
-                                android.graphics.RenderEffect
-                                    .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-                                    .asComposeRenderEffect()
-                            } else {
-                                null
-                            }
-                        }
+                        transformOrigin = TransformOrigin.Center
                     }
             ) {
-                content()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                renderEffect = if (blurPx >= 0.5f) {
+                                    android.graphics.RenderEffect
+                                        .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                                        .asComposeRenderEffect()
+                                } else {
+                                    null
+                                }
+                            }
+                        }
+                ) {
+                    content()
+                }
             }
 
             // 最上层：scrim 压暗遮罩，覆盖全屏（含两侧露出的底色）。

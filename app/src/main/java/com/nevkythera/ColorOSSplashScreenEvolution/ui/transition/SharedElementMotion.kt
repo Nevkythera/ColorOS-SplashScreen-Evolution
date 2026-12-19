@@ -119,6 +119,13 @@ data class LaunchOrigin(
     val pressScale: Float = 1f,
     val gridLeft: Float = 0f,
     val gridTop: Float = 0f,
+    /**
+     * 源卡片快照的真实圆角（dp），按下时动态采集，供替身卡片起飞时匹配源卡片形状。
+     * COUI 卡片统一 [CARD_CORNER_DP]；M3E 卡片组是非对称圆角（首/尾 16dp、中间 5dp），
+     * 由 SegmentedColumn 下发的 top/bottom 半径分别写入。默认保持 COUI 口径，兼容未采集的调用点。
+     */
+    val cardTopCornerDp: Float = CARD_CORNER_DP,
+    val cardBottomCornerDp: Float = CARD_CORNER_DP,
 ) {
     val centerX: Float get() = left + width / 2f
     val centerY: Float get() = top + height / 2f
@@ -165,7 +172,8 @@ internal data class WindowFrame(
     val top: Float,
     val width: Float,
     val height: Float,
-    val cornerDp: Float,
+    val topCornerDp: Float,
+    val bottomCornerDp: Float,
     val taskAlpha: Float,
 )
 
@@ -256,7 +264,11 @@ internal fun windowFrame(
         top = animatedTop,
         width = animatedWidth,
         height = (animatedWidth * animatedAspect).coerceAtLeast(1f),
-        cornerDp = lerp(CARD_CORNER_DP, WINDOW_CORNER_DP, radiusProgress.coerceIn(0f, 1f)),
+        // 替身卡片起飞圆角取源卡片的真实快照圆角（动态采集），不再是写死的 COUI 24dp。
+        // M3E 卡片组是非对称圆角（首/尾 16dp、中间 5dp），top/bottom 分开插值；展开到
+        // 全屏窗口时统一收敛到 WINDOW_CORNER_DP，与 COUI 语义一致。
+        topCornerDp = lerp(origin.cardTopCornerDp, WINDOW_CORNER_DP, radiusProgress.coerceIn(0f, 1f)),
+        bottomCornerDp = lerp(origin.cardBottomCornerDp, WINDOW_CORNER_DP, radiusProgress.coerceIn(0f, 1f)),
         taskAlpha = taskSurfaceAlpha(alphaDirection, geometryProgress),
     )
 }

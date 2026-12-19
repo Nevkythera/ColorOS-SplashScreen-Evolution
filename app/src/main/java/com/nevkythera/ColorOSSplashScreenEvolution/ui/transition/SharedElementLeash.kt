@@ -228,33 +228,27 @@ internal fun SharedElementWindowLayer(
         // then paints over the exact same frame rect, giving a seamless card -> page fade-in.
         // Icon surface ONLY — mounted BELOW the stable chrome, so a shrinking card on the way back
         // passes UNDER the nav bar / top bar instead of covering them (ONextBox Icon surface).
-        if (surface == SharedWindowSurface.Icon && frame.taskAlpha < 1f) {
-            // Read the snapshot in composition so a newly captured bitmap subscribes this layer.
-            // Outgoing windows carry their OWN card snapshot; the foreground reads the controller's.
-            val snapshot = anim?.snapshot ?: controller.activeSnapshot
-            // frame geometry is already in window PIXELS (it comes from boundsInWindow), so it
-            // must NOT be multiplied by density again — ONextBox's `rect.width.toDp().roundToPx()`
-            // is a px→dp→px round-trip that lands back on the same pixel value. Multiplying here
-            // inflated every plate ~density× and constrainWidth clamped it to full-screen width,
-            // which is why the card stretched and never landed at its real size.
-            // Preserve the snapshot's own aspect ratio so the plate scales uniformly instead of
-            // being rubber-stretched onto the morphing frame's changing aspect ratio.
-            val sourceAspect = remember(snapshot) {
-                if (snapshot != null && snapshot.height > 0) {
+        // 收缩态顶栏透出替身卡片 bug 的真正根因：leashPlateBackdropDraw 是普通字段，
+        // 只有 foreground 的 opening 阶段注入，其余阶段（closing / predictive / detail 停留）
+        // 从不主动清空。fd7e536 只加了 direction 判断，但 lambda 仍嵌在 `taskAlpha < 1f`
+        // 块内——predictive /commit 阶段 taskAlpha 变化会重组，却因不在 opening 而不注入，
+        // 于是 opening 残留的那张接近全屏的退出页快照继续被收缩态顶栏 backdrop 采样，
+        // 表现为「顶栏背景后面显示替身卡片、定在屏幕最顶上、与替身卡片同时销毁」。
+        // 修复：由唯一的 foreground Icon surface 在**每次组合**都明确「注入或清空」——
+        // 只有 opening 且非 predictive、plate 可见时才注入；其余一切状态立刻置空。
+        // outgoing 窗口完全不碰这个字段，避免误清 foreground 的激活注入。
+        if (surface == SharedWindowSurface.Icon && !isOutgoing) {
+            val snapshotNow = anim?.snapshot ?: controller.activeSnapshot
+            val shouldInjectPlate = backMotion == null &&
+                direction == LaunchDirection.Opening &&
+                snapshotNow != null && frame.taskAlpha < 1f
+            if (shouldInjectPlate) {
+                val snapshot = snapshotNow
+                // Preserve the snapshot's own aspect ratio so the plate scales uniformly instead of
+                // being rubber-stretched onto the morphing frame's changing aspect ratio.
+                val sourceAspect = if (snapshot.height > 0) {
                     snapshot.width.toFloat() / snapshot.height.toFloat()
                 } else 0f
-            }
-            // ONextBox 权威实现从不把飞行 plate 注入页面 backdrop：它的顶栏磨砂靠 native
-            // window blur 采样整窗，飞行卡片在 chrome 之下被自然模糊。CSE 用 coui-blur 的
-            // 页面 backdrop 采样，才需要手动注入 —— 但只能用于 OPENING（卡片从顶栏下方长大，
-            // 需要被磨砂模糊）。
-            // 收缩态顶栏透出替身卡片 bug：closing / predictive 返回上一级时，窗口是缩小的
-            // 替身，若仍注入，收缩态顶栏（glowAlpha=1）采样 backdrop 会把这张接近全屏的
-            // 退出页快照画进顶栏背景 —— 表现为「顶栏背景后面显示替身卡片、定在屏幕最顶上、
-            // 与替身卡片同时销毁」。对齐 ONextBox：这些阶段一律不注入，并清掉 opening 残留。
-            val injectPlateBackdrop = !isOutgoing && backMotion == null &&
-                direction == LaunchDirection.Opening && snapshot != null
-            if (injectPlateBackdrop) {
                 controller.leashPlateBackdropDraw = {
                     val f = frame
                     val pw = f.width.roundToInt().coerceAtLeast(1)
@@ -271,6 +265,27 @@ internal fun SharedElementWindowLayer(
                         dstSize = IntSize(pw, ph),
                     )
                 }
+            } else {
+                // 非注入阶段立刻清空，杜绝任何 opening 残留被后续收缩态顶栏采样。
+                controller.leashPlateBackdropDraw = null
+            }
+        }
+
+        if (surface == SharedWindowSurface.Icon && frame.taskAlpha < 1f) {
+            // Read the snapshot in composition so a newly captured bitmap subscribes this layer.
+            // Outgoing windows carry their OWN card snapshot; the foreground reads the controller's.
+            val snapshot = anim?.snapshot ?: controller.activeSnapshot
+            // frame geometry is already in window PIXELS (it comes from boundsInWindow), so it
+            // must NOT be multiplied by density again — ONextBox's `rect.width.toDp().roundToPx()`
+            // is a px→dp→px round-trip that lands back on the same pixel value. Multiplying here
+            // inflated every plate ~density× and constrainWidth clamped it to full-screen width,
+            // which is why the card stretched and never landed at its real size.
+            // Preserve the snapshot's own aspect ratio so the plate scales uniformly instead of
+            // being rubber-stretched onto the morphing frame's changing aspect ratio.
+            val sourceAspect = remember(snapshot) {
+                if (snapshot != null && snapshot.height > 0) {
+                    snapshot.width.toFloat() / snapshot.height.toFloat()
+                } else 0f
             }
             // PLATE SIZE DIAGNOSTIC: if the captured bitmap was clipped by LazyColumn to only the
             // visible strip (e.g. 366x208), sourceAspect ~1.76 and frame.width/sourceAspect ~208 —
@@ -329,7 +344,15 @@ internal fun SharedElementWindowLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(frame.cornerDp.dp))
+                        // 非对称圆角：M3E 卡片组首/尾大圆角、中间小圆角，起飞时严格匹配源卡片形状。
+                        .clip(
+                            RoundedCornerShape(
+                                frame.topCornerDp.dp,
+                                frame.topCornerDp.dp,
+                                frame.bottomCornerDp.dp,
+                                frame.bottomCornerDp.dp,
+                            )
+                        )
                         .background(COUITheme.colorScheme.surface)
                         .background(COUITheme.colorScheme.cardBackground),
                 ) {
@@ -384,7 +407,13 @@ internal fun SharedElementWindowLayer(
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
                 .graphicsLayer {
-                    shape = RoundedCornerShape(frame.cornerDp.dp)
+                    // 非对称圆角，与 Icon plate 同口径：M3E 卡片组首尾大圆角、中间小圆角。
+                    shape = RoundedCornerShape(
+                        frame.topCornerDp.dp,
+                        frame.topCornerDp.dp,
+                        frame.bottomCornerDp.dp,
+                        frame.bottomCornerDp.dp,
+                    )
                     clip = true
                 }
                 // ONextBox C17FeatureWindowLayer (FeatureWindowMotion.kt:496-503): while CLOSING,

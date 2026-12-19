@@ -16,6 +16,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +65,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SystemUIPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.kit.HomeTopBarProjection
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalLeashPlateBackdrop
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.LocalWorkspaceBlurProgress
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.rememberPageBackdrop
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.C17StableChromeSceneLayer
@@ -87,7 +89,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.reportViewport
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseHomeChromeLayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.rememberNavBarAutoHideState
 import dev.chrisbanes.haze.rememberHazeState
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import androidx.navigation3.ui.NavDisplayTransitionEffects
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestartPromptState
@@ -223,7 +224,14 @@ private fun CseNavHost() {
     // route visibility 滑入滑出，而不是挂在会被覆盖的页面层。
     val pagerState = rememberPagerState(initialPage = 0) { 3 }
     val navBarAutoHide = rememberNavBarAutoHideState()
-    val rootBackdrop = rememberPageBackdrop()
+    // 根层背景与 Activity 页面（LargeTitlePage / MainScreen）统一到同一取色口径：
+    // COUI 下 surfaceContainer 经 couiBridgedColorScheme 桥接到 backgroundWithCard，
+    // COUI蓝仍是原中性色、视觉不变；M3E / Monet 主题色下取动态色板色，
+    // 于是 Monet 取色（跟随系统或彩色预设）时外围背景随页面一起变色。
+    val rootSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    // rootBackdrop 在 provider 作用域外创建，显式传入 blur 进度：leash 期间让 nav/top chrome
+    // 的材质采样层看到下沉模糊后的 base scene，而 chrome 控件本身保持清晰（不整体栅格化）。
+    val rootBackdrop = rememberPageBackdrop(rootSurfaceColor) { controller.workspaceBlurProgress() }
     val navHazeState = rememberHazeState()
     val topBarTouchCaptured = remember { mutableStateOf(false) }
     val topBarProjection = remember { HomeTopBarProjection() }
@@ -261,8 +269,12 @@ private fun CseNavHost() {
         controller.pendingSourceKey = null
         controller.pendingSnapshot = null
         val fromHome = backStack.lastOrNull() == Route.Home
-        // 首页卡片 → 一级配置页：共享元素展开。leashActive 时点别的卡片走并行换窗（A→B）。
-        if ((fromHome || controller.leashActive) && route !is Route.Home && origin != null &&
+        // 只有从 Home 卡片触发才进入共享元素世界：首次展开、A→B 并行换窗、predictive 期间换窗
+        // 都发生在 Home 仍是栈顶时（动画未 push / predictive 已 pop），此时 fromHome 必为 true。
+        // 第2级页内卡片开第3级时栈顶是第2级路由，必须对齐 ONextBox openFeatureSubPage 的嵌套页
+        // 语义 —— park leash + NavDisplay push 保留父页面；若误走 launch→handoffAndOpen，其
+        // detailPushed 分支会 onPop() 弹掉第2级，返回就直接回到第1面。
+        if (fromHome && route !is Route.Home && origin != null &&
             controller.launch(route, origin, sourceKey, snapshot)) return
         // 普通导航（如二级页里再开子页）离开共享元素世界，先收起 leash。
         if (controller.leashActive) controller.park()
@@ -367,9 +379,13 @@ private fun CseNavHost() {
         LocalAppState provides appState,
         LocalNavActions provides navActions,
         // 卡片按下：冻结 origin + sourceKey；返回落点：跟随滚动持续上报最新 rect。
-        LocalLaunchOriginReporter provides { key, visual, hit ->
+        LocalLaunchOriginReporter provides { key, visual, hit, topCornerDp, bottomCornerDp ->
             if (visual.width > 0f && visual.height > 0f) {
-                controller.pendingOrigin = launchOriginFrom(visual, hit, 1f)
+                controller.pendingOrigin = launchOriginFrom(
+                    visual, hit, 1f,
+                    cardTopCornerDp = topCornerDp,
+                    cardBottomCornerDp = bottomCornerDp,
+                )
                 controller.pendingSourceKey = key
             }
         },
@@ -390,6 +406,9 @@ private fun CseNavHost() {
         LocalSharedController provides controller,
         // 把飞行替身卡片注入每一页 backdrop：静止时 lambda 为 null，零副作用。
         LocalLeashPlateBackdrop provides { controller.leashPlateBackdropDraw?.invoke(this) },
+        // leash 期间把 base scene 的下沉模糊进度传给每页 backdrop 的采样层，
+        // 使顶栏玻璃（couiTopBackdrop）也采样到模糊后的内容，控件本身保持清晰。
+        LocalWorkspaceBlurProgress provides { controller.workspaceBlurProgress() },
     ) {
         // leash 动画期间的三键/硬件返回：走同一条 C17 关闭路径。静止时由下方
         // PredictiveBackHandler 的无进度分支处理三键返回，两者配对、不重复。
@@ -423,10 +442,11 @@ private fun CseNavHost() {
 
         // 未变换的宿主层测量 viewport 并承载页面底色；leash 的卡片矩形插值都相对它。
         // 根层背景必须是实色：base scene 下沉/模糊后露出的边缘不能被壁纸或黑色透出。
+        // 取色与 Activity 页面同款（surfaceContainer）：Monet / 主题色下外围背景同步变色。
         Box(
             Modifier
                 .fillMaxSize()
-                .background(COUITheme.colorScheme.backgroundWithCard)
+                .background(rootSurfaceColor)
                 .reportViewport { controller.viewport = it },
         ) {
             RootNavDisplay(

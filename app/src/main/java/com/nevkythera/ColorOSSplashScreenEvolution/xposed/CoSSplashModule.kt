@@ -74,7 +74,7 @@ class CoSSplashModule : XposedModule() {
          * 构建指纹。日志里必须能区分到底加载的是哪个构建——
          * 每次递增 versionCode 时同步改这里。
          */
-        const val BUILD_CODE = 554
+        const val BUILD_CODE = 555
 
         /**
          * 解锁淡出时序。密码盘先 requestUnlockFade（260ms 纯 alpha 淡出），

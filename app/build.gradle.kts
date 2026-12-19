@@ -16,8 +16,8 @@ android {
         applicationId = "com.Nevkythera.ColorOSSplashScreenEvolution"
         minSdk = 36
         targetSdk = 37
-        versionCode = 554
-        versionName = "2.3.1"
+        versionCode = 555
+        versionName = "2.3.2"
 
         // 仅打包 arm64-v8a 原生库
         ndk {

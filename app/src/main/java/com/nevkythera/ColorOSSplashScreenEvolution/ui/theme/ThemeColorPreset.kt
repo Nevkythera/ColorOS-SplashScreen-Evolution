@@ -43,10 +43,34 @@ enum class ThemeColorPreset(
         /** 当前设备支持的预设（"跟随系统"在 A12 以下被过滤）。 */
         fun available(): List<ThemeColorPreset> = entries.filter { Build.VERSION.SDK_INT >= it.minSdk }
 
-        /** 解析持久化的索引：预设在当前设备不可用时回退到 [CouiBlue]。 */
-        fun resolve(index: Int): ThemeColorPreset {
+        /**
+         * M3E 下可选的预设：[CouiBlue] 是 COUI 官方固定色族，在 M3E 里没有意义，隐藏。
+         * 其余彩色预设（seed 莫奈）与 [FollowSystem] 都可用于 M3E。
+         */
+        fun availableForM3e(): List<ThemeColorPreset> = available().filter { it != CouiBlue }
+
+        /**
+         * 解析持久化的索引（COUI 口径）。预设在当前设备不可用时回退到 [CouiBlue]。
+         * 启动引导页的取色选择器只在 COUI 下展开，沿用此口径。
+         */
+        fun resolve(index: Int): ThemeColorPreset = resolve(index, isCoui = true)
+
+        /**
+         * 按当前 UI 主题解析**生效**的预设。
+         *
+         * - COUI：直接按持久化值；
+         * - M3E：[CouiBlue] 是 COUI 专属，用户从 COUI 切过来时**临时**按 [FollowSystem]
+         *   取色（M3E 原生就是系统强调色），持久化值保持不动，切回 COUI 仍是 COUI蓝；
+         *   一旦用户在 M3E 下显式选了别的配色，持久化值被改写，此后两个主题都跟随它。
+         *
+         * 低版本（A12 以下）下 [FollowSystem] 不可用，M3E 回退到 [MonetBlue]（seed 莫奈）。
+         */
+        fun resolve(index: Int, isCoui: Boolean): ThemeColorPreset {
             val preset = fromIndex(index)
-            return if (Build.VERSION.SDK_INT >= preset.minSdk) preset else CouiBlue
+            if (Build.VERSION.SDK_INT < preset.minSdk) {
+                return if (isCoui) CouiBlue else MonetBlue
+            }
+            return if (!isCoui && preset == CouiBlue) FollowSystem else preset
         }
 
         /** 把旧版莫奈布尔开关映射到预设：开=跟随系统、关=COUI蓝。 */

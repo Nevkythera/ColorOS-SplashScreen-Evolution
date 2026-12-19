@@ -369,7 +369,7 @@
     <string name="coui_monet">Enable Monet colors</string>
     <string name="coui_monet_desc">Dynamic colors from wallpaper, COUI theme only</string>
     <string name="theme_color_preset">Theme color</string>
-    <string name="theme_color_preset_desc">Pick a COUI palette; Follow system uses wallpaper colors</string>
+    <string name="theme_color_preset_desc">Pick a theme palette; Follow system uses wallpaper colors</string>
     <string name="theme_preset_follow_system_mark">SYS</string>
 
     <!-- GitHub stable update check -->

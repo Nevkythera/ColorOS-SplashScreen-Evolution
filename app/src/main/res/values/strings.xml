@@ -366,7 +366,7 @@
     <string name="coui_monet">启用莫奈取色</string>
     <string name="coui_monet_desc">从壁纸动态取色，仅在 COUI 主题下生效</string>
     <string name="theme_color_preset">主题色</string>
-    <string name="theme_color_preset_desc">选择 COUI 主题配色，跟随系统取壁纸色</string>
+    <string name="theme_color_preset_desc">选择主题配色，跟随系统取壁纸色</string>
     <string name="theme_preset_follow_system_mark">系</string>
 
     <!-- GitHub 正式版更新检测 -->

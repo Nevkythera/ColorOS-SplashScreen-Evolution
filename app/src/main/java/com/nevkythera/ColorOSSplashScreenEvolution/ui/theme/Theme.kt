@@ -137,7 +137,9 @@ fun AppTheme(
     val store = remember { ConfigStore(context) }
     val cfg = store.read()
     val isCoui = forceCoui || cfg.uiTheme == CseConfig.UI_THEME_COUI
-    val preset = ThemeColorPreset.resolve(cfg.themeColorPreset)
+    // 按主题解析生效预设：M3E 下 COUI 专属的 COUI蓝临时视为「跟随系统」，
+    // 持久化值不动，切回 COUI 仍恢复用户原来的选择。
+    val preset = ThemeColorPreset.resolve(cfg.themeColorPreset, isCoui)
     val useMonet = isCoui && preset.isMonet
     // 系统莫奈色始终计算一套，供 Hero / 卡片图标直取（与 COUI 预设解耦）。
     val systemMonet = rememberSystemMonetColorScheme(darkTheme)
@@ -169,9 +171,13 @@ fun AppTheme(
                 couiBridgedColorScheme()
             } else {
                 if (dynamicColor) {
-                    remember(darkTheme) {
+                    // M3E 也跟随预设：彩色预设用各自的 seed 生成整套 M3E 色板；
+                    // 「跟随系统」（含 COUI蓝切过来的临时映射）用系统强调色。
+                    val m3eKeyColor = preset.seedHex?.let { Color(it) }
+                        ?: Color(context.getColor(R.color.system_accent1_500))
+                    remember(darkTheme, m3eKeyColor) {
                         dynamicColorScheme(
-                            keyColor = Color(context.getColor(R.color.system_accent1_500)),
+                            keyColor = m3eKeyColor,
                             isDark = darkTheme,
                             style = PaletteStyle.TonalSpot,
                             contrastLevel = 0.0,
@@ -247,8 +253,6 @@ fun AppTheme(
     }
 }
 }
-
-/**
 
 /**
  * COUI 17 [COUITheme.colorScheme] → Material3 [ColorScheme] 桥接。

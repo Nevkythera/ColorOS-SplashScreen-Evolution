@@ -1277,7 +1277,6 @@ private fun AppearancePage(
                                     .padding(3.dp)
                                     .clip(CircleShape)
                                     .background(swatch)
-                                    .couiPressScale()
                                     .clickable { onThemeColorPresetChange(preset.ordinal) },
                                 contentAlignment = Alignment.Center,
                             ) {

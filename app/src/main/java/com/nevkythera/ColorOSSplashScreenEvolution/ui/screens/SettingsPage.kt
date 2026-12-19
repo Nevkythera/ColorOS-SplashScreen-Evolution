@@ -58,9 +58,15 @@ fun SettingsPage(
     // recreate 后首帧先隐藏、下一帧再展开，让主题色下拉有展开动画而不是瞬现。
     var monetRevealed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { monetRevealed = true }
-    // "跟随系统"在 A12 以下被过滤；可见索引与 ordinal 分离持久化。
-    val availablePresets = ThemeColorPreset.available()
-    val currentPreset = ThemeColorPreset.resolve(config.themeColorPreset)
+    // "跟随系统"在 A12 以下被过滤；M3E 下再隐藏 COUI 专属的「COUI蓝」。
+    // 可见索引与 ordinal 分离持久化。
+    val availablePresets = if (isCouiNow) {
+        ThemeColorPreset.available()
+    } else {
+        ThemeColorPreset.availableForM3e()
+    }
+    // 生效预设：COUI蓝在 M3E 下临时映射为「跟随系统」，持久化值不变。
+    val currentPreset = ThemeColorPreset.resolve(config.themeColorPreset, isCouiNow)
 
     var languageIndex by remember { mutableStateOf(LocaleManager.current(context)) }
     val languageOptions = listOf(
@@ -105,8 +111,10 @@ fun SettingsPage(
                         }
                     )
                 }
-                // 主题色随 COUI 选择在下方展开；M3E 下收起但保留已选值。
-                entry("theme_color_preset", visible = isCouiNow && monetRevealed) {
+                // 两个主题都能选主题色；M3E 下隐藏 COUI 专属的「COUI蓝」。
+                // COUI蓝从 COUI 带进 M3E 时只是临时按「跟随系统」生效，持久化值不动；
+                // 用户在 M3E 下真正改了配色才写回，此后两个主题都跟随它。
+                entry("theme_color_preset", visible = monetRevealed) {
                     ChoiceWidget(
                         iconRes = R.drawable.blur_on,
                         title = stringResource(R.string.theme_color_preset),
@@ -115,7 +123,9 @@ fun SettingsPage(
                         selectedIndex = availablePresets.indexOf(currentPreset).coerceAtLeast(0),
                         onSelect = { visibleIndex ->
                             val target = availablePresets.getOrNull(visibleIndex)?.ordinal
-                            if (target != null && target != config.themeColorPreset) {
+                            // 用生效预设比较：M3E 下点当前显示的「跟随系统」不算切换，
+                            // 避免把 COUI 里选的 COUI蓝误写成永久的跟随系统。
+                            if (target != null && target != currentPreset.ordinal) {
                                 val applyChange = {
                                     store.setThemeColorPreset(target)
                                     onConfigChange(config.copy(themeColorPreset = target))

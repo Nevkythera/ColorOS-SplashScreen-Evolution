@@ -1,0 +1,54 @@
+COUI local source baseline for NevaX
+====================================
+
+Upstream: https://github.com/suqi8/coui (author: suqi8)
+License: Apache-2.0
+
+Sources come from the published Android sources JARs of COUI 2.3.0:
+
+  2.3.0: coui-core, coui-shader, coui-squircle, coui-ui,
+         coui-preference, coui-icons, coui-blur
+
+Downloaded from Maven Central:
+  https://repo.maven.apache.org/maven2/io/github/suqi8/coui/kmp/
+(2.3.0 was published 2026-12-16, latest at time of vendoring.)
+
+Each module's sources unpack into src/commonMain and src/androidMain (with a
+kotlin/ sub-layer, as required by the KMP source-set layout). The corresponding
+published POM is kept next to this file as the dependency record
+(coui-<module>-android.pom). SHA-256 digests of the downloaded sources JARs:
+
+  coui-core-android-2.3.0-sources.jar  9169ddb32d7cbb804307f5bef27bd916173c08b04088aa69c88a37daa703f5ed
+  coui-shader-android-2.3.0-sources.jar c3075b158771287976e09a0884e6dcd4eb82cfffdd1f8fda6f73824f0afe901b
+  coui-squircle-android-2.3.0-sources.jar 3ff1e0db82ad9ef945b0d8b461ecbb83d5deade53c45572962bae3482e681e51
+  coui-ui-android-2.3.0-sources.jar    ea120bee9f4de71c3c6a6977e3acf56fdcb9b133440eb5c09388f78791a75a95
+  coui-preference-android-2.3.0-sources.jar aa410af03371e714dc4c6dde6cd10304b984a461b1a9170a62bb8f4aa7aeb99f
+  coui-icons-android-2.3.0-sources.jar 722874a87c5b2277579deafd40b774084863b260db9afe4628b723dce935c595
+  coui-blur-android-2.3.0-sources.jar  ccbea2d11450907d62b490e634e3cefd0652e80b3129ffa0748735649afd312d
+
+Version history of this vendored baseline:
+  - Was COUI 2.2.0, migrated to 2.3.0 on 2026-12-16.
+  - 2.1.0 -> 2.3.0: coui-core / coui-shader / coui-squircle are byte-identical
+    (same SHA-256). Real changes are in coui-ui (81 files, +2411/-998 lines;
+    9 new files: theme platform expectations, FloatingNavigationBarScrim,
+    CausticShadow, OplusShadow), coui-blur (backdrop recordings refactor,
+    +314 lines), coui-preference and coui-icons (3 new filled icons). POM deps
+    unchanged except material-color-utilities-android 5.0.0 -> 6.1.0.
+    Crucially, utils/Overscroll.kt and basic/PickerPlatform.android.kt are
+    unchanged across 2.1.0 -> 2.3.0, so our local patches below apply cleanly.
+
+Local modifications (recorded per the license requirement):
+- basic/PickerPlatform.android.kt: replaced `R.raw.coui_numberpicker_click`
+  (no R class in vendored sources) with `resources.getIdentifier(...)`; the OGG
+  is shipped at app/src/main/res/raw/coui_numberpicker_click.ogg (extracted from
+  the published coui-ui 2.3.0 AAR). Falls back to silent if the resource is absent.
+- utils/Overscroll.kt: OverScrollState gains a public read-only `offsetPx`,
+  written from OverscrollNode.offset. This exposes the REAL damped overscroll
+  displacement to the shared-element controller so the returning plate can
+  follow the container's true geometry instead of an unbounded raw finger delta.
+  No upstream overscroll behaviour is changed.
+
+Build scripts use the project's Kotlin 2.4.10 / AGP 9.3.1 / Compose 1.11.1 and
+local project dependencies. Non-COUI dependencies keep upstream 2.3.0 versions
+(foundation 1.11.1, window-size-class 1.9.0, navigationevent-compose 1.1.2,
+material-color-utilities-android 6.1.0).

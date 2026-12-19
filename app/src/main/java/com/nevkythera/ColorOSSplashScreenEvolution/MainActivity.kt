@@ -5,25 +5,50 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.CseStartupGuide
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppThemeMode
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppUiStyle
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.AppState
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalAppState
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.NavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.AnimationPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.BackgroundPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.BottomPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.ExitAnimationPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.ExtraFeaturesPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.IconPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.LauncherEnterAnimPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.LauncherUnlockAnimPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MainScreen
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.MiscPage
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens.SystemUIPage
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.AppTheme
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme.ThemeSwitchDepthHost
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.RootNavDisplay
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.SystemUiRestarter
 
 class MainActivity : ComponentActivity() {
 
@@ -34,7 +59,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 登记本 Activity，供 LocaleManager 切换语言时重建。
         if (!callbacksRegistered) {
             callbacksRegistered = true
             application.registerActivityLifecycleCallbacks(ActivityCallbacks)
@@ -45,7 +69,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val guideStore = remember { ConfigStore(this@MainActivity) }
             var wizardDone by remember { mutableStateOf(guideStore.read().setupWizardDone) }
-            // 完成页点击箭头前先把主界面挂到引导层下面，退出挖洞动画才能透出真实首页。
             var destinationPrepared by remember { mutableStateOf(false) }
             var appDarkTheme by remember { mutableStateOf<Boolean?>(null) }
             var appearanceRevision by remember { mutableStateOf(0) }
@@ -55,7 +78,7 @@ class MainActivity : ComponentActivity() {
                     key(appearanceRevision) {
                         AppTheme(darkTheme = appDarkTheme ?: isSystemInDarkTheme()) {
                             ThemeSwitchDepthHost {
-                                MainScreen()
+                                CseNavHost()
                             }
                         }
                     }
@@ -70,16 +93,10 @@ class MainActivity : ComponentActivity() {
                                 AppThemeMode.Dark -> true
                                 else -> null
                             }
-                            // AppTheme 内部直接读 ConfigStore，这里递增版本号强制刷新。
                             appearanceRevision++
                         },
-                        onFinished = {
-                            guideStore.setSetupWizardDone(true)
-                        },
-                        onExitApp = {
-                            // 退出动画结束后才移除引导层，避免中途打断 C17 挖洞动画。
-                            wizardDone = true
-                        },
+                        onFinished = { guideStore.setSetupWizardDone(true) },
+                        onExitApp = { wizardDone = true },
                     )
                 }
             }
@@ -92,7 +109,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** 生命周期回调只需注册一次，避免 Activity 重建时重复注册。 */
         var callbacksRegistered = false
 
         val ActivityCallbacks = object : Application.ActivityLifecycleCallbacks {
@@ -110,5 +126,128 @@ class MainActivity : ComponentActivity() {
             override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         }
+    }
+}
+
+/**
+ * 单 Activity 导航宿主。back stack 用 Navigation3 的 NavKey 栈，页面转场与预测返回
+ * 交给 [RootNavDisplay]（物理 spring 曲线），对齐 NevaX 的导航骨架。
+ *
+ * 各 entry 直接调用原 Composable：配置页读 AppState 共享的 store，onBackClick 接到
+ * back stack 出栈，onRestartClick / onRestartLauncher 保留原重启逻辑。
+ */
+@Composable
+private fun CseNavHost() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appState = remember { AppState(context) }
+    val backStack = rememberNavBackStack(Route.Home)
+
+    fun open(route: Route) {
+        if (backStack.lastOrNull() == route) return
+        backStack.add(route)
+    }
+    fun back() {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+    val navActions = remember { NavActions(open = { open(it) }, back = { back() }) }
+
+    val restartSystemUi: () -> Unit = {
+        Thread { SystemUiRestarter.restartSystemUi(context.applicationContext) }.start()
+    }
+    val restartLauncher: () -> Unit = {
+        Thread { SystemUiRestarter.restartLauncher(context.applicationContext) }.start()
+    }
+
+    val entryProvider = remember(appState, navActions, restartSystemUi, restartLauncher) {
+        entryProvider<NavKey> {
+            entry<Route.Home> { MainScreen() }
+
+            // 五个配置页：签名一致，共用 config/store/onConfigChange/masterEnabled。
+            entry<Route.Icon> {
+                val config = appState.config
+                IconPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.Bottom> {
+                val config = appState.config
+                BottomPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.Background> {
+                val config = appState.config
+                BackgroundPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.Animation> {
+                val config = appState.config
+                AnimationPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.Misc> {
+                val config = appState.config
+                MiscPage(config, appState.store, appState.onConfigChange, config.masterSwitch,
+                    { back() }, restartSystemUi)
+            }
+
+            entry<Route.ExtraFeatures> {
+                val config = appState.config
+                ExtraFeaturesPage(config, appState.store, appState.onConfigChange,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.SystemUI> {
+                val config = appState.config
+                SystemUIPage(config, appState.store, appState.onConfigChange,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.ExitAnimation> {
+                val config = appState.config
+                ExitAnimationPage(config, appState.store, appState.onConfigChange,
+                    { back() }, restartSystemUi)
+            }
+            entry<Route.LauncherUnlock> {
+                val config = appState.config
+                LauncherUnlockAnimPage(config, appState.store, appState.onConfigChange,
+                    { back() }, restartSystemUi, restartLauncher)
+            }
+            entry<Route.LauncherEnterAnim> {
+                val config = appState.config
+                LauncherEnterAnimPage(config, appState.store, appState.onConfigChange,
+                    { back() }, restartSystemUi, restartLauncher)
+            }
+
+            entry<Route.Scope> { route ->
+                val config = appState.config
+                when (route.mode) {
+                    Route.ScopeMode.NORMAL ->
+                        ScopePage(config, appState.store, appState.onConfigChange, { back() })
+                    Route.ScopeMode.SPLASH_ACQUIRE ->
+                        SplashAcquireScopePage(config, appState.store, appState.onConfigChange, { back() })
+                    Route.ScopeMode.FORCE_SHOW ->
+                        ForceShowScopePage(config, appState.store, appState.onConfigChange, { back() })
+                }
+            }
+            entry<Route.PerAppBgScope> {
+                val config = appState.config
+                PerAppBgScopePage(config, appState.store, appState.onConfigChange, { back() })
+            }
+            entry<Route.Update> { UpdateRoutePage(onBack = { back() }) }
+        }
+    }
+    val entries = rememberDecoratedNavEntries(
+        backStack = backStack,
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        entryProvider = entryProvider,
+    )
+
+    CompositionLocalProvider(
+        LocalAppState provides appState,
+        LocalNavActions provides navActions,
+    ) {
+        BackHandler(enabled = backStack.size > 1) { back() }
+        RootNavDisplay(
+            entries = entries,
+            modifier = Modifier.fillMaxSize(),
+            onBack = { back() },
+        )
     }
 }

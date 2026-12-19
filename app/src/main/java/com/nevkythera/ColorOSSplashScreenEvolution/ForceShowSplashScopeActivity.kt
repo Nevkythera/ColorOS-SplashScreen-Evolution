@@ -2,12 +2,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,14 +35,13 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3ePageTopGap
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedLoadingIndicator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedScopeEmptyText
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedSearchField
-import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * 「强制显示遮罩」应用名单页。
  *
- * 交互形态参照 `SplashAcquireScopeActivity`（「阻止应用获取 SplashScreen 界面」）：
+ * 交互形态参照 splash 获取作用域页（「阻止应用获取 SplashScreen 界面」）：
  * 独立 Activity、大标题页、应用搜索、右上角「显示系统应用」、勾选置顶、
  * 图标按行懒加载 —— 复用 `ui/widget/ScopeListWidgets.kt` 里的 `AppEntry` / `AppRow`。
  *
@@ -59,48 +53,9 @@ import kotlinx.coroutines.withContext
  * 无需重启 SystemUI；但**安装本版本 APK 后必须重启手机** —— system_server 的
  * Hook 只在系统启动时安装（见 `CoSSplashModule#onSystemServerStarting`）。
  */
-class ForceShowSplashScopeActivity : ComponentActivity() {
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleManager.wrap(newBase))
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        val store = ConfigStore(this)
-
-        setContent {
-            AppTheme {
-                var config by remember { mutableStateOf(store.read()) }
-                ForceShowScopePage(
-                    config = config,
-                    store = store,
-                    onConfigChange = { config = it },
-                    onBackClick = { finish() }
-                )
-            }
-        }
-    }
-
-    companion object {
-        fun start(context: Context) {
-            val needsNewTask = (context as? Activity) == null
-            context.startActivity(
-                Intent(context, ForceShowSplashScopeActivity::class.java).apply {
-                    if (needsNewTask) {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ForceShowScopePage(
+fun ForceShowScopePage(
     config: CseConfig,
     store: ConfigStore,
     onConfigChange: (CseConfig) -> Unit,

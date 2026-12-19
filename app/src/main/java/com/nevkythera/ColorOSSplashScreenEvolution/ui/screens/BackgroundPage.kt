@@ -1,5 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens
 
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
+
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -25,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.ImageCropActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.PerAppBgScopeActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
@@ -335,7 +337,7 @@ private fun BackgroundPageContent(
                 title = stringResource(R.string.per_app_bg_manage),
                 description = stringResource(R.string.per_app_bg_manage_desc),
                 enabled = enabled,
-                onClick = { PerAppBgScopeActivity.start(context) }
+                onClick = { LocalNavActions.current.open(Route.PerAppBgScope) }
             )
         }
         entry(

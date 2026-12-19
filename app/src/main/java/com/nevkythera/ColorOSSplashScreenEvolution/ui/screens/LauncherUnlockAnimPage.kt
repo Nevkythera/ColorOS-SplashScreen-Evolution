@@ -1,5 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens
 
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.Nevkythera.ColorOSSplashScreenEvolution.LauncherEnterAnimActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
@@ -132,7 +134,7 @@ fun LauncherUnlockAnimPage(
                             title = stringResource(R.string.unlock_anim_enter_title),
                             description = stringResource(R.string.unlock_anim_enter_desc),
                             enabled = config.unlockAnimEnabled,
-                            onClick = { LauncherEnterAnimActivity.start(context) }
+                            onClick = { LocalNavActions.current.open(Route.LauncherEnterAnim) }
                         )
                     }
                     // 图标动态圆角（强制拉面条分层动画 + 圆角过渡到屏幕圆角）

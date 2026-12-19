@@ -1,5 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens
 
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -8,8 +11,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
-import com.Nevkythera.ColorOSSplashScreenEvolution.ForceShowSplashScopeActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.SplashAcquireScopeActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
@@ -95,7 +96,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.splash_acquire_scope_title),
                             description = stringResource(R.string.splash_acquire_scope_desc),
-                            onClick = { SplashAcquireScopeActivity.start(context) }
+                            onClick = { LocalNavActions.current.open(Route.Scope(Route.ScopeMode.SPLASH_ACQUIRE)) }
                         )
                     },
                     // 「强制显示遮罩」。入口形态参照 splash_acquire_scope，
@@ -122,7 +123,7 @@ fun MiscPage(
                             iconRes = R.drawable.scope,
                             title = stringResource(R.string.force_show_splash_scope_title),
                             description = stringResource(R.string.force_show_splash_scope_desc),
-                            onClick = { ForceShowSplashScopeActivity.start(context) }
+                            onClick = { LocalNavActions.current.open(Route.Scope(Route.ScopeMode.FORCE_SHOW)) }
                         )
                     },
                     StableEntry(

@@ -2,12 +2,7 @@ package com.Nevkythera.ColorOSSplashScreenEvolution
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +47,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.M3ePageTopGap
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedLoadingIndicator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedScopeEmptyText
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedSearchField
-import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import io.github.suqi8.coui.kmp.basic.SegmentButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,48 +61,9 @@ import kotlinx.coroutines.withContext
  * 右上角是「更多」菜单（含「显示系统应用」开关）；本页无需重启按钮 ——
  * 改动立即生效（每次 splash 事件实时读配置），无需重启 SystemUI。
  */
-class ScopeActivity : ComponentActivity() {
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleManager.wrap(newBase))
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        val store = ConfigStore(this)
-
-        setContent {
-            AppTheme {
-                var config by remember { mutableStateOf(store.read()) }
-                ScopePage(
-                    config = config,
-                    store = store,
-                    onConfigChange = { config = it },
-                    onBackClick = { finish() }
-                )
-            }
-        }
-    }
-
-    companion object {
-        fun start(context: Context) {
-            val needsNewTask = (context as? Activity) == null
-            context.startActivity(
-                Intent(context, ScopeActivity::class.java).apply {
-                    if (needsNewTask) {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScopePage(
+fun ScopePage(
     config: CseConfig,
     store: ConfigStore,
     onConfigChange: (CseConfig) -> Unit,

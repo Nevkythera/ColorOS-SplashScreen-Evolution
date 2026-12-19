@@ -100,7 +100,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
  * **不能**被消费；正确做法是让父级 pager 在按钮按下期间主动放弃滚动，
  * 事件仍完整送达按钮，形变与点击都由 COUI / IconButton 原生处理。
  *
- * 默认值 `false`（无 pager 的场景，如 ScopeActivity 独立页/平板页），
+ * 默认值 `false`（无 pager 的场景，如作用域页/平板页），
  * 按钮仍可照常用，不会因缺少 Provider 崩溃。
  */
 val LocalTopBarTouchCaptured = compositionLocalOf<MutableState<Boolean>> {

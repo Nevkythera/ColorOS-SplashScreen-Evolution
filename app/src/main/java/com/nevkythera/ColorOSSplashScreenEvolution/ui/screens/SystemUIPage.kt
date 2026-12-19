@@ -1,5 +1,8 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.screens
 
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -10,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.Nevkythera.ColorOSSplashScreenEvolution.ExtraFeaturesActivity
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
@@ -24,7 +26,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
  * 新建「系统界面」二级页。
  *
  * 页面本身是全新的界面，承载功能入口列表；原「还原AOSP过渡动画」功能保留在
- * [ExtraFeaturesActivity]（ExtraFeaturesPage）内不动，从这里作为入口进入。
+ * ExtraFeaturesPage 内不动，从这里作为入口进入。
  *
  * 「锁屏界面」为**内嵌列表组**，直接承载「M3E密码输入盘」开关（见 [SwitchWidget]），
  * 不跳转子页面。
@@ -56,7 +58,7 @@ fun SystemUIPage(
                             modifier = Modifier.clip(shape),
                             iconRes = R.drawable.animation,
                             title = stringResource(R.string.aosp_transition_page_title),
-                            onClick = { ExtraFeaturesActivity.start(context) }
+                            onClick = { LocalNavActions.current.open(Route.ExtraFeatures) }
                         )
                     }
                 }

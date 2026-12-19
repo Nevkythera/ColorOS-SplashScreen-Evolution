@@ -2,6 +2,8 @@ plugins {
     id("com.android.application")
     // AGP 9.0+ 内置 Kotlin 支持，必须移除 org.jetbrains.kotlin.android。
     id("org.jetbrains.kotlin.plugin.compose")
+    // Navigation3 路由用 @Serializable 标记，配置变化时保活 back stack。
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -37,13 +39,13 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     kotlin {
         compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
         }
     }
 
@@ -136,35 +138,20 @@ dependencies {
 
     // ===================== COUI 17（主题 B：ColorOS 17 风格）=====================
     // ColorOS 17 设计；其色通过桥接映射给现有 M3E 组件，外观页用 COUI 原生组件。
-    val coui = "2.3.0"
-    implementation("io.github.suqi8.coui.kmp:coui-ui-android:$coui") {
-        // 工程已源码 vendoring material-kolor 6.0.0（包名 com.materialkolor.*）。
-        // COUI 传递的 material-color-utilities 存在同类名冲突风险，先排除；
-        // 若 Monet 模式运行期报 NoClassDefFoundError 再去掉 exclude。
-        exclude(group = "com.materialkolor", module = "material-color-utilities")
-    }
-    // Preference 系列是独立模块：外观页用到 PreferenceCategory/Card/*Preference，
-    // 显式声明，避免 coui-ui 未传递导致编译找不到类。
-    implementation("io.github.suqi8.coui.kmp:coui-preference-android:$coui") {
-        exclude(group = "com.materialkolor", module = "material-color-utilities")
-    }
-    // COUI 内部模糊引擎（coui-blur）。COUI 原生控件（FloatingNavigationBar /
-    // SegmentButton / SearchBar / ListPopup / Dialog）的完整材质与动效依赖
-    // LocalMaterialBackdrop / LocalPopupMaterialBlur 两个 provider；本模块用 coui-blur
-    // 记录页面内容并实现这两个 provider，从而让所有 COUI 控件拿到 ColorOS 17 原生模糊。
-    // 项目专为 ColorOS 17 设计，统一走 COUI 内部方案（不再使用 OPPO 私有 API 反射）。
-    implementation("io.github.suqi8.coui.kmp:coui-blur-android:$coui") {
-        exclude(group = "com.materialkolor", module = "material-color-utilities")
-    }
-    // COUI 原生 FloatingNavigationBarItem 只接受 ImageVector；coui-icons 提供 ColorOS 17
-    // 官方 Home/Settings/Info 矢量图标（COUIIcons.Home 等），保证导航栏观感与系统一致。
-    implementation("io.github.suqi8.coui.kmp:coui-icons-android:$coui") {
-        exclude(group = "com.materialkolor", module = "material-color-utilities")
-    }
+    // Vendored 源码模块（third_party/coui），与远程 AAR 同包名同类名，二者不可并存。
+    implementation(project(":coui-ui"))
+    implementation(project(":coui-preference"))
+    implementation(project(":coui-blur"))
+    implementation(project(":coui-icons"))
+    implementation(project(":coui-squircle"))
 
+    // Navigation3 —— 单 Activity 导航骨架。Maven 只提供 runtime；
+    // Scene / NavDisplay 等为 vendored 源码（app/src/main/java/androidx/navigation3）。
+    implementation("androidx.navigation3:navigation3-runtime:1.1.4")
+    implementation("androidx.navigationevent:navigationevent:1.1.2")
     // COUI 的 OverlayDialog / OverlayDropdownPopup 内部用 NavigationBackHandler，
-    // 需要 LocalNavigationEventDispatcherOwner。COUI 只以 runtime scope 传递
-    // navigationevent-compose，编译期 classpath 不可见，这里显式声明（版本与 COUI 对齐）。
+    // 需要 LocalNavigationEventDispatcherOwner；vendored 模块以 runtime scope 传递，
+    // 编译期 classpath 不可见，这里显式声明（版本对齐）。
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
 
     // Jetpack Compose —— 不使用 compose-bom。

@@ -523,8 +523,7 @@ fun LargeTitlePage(
                     if (topBarGlassEnabled && glowAlpha > 0f) {
                         // 检查更新页关闭玻璃时，整块 COUI 模糊 + scrim 不绘制。
                         // scrim 只在「应用列表这种特殊 topappbar」移除 —— 判定依据
-                        // 是 barArea != null（ScopeActivity / SplashAcquireScopeActivity /
-                        // ForceShowSplashScopeActivity 传 barArea）。首页/设置/关于这类
+                        // 是 barArea != null（各作用域页传 barArea）。首页/设置/关于这类
                         // 正常 topappbar 仍叠加 scrim，保证折叠后标题可读。
                         val showScrim = barArea == null
                         val couiScrimBase = io.github.suqi8.coui.kmp.theme.COUITheme

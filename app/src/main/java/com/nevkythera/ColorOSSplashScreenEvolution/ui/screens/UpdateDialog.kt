@@ -151,9 +151,8 @@ internal fun UpdateDialog(
  * 启动 App 自动检查更新命中新版本时的**轻量提醒弹窗**。
  *
  * 与完整更新流程弹窗 [UpdateDialog] 分工：
- * - 本弹窗只提醒「发现新版本」，两个选项 ——「稍后」直接关闭、「前往更新」跳转到独立
- *   检查更新页 [com.Nevkythera.ColorOSSplashScreenEvolution.UpdateActivity]，由用户在那里
- *   决定下载/安装；不在这里触发下载，避免自动检查的静默流程拉起安装。
+ * - 本弹窗只提醒「发现新版本」，两个选项 ——「稍后」直接关闭、「前往更新」跳转到
+ *   检查更新页，由用户在那里决定下载/安装；不在这里触发下载，避免自动检查的静默流程拉起安装。
  * - 外壳仍复用 [BaseDialog]，COUI/M3E 双主题一致。
  *
  * @param release 自动检查命中的新版本

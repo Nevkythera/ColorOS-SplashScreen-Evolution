@@ -20,7 +20,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 import kotlin.math.roundToInt
 
 /**
- * 「进入桌面动画」三级页（，宿主 [com.Nevkythera.ColorOSSplashScreenEvolution.LauncherEnterAnimActivity]）。
+ * 「进入桌面动画」三级页。
  *
  * 页面结构（与其他二级页同范式：高亮门控卡 + 分组拼接卡）：
  * ```

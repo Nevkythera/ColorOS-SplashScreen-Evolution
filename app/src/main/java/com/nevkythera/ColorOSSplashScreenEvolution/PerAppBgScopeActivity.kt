@@ -2,18 +2,13 @@ package com.Nevkythera.ColorOSSplashScreenEvolution
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -88,7 +83,6 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.PerAppBgStatusBadge
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedLoadingIndicator
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedScopeEmptyText
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.ThemedSearchField
-import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SplashImageStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.SplashMedia
 import io.github.suqi8.coui.kmp.basic.Button as CouiButton
@@ -108,7 +102,7 @@ import kotlin.math.roundToInt
 /**
  * 「单应用自定义背景」应用名单页。
  *
- * 复用 `ForceShowSplashScopeActivity` 的独立 Activity / 大标题页 / 应用搜索 /
+ * 沿用强制显示作用域页的大标题页 / 应用搜索 /
  * 置顶 / 图标按行懒加载结构，去掉黑 / 白名单分段按钮。行右侧用「默认 / 自定义」
  * 色块徽标替代勾选框：点击行打开详情对话框，可选取图片、清空选择、调节不透明度，
  * 已配置的媒体缩略图可点开全屏查看。
@@ -116,48 +110,9 @@ import kotlin.math.roundToInt
  * 写入远程偏好的 JSON，Hook 侧按当前启动包名优先读取。默认不选中任何应用，
  * 未单独设置的应用使用全局背景。
  */
-class PerAppBgScopeActivity : ComponentActivity() {
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleManager.wrap(newBase))
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        val store = ConfigStore(this)
-
-        setContent {
-            AppTheme {
-                var config by remember { mutableStateOf(store.read()) }
-                PerAppBgScopePage(
-                    config = config,
-                    store = store,
-                    onConfigChange = { config = it },
-                    onBackClick = { finish() }
-                )
-            }
-        }
-    }
-
-    companion object {
-        fun start(context: Context) {
-            val needsNewTask = (context as? Activity) == null
-            context.startActivity(
-                Intent(context, PerAppBgScopeActivity::class.java).apply {
-                    if (needsNewTask) {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PerAppBgScopePage(
+fun PerAppBgScopePage(
     config: CseConfig,
     store: ConfigStore,
     onConfigChange: (CseConfig) -> Unit,

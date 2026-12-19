@@ -71,18 +71,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
-import com.Nevkythera.ColorOSSplashScreenEvolution.PanelActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.UpdateActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.LauncherActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.SystemUIActivity
-import com.Nevkythera.ColorOSSplashScreenEvolution.ScopeActivity
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.LocalNavActions
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.UpdateController
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Destination
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -332,7 +328,7 @@ fun MainScreen() {
         )
     }
 
-    //   二级页（图标/背景/杂项）是**独立 Activity**（PanelActivity），
+    //   二级页（图标/背景/杂项）现在是单 Activity 内的 Navigation3 Route，
     //   转场交给系统原生的 Activity 动画。
     //
     //   ★ 顶栏不共用：三个页签各自持有一条大标题栏 + 自己的 backdrop
@@ -431,7 +427,7 @@ fun MainScreen() {
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
                     // 改走独立的「检查更新」Activity（COUI/M3E 双主题页面）。
-                    onCheckUpdate = { UpdateActivity.start(context) }
+                    onCheckUpdate = { LocalNavActions.current.open(Route.Update) }
                 )
             }
         }
@@ -539,7 +535,7 @@ fun MainScreen() {
 
         // 更新检测对话框挂在根层，不受导航与页签切换影响。
         // 自动检查命中新版本时弹轻量提醒（稍后 / 前往更新），
-        // 与检查更新页的手动检测/下载弹窗（UpdateDialog，位于 UpdateActivity）分工。
+        // 与检查更新页的手动检测/下载弹窗（UpdateDialog）分工。
         val reminderRelease = updateState.release?.takeIf { updateState.visible }
         if (reminderRelease != null) {
             UpdateReminderDialog(
@@ -547,7 +543,7 @@ fun MainScreen() {
                 onLater = { updateController.dismiss() },
                 onGoUpdate = {
                     updateController.dismiss()
-                    UpdateActivity.start(context)
+                    LocalNavActions.current.open(Route.Update)
                 },
             )
         }
@@ -1063,13 +1059,7 @@ private fun SettingPage(
 ) {
 
     // 「返回指示器」是 ColorOS 17 / Android 17 专属功能。非 17 的机型点
-    // 击入口时不进 Activity，而是弹对话框引导去 COE App —— 这里只管显隐。
-
-    //     本 Composable 的宿主就是 MainActivity，二者解析到同一个实例；
-    //     而 PanelActivity.start() 内部会判断 Context 是否为 Activity，
-    //     据此决定要不要补 NEW_TASK（详细原因见该函数注释：
-    //     加了 NEW_TASK 会让系统把转场从 activityOpen* 换成 taskOpen*，
-    //     也就是用户看到的"淡入淡出"）。
+    // 击入口时不进页面，而是弹对话框引导去 COE App —— 这里只管显隐。
     val context = LocalContext.current
 
     LargeTitlePage(
@@ -1092,7 +1082,7 @@ private fun SettingPage(
                         title = stringResource(R.string.scope_title),
                         description = stringResource(R.string.scope_desc),
                         onClick = {
-                            ScopeActivity.start(context)
+                            LocalNavActions.current.open(Route.Scope(Route.ScopeMode.NORMAL))
                         }
                     )
                 }
@@ -1102,7 +1092,7 @@ private fun SettingPage(
                         iconRes = R.drawable.android,
                         title = stringResource(R.string.feature_icon),
                         description = stringResource(R.string.feature_icon_desc),
-                        onClick = { PanelActivity.start(context, Destination.ICON) }
+                        onClick = { LocalNavActions.current.open(Route.Icon) }
                     )
                 }
                 entry("feature_bottom") { shape ->
@@ -1111,7 +1101,7 @@ private fun SettingPage(
                         iconRes = R.drawable.dock_to_bottom_filled,
                         title = stringResource(R.string.feature_bottom),
                         description = stringResource(R.string.feature_bottom_desc),
-                        onClick = { PanelActivity.start(context, Destination.BOTTOM) }
+                        onClick = { LocalNavActions.current.open(Route.Bottom) }
                     )
                 }
                 entry("feature_background") { shape ->
@@ -1120,7 +1110,7 @@ private fun SettingPage(
                         iconRes = R.drawable.format_color_fill,
                         title = stringResource(R.string.feature_background),
                         description = stringResource(R.string.feature_background_desc),
-                        onClick = { PanelActivity.start(context, Destination.BACKGROUND) }
+                        onClick = { LocalNavActions.current.open(Route.Background) }
                     )
                 }
                 entry("feature_animation") { shape ->
@@ -1129,7 +1119,7 @@ private fun SettingPage(
                         iconRes = R.drawable.animation,
                         title = stringResource(R.string.feature_animation),
                         description = stringResource(R.string.feature_animation_desc),
-                        onClick = { PanelActivity.start(context, Destination.ANIMATION) }
+                        onClick = { LocalNavActions.current.open(Route.Animation) }
                     )
                 }
                 entry("feature_misc") { shape ->
@@ -1138,7 +1128,7 @@ private fun SettingPage(
                         iconRes = R.drawable.grid_off_filled,
                         title = stringResource(R.string.feature_misc),
                         description = stringResource(R.string.feature_misc_desc),
-                        onClick = { PanelActivity.start(context, Destination.MISC) }
+                        onClick = { LocalNavActions.current.open(Route.Misc) }
                     )
                 }
             }
@@ -1156,7 +1146,7 @@ private fun SettingPage(
                         title = stringResource(R.string.feature_systemui),
 
                         onClick = {
-                            SystemUIActivity.start(context)
+                            LocalNavActions.current.open(Route.SystemUI)
                         }
                     )
                 }
@@ -1169,7 +1159,7 @@ private fun SettingPage(
                         title = stringResource(R.string.feature_launcher_unlock_anim),
 
                         onClick = {
-                            LauncherActivity.start(context)
+                            LocalNavActions.current.open(Route.LauncherUnlock)
                         }
                     )
                 }

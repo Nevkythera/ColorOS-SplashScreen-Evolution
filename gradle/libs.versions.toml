@@ -1,0 +1,19 @@
+[versions]
+# Vendored COUI 2.3.0 source modules: plugin + transitive dependency versions.
+kotlin = "2.4.10"
+composeBom = "2026.08.00"
+couiFoundation = "1.11.1"
+couiWindowSize = "1.9.0"
+couiMaterialKolor = "6.1.0"
+navigationevent = "1.1.2"
+
+[libraries]
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+coui-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "couiFoundation" }
+coui-navigation-event = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
+coui-compose-window-size = { module = "org.jetbrains.compose.material3:material3-window-size-class", version.ref = "couiWindowSize" }
+coui-material-kolor = { module = "com.materialkolor:material-color-utilities-android", version.ref = "couiMaterialKolor" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

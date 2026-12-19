@@ -347,10 +347,11 @@ class SharedElementController {
     var detailPushed by mutableStateOf(false)
         private set
 
-    // Parallel progress tracks. Kept on the controller (not per-animation) so an interrupted
-    // animation can continue from the exact current frame and velocity.
-    val geometry = Animatable(0f)
-    val radius = Animatable(0f)
+    // ONextBox FeatureLaunchMotion 架构：geometry/radius 归每个动画自己持有的 LaunchMotion
+    // （见 LaunchAnimation.motion），foreground 与 outgoing 一视同仁。打断 / handoff 时通过
+    // `animation.copy(...)` 复用同一个 motion 对象，value 与 velocity 天然连续，不会再出现
+    // 「foreground 用全局 track、outgoing 用新建 motion」两套真相源打架导致的页面叠加。
+    // 只有 workspace 的 scale/alpha/blur 是全局 track（对齐 ONextBox 的 featureWorkspace*Progress）。
     val workspaceScale = Animatable(0f)
     val workspaceAlpha = Animatable(0f)
     val blur = Animatable(0f)
@@ -616,7 +617,17 @@ class SharedElementController {
         blur.snapTo(workspaceStart)
         predictiveBackMotion = null
         suppressTransition = true
-        animation = LaunchAnimation(s, LaunchDirection.Closing, predictive = motion)
+        // ONextBox beginFeatureClose 的 else 分支（predictive 期间 foreground 为 null）：
+        // 新建带独立 motion 的 closing animation，initialGeometry=1f、alphaDirection=Closing。
+        // workspace 已 snap 到 finger-follow scale，故 interrupted/preserveWorkspace 均为 true，
+        // 让 animate() 不再重置 workspace、也不 snap geometry（motion 初值即 1f）。
+        animation = LaunchAnimation(
+            s, LaunchDirection.Closing,
+            motion = LaunchMotion(1f, alphaDirection = LaunchDirection.Closing),
+            predictive = motion,
+            interrupted = true,
+            preserveWorkspace = true,
+        )
         motion.progressJob = predictiveScope?.launch {
             motion.progress.animateTo(
                 targetValue = 0f,
@@ -704,20 +715,21 @@ class SharedElementController {
         // pendingSnapshot. Prefer this tap's snapshot, else the bitmap already captured for
         // THIS key (never a global/stale one from a superseded card).
         activeSnapshot = snapshot ?: snapshotFor(key)
-        // Reset every track to the opening start in the SAME call that publishes the
-        // session/animation. UNDISPATCHED runs the snap synchronously on this (Main) caller
-        // before it can suspend, so the leash's first composition reads 0f — not the previous
-        // run's end value (1f) which would flash full-screen and make animateTo(1) a no-op.
+        // ONextBox 首次打开：新建独立 motion(initialGeometry=0f, alphaDirection=Opening)，
+        // 不复用任何旧 track。foreground 与 outgoing 从此统一由「动画自带的 motion」驱动。
+        // workspace 三条仍是全局 track，同步 snap 到 0 让桌面从静止态开始下沉（UNDISPATCHED
+        // 保证首帧读到 0f，不会因为上一次遗留的 1f 直接闪到全屏）。
         animationScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            geometry.snapTo(0f)
-            radius.snapTo(0f)
             workspaceScale.snapTo(0f)
             workspaceAlpha.snapTo(0f)
             blur.snapTo(0f)
         }
         val s = LaunchSession(route, origin)
         session = s
-        animation = LaunchAnimation(s, LaunchDirection.Opening)
+        animation = LaunchAnimation(
+            s, LaunchDirection.Opening,
+            motion = LaunchMotion(0f, alphaDirection = LaunchDirection.Opening),
+        )
         return true
     }
 
@@ -736,12 +748,8 @@ class SharedElementController {
         val resumed = outgoingAnimations.lastOrNull { it.session.route == route }
         if (resumed != null) {
             outgoingAnimations.remove(resumed)
-            resumed.motion?.let {
-                animationScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    geometry.snapTo(it.geometry.value)
-                    radius.snapTo(it.radius.value)
-                }
-            }
+            // ONextBox 复用 resumed.motion 对象本身（copy 时 value/velocity 已连续），
+            // 不再 snap 到全局 track —— 全局 geometry/radius 已随 per-animation 架构移除。
             // KEY-FENCED restore: set the owner key FIRST so any in-flight capture for this card
             // is accepted, then pick this window's OWN pixels — this tap's snapshot, else the store
             // slot for its key, else the snapshot frozen when it went outgoing. NEVER fall back to
@@ -763,10 +771,12 @@ class SharedElementController {
             suppressTransition = true
             animation = LaunchAnimation(
                 resumedSession, LaunchDirection.Opening,
+                // ONextBox `motion = resumedAnimation?.motion` — 复用同一对象，反向不换 motion。
+                motion = resumed.motion,
                 interrupted = true,
                 initialVelocity = LaunchVelocity(
-                    geometry = resumed.motion?.geometry?.velocity ?: 0f,
-                    radius = resumed.motion?.radius?.velocity ?: 0f,
+                    geometry = resumed.motion.geometry.velocity,
+                    radius = resumed.motion.radius.velocity,
                     workspace = workspaceScale.velocity,
                     blur = blur.velocity,
                 ),
@@ -775,52 +785,54 @@ class SharedElementController {
             return
         }
 
-        // 1. Freeze the current foreground into an outgoing closing window.
-        // PREDICTIVE-CROSSOVER FIX — a window mid predictive-back keeps its C17 SHRINK in a
-        // PredictiveBackMotion transform while its own `geometry` is still ~1f (full screen).
-        // Transfer that motion to the outgoing window; otherwise it snaps back to a full-screen,
-        // untransformed page and paints a second full-page OVERLAY on the newly opened window
-        // (the "设置页和关于页叠在一起 / 全屏页+内容浮层 / 动画结束后才消失" bug). This mirrors
-        // commitPredictiveBack, which hands the same motion to the closing leash via `predictive`.
-        val handingPredictive = predictiveBackMotion ?: animation?.predictive
+        // 1. Freeze the current foreground into an outgoing closing window — STRICT ONextBox
+        // parity (`outgoingFeatureAnimations += activeAnimation.copy(direction = Closing, ...)`).
+        // The CRITICAL fix: reuse the SAME motion object the foreground owned. Its geometry/radius
+        // Animatable already carries the exact current frame + velocity (and, for a predictive
+        // commit, its alphaDirection=Closing). The previous CSE code BUILT A FRESH
+        // `LaunchMotion(alphaDirection = Opening)` from the global track's snapshot — that forked
+        // the closing frame into a second, independently-driven motion whose alpha curve fought the
+        // outer predictive transform, leaving a full-screen, unclipped copy of the previous page
+        // stranded beneath the newly opened one. One animation, one motion, copied not rebuilt.
+        val activeAnim = animation
+        // ONextBox `stableSession` fallback: a settled detail (runningAnimation == null) still
+        // needs a leash to close out when a new card is tapped. Construct the same synthetic
+        // foreground (initialGeometry=1f, alphaDirection=Closing) it would have used.
+        val effectiveAnim = activeAnim ?: session?.let { st ->
+            LaunchAnimation(
+                st, LaunchDirection.Opening,
+                motion = LaunchMotion(1f, alphaDirection = LaunchDirection.Closing),
+                interrupted = true,
+                preserveWorkspace = true,
+            )
+        }
+        val handingPredictive = predictiveBackMotion ?: activeAnim?.predictive
         SharedAnimLog.d(
             "SharedAnim",
-            "handoff crossover=${handingPredictive != null} out=${session?.route?.let { it::class.simpleName }} in=${route::class.simpleName} geo=${"%.3f".format(geometry.value)}",
+            "handoff crossover=${handingPredictive != null} out=${session?.route?.let { it::class.simpleName }} in=${route::class.simpleName} geo=${"%.3f".format(effectiveAnim?.motion?.geometry?.value ?: 1f)}",
             SharedAnimLog.Category.INTERACTION,
         )
-        session?.let { current ->
-            // ONextBox Root.kt:1743-1749 — before freezing the current foreground into a new
-            // outgoing, drop any STALE outgoing of the SAME route. During rapid A->B->C switching
-            // a prior close of this route can still be in the list (its self-drive not finished);
-            // leaving it creates two leash owners for one movableContent tree, and the stale one
-            // can freeze full-screen over the launcher ("闭窗口盖在上一级界面并默认铺满").
+        if (effectiveAnim != null) {
+            val current = effectiveAnim.session
+            // ONextBox Root.kt:1743-1749 — drop STALE outgoing of the SAME route first, so two
+            // leash owners never fight over one movableContent tree during rapid A->B->C switching.
             val staleSameRoute = outgoingAnimations.filter { it.session.route == current.route }
             if (staleSameRoute.isNotEmpty()) {
                 outgoingAnimations.removeAll(staleSameRoute)
                 staleSameRoute.forEach { it.predictive?.progressJob?.cancel() }
             }
-            // ONextBox parity: `activeAnimation.copy(direction=Closing)` keeps the SAME motion
-            // object, whose alphaDirection was Opening from the original launch. So the outgoing
-            // window collapses geometrically but fades on the OPENING alpha curve — it stays opaque
-            // while small and does not fight the new foreground at full size.
-            val outMotion = LaunchMotion(
-                geometry.value, radius.value,
-                alphaDirection = LaunchDirection.Opening,
-            )
+            // Reuse effectiveAnim.motion verbatim via copy() — value + velocity + alphaDirection
+            // all continue from the frame actually on screen, exactly like ONextBox.
             outgoingAnimations.add(
-                LaunchAnimation(
-                    session = current,
+                effectiveAnim.copy(
                     direction = LaunchDirection.Closing,
-                    motion = outMotion,
-                    sourceKey = activeSourceKey,
-                    // Freeze THIS outgoing window's own pixels from its key slot, so a later
-                    // capture for a different card cannot repaint this outgoing plate.
-                    snapshot = snapshotFor(activeSourceKey) ?: activeSnapshot,
                     returnOrigin = currentOrigin(current),
+                    sourceKey = activeSourceKey,
+                    snapshot = snapshotFor(activeSourceKey) ?: activeSnapshot,
                     interrupted = true,
                     initialVelocity = LaunchVelocity(
-                        geometry = geometry.velocity,
-                        radius = radius.velocity,
+                        geometry = effectiveAnim.motion.geometry.velocity,
+                        radius = effectiveAnim.motion.radius.velocity,
                         workspace = workspaceScale.velocity,
                         blur = blur.velocity,
                     ),
@@ -829,19 +841,16 @@ class SharedElementController {
                 )
             )
         }
-        // 2. Cancel only the foreground spring job. Align with the reference implementation:
-        // the predictive progress rebound started at commit is left running on the SAME motion
-        // object that is handed to the outgoing leash (predictive = handingPredictive above).
-        // Cancelling it and restarting a fresh rebound here forks the outer C17 transform from
-        // its commit-time timeline; combined with a freshly created window motion that left the
-        // transferred window stuck mid-hand — a full-screen, unclipped copy of the previous page
-        // stranded beneath the newly opened one. No cancel / no restart: one motion, one rebound.
+        // 2. Cancel only the foreground spring job. The predictive progress rebound started at
+        // commit keeps running on the SAME motion object handed to the outgoing leash — no cancel,
+        // no restart: one motion, one rebound (ONextBox semantics).
         animationJob?.cancel()
         predictiveBackMotion = null
         if (detailPushed) { onPop(); detailPushed = false }
 
-        // 3. Establish the new foreground opening. geometry/radius restart from the tapped card;
-        //    the GLOBAL workspace tracks are NOT reset — they stay sunk while both windows run.
+        // 3. Establish the new foreground opening with its OWN fresh motion (initialGeometry=0f,
+        // alphaDirection=Opening). The GLOBAL workspace tracks are NOT reset — they stay sunk
+        // while both windows run, exactly like ONextBox's preserveWorkspace.
         origins[route] = origin
         liveOrigin = origin
         scrollAtSourceMeasure = currentHomeScrollState()?.scrollIndicatorState?.scrollOffset
@@ -849,14 +858,14 @@ class SharedElementController {
         // KEY-FENCED: owner key first, then this tap's own pixels (or the store slot for its key).
         activeSourceKey = key
         activeSnapshot = snapshot ?: snapshotFor(key)
-        animationScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            geometry.snapTo(0f)
-            radius.snapTo(0f)
-        }
         val s = LaunchSession(route, origin)
         session = s
         suppressTransition = true
-        animation = LaunchAnimation(s, LaunchDirection.Opening, preserveWorkspace = true)
+        animation = LaunchAnimation(
+            s, LaunchDirection.Opening,
+            motion = LaunchMotion(0f, alphaDirection = LaunchDirection.Opening),
+            preserveWorkspace = true,
+        )
     }
 
     /**
@@ -897,35 +906,32 @@ class SharedElementController {
                 outgoingAnimations.removeAll(staleSameRoute)
                 staleSameRoute.forEach { it.predictive?.progressJob?.cancel() }
             }
-            // ONextBox parity: the transferred foreground keeps its original Opening alpha curve
-            // (see handoffAndOpen) — it collapses opaque and fades only once small.
-            val topMotion = LaunchMotion(
-                geometry.value, radius.value,
-                alphaDirection = LaunchDirection.Opening,
-            )
-            outgoingAnimations.add(
-                LaunchAnimation(
-                    session = top, direction = LaunchDirection.Closing, motion = topMotion,
-                    sourceKey = activeSourceKey,
-                    snapshot = snapshotFor(activeSourceKey) ?: activeSnapshot,
-                    returnOrigin = currentOrigin(top), interrupted = true,
-                    initialVelocity = LaunchVelocity(
-                        geometry.velocity, radius.velocity, workspaceScale.velocity, blur.velocity),
-                    preserveWorkspace = true,
+            // ONextBox parity: `activeAnimation.copy(direction = Closing)` — the transferred
+            // foreground keeps its SAME motion (and its original alphaDirection), collapsing
+            // opaque and fading only once small. No fresh motion from a global track snapshot.
+            val currentAnim = animation
+            if (currentAnim != null) {
+                outgoingAnimations.add(
+                    currentAnim.copy(
+                        direction = LaunchDirection.Closing,
+                        sourceKey = activeSourceKey,
+                        snapshot = snapshotFor(activeSourceKey) ?: activeSnapshot,
+                        returnOrigin = currentOrigin(top), interrupted = true,
+                        initialVelocity = LaunchVelocity(
+                            currentAnim.motion.geometry.velocity,
+                            currentAnim.motion.radius.velocity,
+                            workspaceScale.velocity, blur.velocity),
+                        preserveWorkspace = true,
+                    )
                 )
-            )
+            }
         }
         animationJob?.cancel()
         animation?.predictive?.progressJob?.cancel()
         predictiveBackMotion?.progressJob?.cancel()
         predictiveBackMotion = null
         if (detailPushed) { onPop(); detailPushed = false }
-        anim.motion?.let {
-            animationScope?.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                geometry.snapTo(it.geometry.value)
-                radius.snapTo(it.radius.value)
-            }
-        }
+        // ONextBox 复用 anim.motion 对象本身（不再 snap 到已删除的全局 track）。
         // Set the owner key first, then restore THIS window's pixels: the snapshot frozen when it
         // went outgoing, or its store slot (a late pointer-down capture may have landed there).
         // Never leave a previous foreground's activeSnapshot in place when the frozen one is null.
@@ -952,10 +958,12 @@ class SharedElementController {
         suppressTransition = true
         animation = LaunchAnimation(
             restoredSession, LaunchDirection.Opening,
+            // ONextBox `resumedAnimation.copy(direction = Opening)` — 复用同一 motion。
+            motion = anim.motion,
             interrupted = true,
             initialVelocity = LaunchVelocity(
-                geometry = anim.motion?.geometry?.velocity ?: 0f,
-                radius = anim.motion?.radius?.velocity ?: 0f,
+                geometry = anim.motion.geometry.velocity,
+                radius = anim.motion.radius.velocity,
                 workspace = workspaceScale.velocity,
                 blur = blur.velocity,
             ),
@@ -978,13 +986,21 @@ class SharedElementController {
         snapshot: ImageBitmap?,
         running: LaunchAnimation,
     ) {
-        val v = velocitySnapshot()
+        // ONextBox `runningAnimation.copy(direction = Opening, ...)`：复用同一 motion 对象，
+        // velocity 直接从 running.motion 取（不再从已删除的全局 track）。
+        val v = LaunchVelocity(
+            geometry = running.motion.geometry.velocity,
+            radius = running.motion.radius.velocity,
+            workspace = workspaceScale.velocity,
+            blur = blur.velocity,
+        )
         if (snapshot != null) activeSnapshot = snapshot
         invalidateCloseAnchor()
         suppressTransition = true
         animation = LaunchAnimation(
             running.session,
             LaunchDirection.Opening,
+            motion = running.motion,
             predictive = running.predictive,
             interrupted = true,
             initialVelocity = v,
@@ -1009,12 +1025,15 @@ class SharedElementController {
      * `FeatureLaunchMotion.velocitySnapshot` — the interrupt reverse must start from the exact
      * velocity the opening had, or the direction change shows a stall.
      */
-    private fun velocitySnapshot(): LaunchVelocity = LaunchVelocity(
-        geometry = geometry.velocity,
-        radius = radius.velocity,
-        workspace = workspaceScale.velocity,
-        blur = blur.velocity,
-    )
+    private fun velocitySnapshot(): LaunchVelocity {
+        val m = animation?.motion
+        return LaunchVelocity(
+            geometry = m?.geometry?.velocity ?: 0f,
+            radius = m?.radius?.velocity ?: 0f,
+            workspace = workspaceScale.velocity,
+            blur = blur.velocity,
+        )
+    }
 
     /**
      * Unified back handler. KEY FIX: an in-flight OPENING is reversed in place instead of parked —
@@ -1025,17 +1044,24 @@ class SharedElementController {
         val s = session ?: return false
         when {
             animation == null -> {
+                // ONextBox beginFeatureClose else 分支：settled detail 的正常关闭，新建
+                // motion(initialGeometry=1f, alphaDirection=Closing)。
                 invalidateCloseAnchor()
                 suppressTransition = true
-                animation = LaunchAnimation(s, LaunchDirection.Closing)
+                animation = LaunchAnimation(
+                    s, LaunchDirection.Closing,
+                    motion = LaunchMotion(1f, alphaDirection = LaunchDirection.Closing),
+                )
                 return true
             }
             animation!!.direction == LaunchDirection.Opening -> {
-                // Capture velocity while the opening springs are still live; the scheduled job
-                // will cancel those springs before the reverse begins.
+                // ONextBox beginFeatureClose runningAnimation 分支：复用同一 motion 反向关闭。
+                val opening = animation!!
                 suppressTransition = true
                 animation = LaunchAnimation(
-                    s, LaunchDirection.Closing, interrupted = true,
+                    s, LaunchDirection.Closing,
+                    motion = opening.motion,
+                    interrupted = true,
                     initialVelocity = velocitySnapshot(),
                 )
                 return true
@@ -1256,7 +1282,7 @@ class SharedElementController {
         // surface 重组 / 新窗口接管而被取消。虽然 self-drive 已用 finally 保证 finished，
         // 这里再按几何落地状态扫一遍，避免任何遗漏路径留下一个全屏 Task 层盖住旧页面。
         // 只清理 geometry 已回落到卡片（≈0）的窗口；仍在飞行的窗口保留。
-        val landed = outgoingAnimations.filter { (it.motion?.geometry?.value ?: 1f) <= 0.001f }
+        val landed = outgoingAnimations.filter { it.motion.geometry.value <= 0.001f }
         if (landed.isNotEmpty()) {
             outgoingAnimations.removeAll(landed)
             landed.forEach { it.predictive?.progressJob?.cancel() }
@@ -1270,23 +1296,13 @@ class SharedElementController {
         val target = if (opening) 1f else 0f
         val specs = specsFor(anim.direction)
 
-        // ROOT CAUSE FIX — mirror ONextBox's per-animation FeatureLaunchMotion(initialGeometry).
-        // The geometry/radius/workspace tracks live on this controller and are REUSED across
-        // launches. ONextBox constructs a fresh motion with initialGeometry 0f (opening) / 1f
-        // (closing), so its spring always travels a real distance. Without snapping here, a
-        // leftover value equal to `target` (e.g. geometry still 1f after park() on a
-        // detail->detail jump, or workspace tracks left at 1f from the previous opening) makes
-        // animateTo(target) a no-op: the spring is skipped and the window hard-cuts. An
-        // interrupted reverse must KEEP its live value + velocity, so we never snap in that case.
-        // A predictive commit already placed the workspace tracks at the finger-follow scale
-        // (commitPredictiveBack), so leave those alone too.
+        // ONextBox 严格对齐：geometry/radius 归 anim.motion 自己所有，新建 motion 时初值即
+        // 0f(opening)/1f(closing)，无需 snap；打断时复用 motion 则保留其当前 value + velocity。
+        // 只有 workspace 三条是全局 track，非 preserveWorkspace/predictive 的普通动画才 snap 到
+        // 起点（handoff 期间两窗共享下沉桌面，不能 snap；predictive commit 已置于 finger-follow
+        // scale，也不能 snap）。
         if (!anim.interrupted) {
             val initial = if (opening) 0f else 1f
-            geometry.snapTo(initial)
-            radius.snapTo(initial)
-            // preserveWorkspace (a new window opened during handoff): the GLOBAL workspace tracks
-            // are shared with the still-closing outgoing window — never snap them, just keep
-            // driving them toward this window's target so the desktop stays continuously sunk.
             if (anim.predictive == null && !anim.preserveWorkspace) {
                 workspaceScale.snapTo(initial)
                 workspaceAlpha.snapTo(initial)
@@ -1313,10 +1329,9 @@ class SharedElementController {
             detailPushed = false
         }
 
-        // ONextBox builds a FRESH motion each non-interrupted launch, so its velocity is 0.
-        // We reuse Animatables and snap them above, but snapTo can leave a large synthetic
-        // velocity (1->0). Only an interrupted reverse should inherit live velocity; every
-        // ordinary open/close starts from rest, exactly like a new FeatureLaunchMotion.
+        // ONextBox `animateFeatureLaunchMotion(motion = animation.motion, ...)`：几何/圆角弹簧
+        // 直接驱动该动画自己的 motion，两条 track 与 motion 对象同生命周期。打断时复用同一
+        // motion，value/velocity 连续；普通动画 motion 新建、velocity 为 0。
         val v = anim.initialVelocity
         val vel = if (v != null) v else LaunchVelocity(0f, 0f, 0f, 0f)
         coroutineScope {
@@ -1330,10 +1345,10 @@ class SharedElementController {
                 blur.animateTo(target, specs.blur, initialVelocity = vel.blur)
             }
             val radiusJob = launch {
-                radius.animateTo(target, specs.radius, initialVelocity = vel.radius)
+                anim.motion.radius.animateTo(target, specs.radius, initialVelocity = vel.radius)
             }
             try {
-                geometry.animateTo(target, specs.geometry, initialVelocity = vel.geometry)
+                anim.motion.geometry.animateTo(target, specs.geometry, initialVelocity = vel.geometry)
             } finally {
                 scaleJob.cancel()
                 alphaJob.cancel()
@@ -1412,13 +1427,15 @@ data class LaunchVelocity(
 data class LaunchAnimation(
     val session: LaunchSession,
     val direction: LaunchDirection,
+    // ONextBox FeatureLaunchAnimation.motion 非空：每个动画（foreground 与 outgoing 一视同仁）
+    // 都持有自己的 geometry/radius motion。打断 / handoff 时通过 copy() 复用同一个 motion 对象，
+    // value 与 velocity 天然连续，是 predictive 中途 handoff 不再叠加错乱页面的关键。
+    val motion: LaunchMotion,
     val predictive: PredictiveBackMotion? = null,
     val interrupted: Boolean = false,
     val initialVelocity: LaunchVelocity? = null,
     // --- Parallel-window fields (ONextBox outgoingFeatureAnimations) ---
-    /** Per-window geometry/radius. Non-null ONLY for outgoing windows; foreground uses the tracks
-     * on the controller so all its existing interrupt logic stays untouched. */
-    val motion: LaunchMotion? = null,
+    /** Per-window card snapshot / landing origin (ONextBox outgoingFeatureAnimations). */
     /** The source card key this window flies from/to; keeps its pixels hidden until landing. */
     val sourceKey: String? = null,
     /** Card pixel snapshot painted on this window's source plate. */

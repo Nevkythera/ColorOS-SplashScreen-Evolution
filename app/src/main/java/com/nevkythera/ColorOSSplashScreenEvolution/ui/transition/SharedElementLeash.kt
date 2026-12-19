@@ -84,8 +84,9 @@ internal fun SharedElementWindowLayer(
     val anim = animation ?: controller.animation
     val session = sessionOverride ?: controller.session ?: return
     val direction = anim?.direction ?: LaunchDirection.Opening
-    // Outgoing windows own a per-window motion (geometry/radius); the foreground uses the tracks
-    // on the controller. This is ONextBox's FeatureLaunchMotion-per-animation architecture.
+    // ONextBox FeatureLaunchMotion-per-animation 架构：每个动画（foreground 与 outgoing 一视同仁）
+    // 都持有自己的 motion。predictive 手势期间 anim 可能为 null（此时只有 predictiveBackMotion），
+    // frame 的 geometry 回落到 1f（全屏），与 ONextBox `motion?.geometry?.value ?: 1f` 一致。
     val motion = anim?.motion
     // An outgoing closing window self-drives its own motion to 0 in a LaunchedEffect, decoupled
     // from the foreground spring and from the global workspace tracks. ONLY the Icon surface drives
@@ -141,12 +142,14 @@ internal fun SharedElementWindowLayer(
             val dragOffset = if (direction == LaunchDirection.Closing && !isOutgoing) {
                 controller.closeDragOffset
             } else 0f
-            val geo = motion?.geometry?.value ?: controller.geometry.value
+            // ONextBox `motion?.geometry?.value ?: 1f`：motion 非空时读它自己的值；predictive
+            // 手势期间（anim=null）回落 1f 全屏，由外层 predictive transform 负责缩放。
+            val geo = motion?.geometry?.value ?: 1f
             val computed = windowFrame(
                 origin = origin,
                 viewport = viewport,
                 geometryProgress = geo,
-                radiusProgress = motion?.radius?.value ?: controller.radius.value,
+                radiusProgress = motion?.radius?.value ?: 1f,
                 direction = direction,
                 // ONextBox parity: an outgoing window keeps its ORIGINAL alpha direction, so it
                 // stays opaque while collapsing and fades only once small — no two full-size
@@ -188,17 +191,12 @@ internal fun SharedElementWindowLayer(
     // bug: it froze the outer transform at its last hand frame and detached the window from the
     // finger. ONextBox's C17FeatureWindowLayer applies the transform directly.
     val backMotion = controller.predictiveBackMotion ?: anim?.predictive
-    // C17 rounded-window clipping is needed ONLY while the predictive gesture is live (the window
-    // is scaled down into a rounded card that follows the finger). After commit, the SAME motion
-    // stays attached as `anim.predictive` while its progress springs back to 0; keeping clip=true
-    // then crops the Icon plate / Task page to the layer's full-screen bounds the instant a drag
-    // pushes `frame.top` negative — the plate vanishes at the top edge and "can't travel above the
-    // screen". Down/left/right looked fine only because the predictive translation carried the WHOLE
-    // layer (clip included) off those edges; the upward translation was pinned inside the screen.
-    // Both halves already clip themselves to `frame.cornerDp`, so drop the outer layer clip during
-    // the close — this is what finally lets a dragged plate cross the top edge, matching the other
-    // three sides.
-    val predictiveGestureActive = controller.predictiveBackMotion != null
+    // ONextBox C17FeatureWindowLayer 严格对齐：只要 predictiveBackMotion 非空（手势中与
+    // commit 回弹期间都算），外层窗口固定 clip=true 并按 WINDOW_CORNER_DP 裁成圆角卡片。
+    // 这正是 predictive 关闭中途 handoff 时不能让旧 Task 页以全屏、无遮罩、未裁剪形态透出的关键：
+    // 之前 CSE 用 clip=predictiveGestureActive（commit 后为 false），回弹中的 predictive 层带着
+    // 半幅页面越过手势边缘时不再被裁，叠在新页面下方形成「无遮罩全屏旧页面」。对齐 ONextBox
+    // 固定裁剪后，窗口在任何阶段都保持圆角卡片语义，不会漏出完整页面。
     val predictiveModifier = if (backMotion != null) {
         Modifier.graphicsLayer {
             val transform = backMotion.toC17Transform(viewport, density.density)
@@ -208,7 +206,7 @@ internal fun SharedElementWindowLayer(
             translationY = transform.translationY
             transformOrigin = TransformOrigin(0f, 0f)
             shape = RoundedCornerShape(WINDOW_CORNER_DP.dp)
-            clip = predictiveGestureActive
+            clip = true
         }
     } else Modifier
     // The closing hit layer is a frame-sized CHILD (mounted after the task surface below), not a

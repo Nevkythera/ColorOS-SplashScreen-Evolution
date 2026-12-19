@@ -62,8 +62,10 @@ enum class LaunchDirection { Opening, Closing }
 
 /**
  * Per-window geometry + corner-radius tracks. ONextBox gives every `FeatureLaunchAnimation` its own
- * `FeatureLaunchMotion` so several windows can morph in parallel (an outgoing close while a new
- * window opens). The workspace scale/alpha/blur tracks stay GLOBAL on the controller and are driven
+ * `FeatureLaunchMotion` (motion 始终非空), so foreground and outgoing morph on their own tracks and
+ * several windows can animate in parallel (an outgoing close while a new window opens). Interrupts
+ * and handoffs reuse the SAME motion via `animation.copy(...)` — value + velocity + alphaDirection
+ * stay continuous. The workspace scale/alpha/blur tracks stay GLOBAL on the controller and are driven
  * only by the foreground animation, exactly like ONextBox.
  *
  * [alphaDirection] mirrors ONextBox's `FeatureLaunchMotion.alphaDirection`: it is INDEPENDENT of

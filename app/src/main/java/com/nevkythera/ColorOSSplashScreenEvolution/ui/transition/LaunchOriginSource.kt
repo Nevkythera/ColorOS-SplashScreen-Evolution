@@ -55,6 +55,16 @@ val LocalLaunchSourceTracker = compositionLocalOf<(String, Rect, Rect) -> Unit> 
 val LocalSourceCardHidden = compositionLocalOf<(String) -> Boolean> { { false } }
 
 /**
+ * 当前卡片是否处于「会被 SharedElementSourceTransform 下沉（scale 1→0.9）的 base scene」里。
+ * - Home entry / 作为 base 的 NavDisplay 详情页：被 SharedElementSourceTransform 包裹 → true。
+ * - leash 的 Task surface（浮动窗口里的真实页）：不被包裹 → false（默认）。
+ *
+ * reportCardClick 只有在卡片确实被下沉缩放时才需要把 boundsInWindow() 反算回静止尺寸；
+ * 浮动窗口里的二级页卡片是全屏未缩放的，若也反算就会放大 1/0.9 → 左右宽度不对等。
+ */
+val LocalSourceSceneScaled = compositionLocalOf { false }
+
+/**
  * Reports a pixel snapshot of the tapped card, captured via a graphics layer at click time. The
  * floating leash's source plate paints this bitmap so the card's REAL visuals (text, icons,
  * images) fly out of the scroll container instead of an empty placeholder — the same idea as
@@ -243,6 +253,9 @@ fun Modifier.reportCardClick(
         cardBottomCornerDp = CARD_CORNER_DP
     }
     val isHidden = LocalSourceCardHidden.current(key)
+    // 在 composable 作用域读取：本卡片是否处于会被 SourceTransform 下沉的 base scene 里。
+    // fireClick 是非 composable lambda，不能在那里读 CompositionLocal，故捕获成布尔值。
+    val sourceSceneScaled = LocalSourceSceneScaled.current
     val controller = LocalSharedController.current
     // Launch cards use a press-only highlight (highlight while held, no release pulse) instead of
     // COUITheme's default LocalIndication, whose fadeOut(minProgress) flashes on a quick tap.
@@ -289,7 +302,10 @@ fun Modifier.reportCardClick(
         // poison is in the captured origin itself. Undo the workspace scale about the viewport
         // centre (ONextBox unscaledFeatureGridPosition: center + (pos - center) / scale) so the
         // captured origin is always the full-size resting rect, transform-free.
-        val sinkScale = if (controller?.leashActive == true) {
+        // 只有位于被下沉的 base scene 里的卡片（Home / 被覆盖的详情页）才需要反算 workspace
+        // scale。浮动窗口 Task surface 里的二级页卡片（二级→三级的源）本身是全屏未缩放的，
+        // LocalSourceSceneScaled=false；若对它反算会放大 1/0.9，替身卡片左右宽度异常不对等。
+        val sinkScale = if (sourceSceneScaled && controller?.leashActive == true) {
             lerp(1f, SOURCE_SCALE, controller.workspaceScaleProgress().coerceIn(0f, 1f))
         } else 1f
         if (sinkScale < 1f && controller != null && controller.viewport.width > 0f) {
@@ -303,6 +319,24 @@ fun Modifier.reportCardClick(
                 bottom = cy + (base.bottom - cy) / sinkScale,
             )
         }
+        // 三级卡片在二级 leash Task surface 里点击（fromLeash=true，sourceSceneScaled=false）时，
+        // 二级页尚在做 opening 展开动画，Task surface 通过 `.offset(frame.left, frame.top)`
+        // 放置，frame 是从源卡片插值到全屏的中间态（top/left 非零）。boundsInWindow() 因而含
+        // 这个中间态偏移。三级替身卡片起飞前二级会先 settle 为全屏（frame 归零），故三级 origin
+        // 必须扣除该偏移，落点才对齐真实卡片位置；否则「二级 opening 未播完就开三级」时替身
+        // 卡片落点错位。二级已 settle 时 frame 为全屏、偏移为 0，天然无副作用。
+        // 与上面的 sinkScale 反算互斥：那针对被 transform 下沉的 base scene（sourceSceneScaled=true）。
+        if (!sourceSceneScaled && controller != null && controller.leashActive) {
+            val off = controller.leashFrameOffset()
+            if (off.x != 0f || off.y != 0f) {
+                base = Rect(
+                    left = base.left - off.x,
+                    top = base.top - off.y,
+                    right = base.right - off.x,
+                    bottom = base.bottom - off.y,
+                )
+            }
+        }
         val bounds = if (layoutTop != null && layoutTop.isFinite()) {
             base.copy(top = layoutTop)
         } else base
@@ -314,6 +348,12 @@ fun Modifier.reportCardClick(
         if (bounds.width > 0f && bounds.height > 0f) {
             reporter(key, visualRectProvider(bounds), bounds, cardTopCornerDp, cardBottomCornerDp)
         }
+        // 标记本次点击的卡片是否位于浮动窗口（二级页 leash Task surface）内。sourceSceneScaled
+        // 为 true 表示卡片在 base scene（Home entry / 被覆盖的详情页）里被 transform 下沉；
+        // 为 false 表示卡片在浮动窗口的真实页里（二级→三级的源）。取反得到 fromLeash，供 open()
+        // 区分「二级页内点卡片开三级」（嵌套父页，须落地二级）与「首页并行换窗」（handoff）。
+        // 必须在 onClick()（同步触发 open() 消费）之前写入。
+        if (controller != null) controller.pendingSourceFromLeash = !sourceSceneScaled
         onClick()
     }
     // Register this live card as a deterministic hit target for the closing leash. The callback

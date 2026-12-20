@@ -271,6 +271,16 @@ class SharedElementController {
     var pendingSourceKey: String? = null
 
     /**
+     * 本次点击的卡片是否位于浮动窗口（leash Task surface）内，而非首页/被覆盖详情页的 base scene。
+     * 由 reportCardClick 在 fireClick 时根据 LocalSourceSceneScaled 取反写入：
+     * - 二级页卡片（leash Task surface，不被 SharedElementSourceTransform 包裹）→ true
+     * - 首页卡片 / 详情页 base（被 transform 包裹）→ false
+     * open() 据此区分「二级页内点卡片开三级」（嵌套父页，需落地二级）与「首页并行换窗」（handoff）。
+     * 一-shot，open() 消费后清零，避免残留污染下一次导航。
+     */
+    var pendingSourceFromLeash: Boolean = false
+
+    /**
      * Pixel snapshot of the tapped card, captured at click time. Consumed together with
      * [pendingOrigin] and painted by the leash's source plate so the card's real visuals fly out.
      */
@@ -351,10 +361,39 @@ class SharedElementController {
     // （见 LaunchAnimation.motion），foreground 与 outgoing 一视同仁。打断 / handoff 时通过
     // `animation.copy(...)` 复用同一个 motion 对象，value 与 velocity 天然连续，不会再出现
     // 「foreground 用全局 track、outgoing 用新建 motion」两套真相源打架导致的页面叠加。
-    // 只有 workspace 的 scale/alpha/blur 是全局 track（对齐 ONextBox 的 featureWorkspace*Progress）。
-    val workspaceScale = Animatable(0f)
-    val workspaceAlpha = Animatable(0f)
-    val blur = Animatable(0f)
+    //
+    // 包菜式（oshin / ONextBox 分层）改造：workspace 的 scale/alpha/blur 不再是一套全局 track，
+    // 而是归属到「每页一个下沉容器」[PageSinkScope]。[activeSink] 指向当前正在被驱动下沉的那一层。
+    // 阶段一：activeSink 恒为 Home，下面的 getter 委托让全部既有动画代码零改动、行为完全等价。
+    // 阶段二：首页→二级驱动 Home 容器、二级→三级驱动二级页容器，两级互不干扰。
+    private val sinkScopes = mutableMapOf<Route, PageSinkScope>()
+
+    /** 取得（按需创建）某个路由的下沉容器。包菜的一层。 */
+    fun sinkScopeFor(route: Route): PageSinkScope =
+        sinkScopes.getOrPut(route) { PageSinkScope(route) }
+
+    /** 当前被驱动下沉的那一层。阶段一恒为 Home；阶段二按导航层级切换。 */
+    private var activeSink: PageSinkScope = sinkScopeFor(Route.Home)
+
+    /** 当前活动下沉容器所属路由（诊断 / 阶段二切换用）。 */
+    val activeSinkRoute: Route get() = activeSink.route
+
+    /**
+     * 切换当前活动下沉容器。阶段一不调用（恒为 Home）；阶段二在 launch/park 时按源页切换。
+     * 返回切换后的容器，方便调用方立即驱动它的 track。
+     */
+    fun activateSink(route: Route): PageSinkScope {
+        activeSink = sinkScopeFor(route)
+        return activeSink
+    }
+
+    // 委托给 activeSink 的 getter：既有 20 处 workspace*.snapTo/animateTo/value/velocity 全部零改动。
+    private val workspaceScale: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
+        get() = activeSink.scale
+    private val workspaceAlpha: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
+        get() = activeSink.alpha
+    private val blur: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
+        get() = activeSink.blur
 
     /** Navigation hooks injected by the host so this class never touches the back stack directly. */
     var onPush: (Route) -> Unit = {}
@@ -372,6 +411,35 @@ class SharedElementController {
         session?.route == route || animation?.session?.route == route ||
             outgoingAnimations.any { it.session.route == route } ||
             (predictiveBackMotion != null && session?.route == route)
+
+    /**
+     * 当前 leash 窗口相对 viewport 的 (left, top) 偏移（px），用于把「在二级 leash Task surface
+     * 里点击的三级卡片」的 boundsInWindow 反算回二级页 settle 后的静止屏幕坐标。
+     *
+     * 二级页 opening 动画未播完时，其 Task surface 通过 `.offset(frame.left, frame.top)` 放置，
+     * frame 是从源卡片矩形插值到全屏的中间态（top/left 非零）。三级卡片在此窗口内读到的
+     * boundsInWindow 因而含此偏移；三级替身卡片起飞前二级会先 settle 为全屏（frame 归零），
+     * 故三级 origin 必须扣除该偏移，落点才对齐真实卡片。二级已 settle 时 frame 为全屏、
+     * 偏移为 0，天然无副作用。
+     *
+     * 内部内容还有一层 `placeWithLayer` uniform scale（frame.width/viewport.width），但
+     * boundsInWindow 是布局坐标、不含绘制层 scale，故只反算 offset，不反算 scale。
+     */
+    fun leashFrameOffset(): androidx.compose.ui.geometry.Offset {
+        val s = session ?: return androidx.compose.ui.geometry.Offset.Zero
+        val anim = animation
+        val geo = anim?.motion?.geometry?.value ?: 1f
+        val radius = anim?.motion?.radius?.value ?: 1f
+        val direction = anim?.direction ?: LaunchDirection.Opening
+        val frame = windowFrame(
+            origin = s.origin,
+            viewport = viewport,
+            geometryProgress = geo,
+            radiusProgress = radius,
+            direction = direction,
+        )
+        return androidx.compose.ui.geometry.Offset(frame.left, frame.top)
+    }
 
     /**
      * Whether a back gesture should be intercepted right now. True for a settled detail route,
@@ -548,6 +616,26 @@ class SharedElementController {
      * `launchWorkspaceScaleProgress` / `launchWorkspaceAlphaProgress` /
      * `launchWorkspaceBlurProgress`.
      */
+    // 阶段二（包菜式分层）：每一页的 transform 读「自己容器」的 progress，而不是全局活动容器。
+    // 这样二级→三级下沉时驱动的是二级页自己的容器，Home 容器停在已下沉态（progress=1）不再被
+    // 重置——两级互不干扰，正是 oshin / ONextBox 的一层套一层模型。
+    // predictive back 的 finger-follow 覆盖只对当前活动层（activeSink）生效；非活动层保持各自
+    // 容器的静止/下沉值，避免手势返回三级时把 Home 层一起拉动。
+    private fun overrideFor(route: Route): Float? =
+        if (route == activeSink.route) predictiveBackMotion?.c17WindowScale() else null
+
+    fun scaleProgressFor(route: Route): Float =
+        (overrideFor(route) ?: sinkScopeFor(route).scale.value).coerceIn(0f, 1f)
+
+    fun alphaProgressFor(route: Route): Float =
+        (overrideFor(route) ?: sinkScopeFor(route).alpha.value).coerceIn(0f, 1f)
+
+    fun blurProgressFor(route: Route): Float =
+        (overrideFor(route) ?: sinkScopeFor(route).blur.value).coerceIn(0f, 1f)
+
+    // 全局（chrome 层 / rootBackdrop / 卡片点击反算）语义：读当前活动容器的进度。
+    // workspaceScale/Alpha/blur 的 getter 本身已委托 activeSink，故与 *ProgressFor(activeSink.route)
+    // 完全等价；这里保留原表达式，行为不变。
     fun workspaceScaleProgress(): Float =
         (predictiveBackMotion?.c17WindowScale() ?: workspaceScale.value).coerceIn(0f, 1f)
 
@@ -719,6 +807,14 @@ class SharedElementController {
         // pendingSnapshot. Prefer this tap's snapshot, else the bitmap already captured for
         // THIS key (never a global/stale one from a superseded card).
         activeSnapshot = snapshot ?: snapshotFor(key)
+        // 首次展开期间必须抑制 NavDisplay 的普通页面过渡（animate = !suppressTransition）。
+        // handoffAndOpen / reopenRunning 分支都设了 suppressTransition=true，唯独首次展开分支
+        // 漏设：正常二级打开靠 animate() opening 收尾的 suppressTransition=true 兜底，但
+        // 「二级 opening 未播完就开三级」时 settleForegroundForSubPage 提前 onPush(二级) 入栈、
+        // park() 又把 suppressTransition 清成 false，收尾的 true 永远不会执行 —— 于是二级
+        // entry 首次入栈那一帧 animate=true、start=1f，播放了默认的从右滑入（降级进入动画）。
+        // 这里在首次展开入口统一设 true，与其余分支语义一致，从根上消除该降级动画。
+        suppressTransition = true
         // ONextBox 首次打开：新建独立 motion(initialGeometry=0f, alphaDirection=Opening)，
         // 不复用任何旧 track。foreground 与 outgoing 从此统一由「动画自带的 motion」驱动。
         // workspace 三条仍是全局 track，同步 snap 到 0 让桌面从静止态开始下沉（UNDISPATCHED
@@ -1074,8 +1170,96 @@ class SharedElementController {
         }
     }
 
+    /**
+     * 三级（子页）退出动画播放中用户再次按下系统返回时的「续退」意图。
+     *
+     * 用户明确要求：这一次返回不能被吞掉了事——必须同时做到两件事：
+     *  1) 让当前子页退出动画正常播完（不硬切，保留三级→二级的退出动画）；
+     *  2) 播完、父级 leash 恢复后，立即响应这次返回，续接父级的关闭动画，
+     *     从二级页带着共享元素一路回到首页。
+     *
+     * 若此时落到 park()，park 会清空 suspendedParents 并取消子页 closing 的 animate，
+     * 收尾就无法恢复二级，结果是「只结束了动画、却停在二级页」——正是要修的现象。
+     * 这里消费这次返回（调用方不要 park）并打标记，真正的续退在 animate() 的
+     * closing 收尾里执行（见 [pendingBackAfterSettle] 的消费点）。
+     */
+    var pendingBackAfterSettle: Boolean = false
+
+    /**
+     * 子页 closing 中再次返回：消费并返回 true（调用方不要 park），标记收尾后自动续退到父级。
+     *
+     * 幂等：连续多次返回只排一次续退，避免收尾后连弹多级。
+     */
+    fun requestBackDuringClosing(): Boolean {
+        val anim = animation ?: return false
+        if (anim.direction != LaunchDirection.Closing) return false
+        if (suspendedParents.isEmpty()) return false
+        if (pendingBackAfterSettle) return true
+        pendingBackAfterSettle = true
+        SharedAnimLog.d(
+            "SharedAnim",
+            "backDuringClosing: 子页退出中再次返回，标记收尾后续退父级 route=${anim.session.route::class.simpleName}",
+            SharedAnimLog.Category.INTERACTION,
+        )
+        return true
+    }
+
+    /**
+     * 二级→三级「复用首页同款转场」时，二级页先 park 收拢为普通 NavDisplay base。这里暂存二级页
+     * 的浮动窗口 session（含它当初从首页卡片起飞的 origin / sourceKey / snapshot）。三级关闭动画
+     * 播完后恢复它，使二级页重新成为 settled 的 leash 浮动窗口 —— 否则 session 被清空，从二级
+     * 返回首页时 requestBack() 因 session==null 返回 false，退化成普通 NavDisplay pop，共享元素
+     * 转场就「没了」。用栈支持多层嵌套子页（三级→四级…）。
+     */
+    private val suspendedParents = mutableListOf<SuspendedSession>()
+
+    /** 保存当前浮动窗口作为子页关闭后要恢复的父级。仅在打开子页前调用。 */
+    fun suspendParent() {
+        val s = session ?: return
+        suspendedParents.add(
+            SuspendedSession(
+                session = s,
+                sourceKey = activeSourceKey,
+                snapshot = activeSnapshot ?: snapshotFor(activeSourceKey),
+            )
+        )
+    }
+
+    /** 当前是否存在「子页关闭后要恢复的父级」，且正在关闭的正是子页。 */
+    private fun isReturningToParent(closingSession: LaunchSession): Boolean =
+        suspendedParents.isNotEmpty() && suspendedParents.last().session.route != closingSession.route
+
+    /**
+     * 二级页 opening 动画尚未播完就点击其内部卡片打开三级时的「落地」处理。
+     *
+     * 正常二级落地由 animate() opening 收尾执行 onPush(二级) + detailPushed=true。但若在动画
+     * 播放中点三级卡片，open() 走嵌套路径会 park() 取消 opening 动画，导致 onPush 永不执行——
+     * 二级从未进 backStack，三级退出 onPop 只弹三级后栈顶直接是 Home（"二级界面退出"）。
+     * 这里在 park 之前把二级「提前落地」：取消进行中的 spring、补做 onPush(二级) + detailPushed=true，
+     * 使二级成为 backStack 中稳定的 base，随后 suspendParent + park + launch(三级) 才能像
+     * 「二级已 settle」时那样稳稳回到二级。workspace 由紧随的 launch 首次展开分支重新 snap，
+     * geometry/radius 随 animation 被 park 丢弃，无需在此手动 snap。
+     */
+    fun settleForegroundForSubPage() {
+        val anim = animation ?: return
+        if (anim.direction != LaunchDirection.Opening) return
+        val s = session ?: return
+        // 取消 opening spring。workspace 无需手动 snap：紧随其后的 park + launch(三级) 会在
+        // 首次展开分支把 workspace snap 到 0 再动画到 1；geometry/radius 随 animation 一起被
+        // park 丢弃，leash 消失后由 NavDisplay base（走 workspace progress）接管，无中间帧残留。
+        animationJob?.cancel()
+        anim.predictive?.progressJob?.cancel()
+        // 补做 animate() opening 收尾被 cancel 跳过的两步：入栈 + 标记。
+        onPush(s.route)
+        detailPushed = true
+        animation = null
+        readySession = null
+        leashPlateBackdropDraw = null
+        suppressTransition = false
+    }
+
     /** Park the leash when navigating to an unrelated page (no shared-element relationship). */
-    fun park() {
+    fun park(keepSnapshots: Boolean = false) {
         predictiveBackMotion?.progressJob?.cancel()
         animation?.predictive?.progressJob?.cancel()
         animationJob?.cancel()
@@ -1088,11 +1272,18 @@ class SharedElementController {
         activeSourceKey = null
         activeSnapshot = null
         leashPlateBackdropDraw = null
-        snapshotsByKey.clear()
+        // 二级→三级 park 时必须保留 pointer-down 已异步捕获的子页卡片快照：launch() 的
+        // snapshotFor(key) 要从这里取，clear() 掉会让替身卡片拿到 null（快照不渲染）。
+        // 同理 suspendedParents 也要保留（suspendParent 在 park 之前调用，收尾要恢复）。
+        if (!keepSnapshots) {
+            snapshotsByKey.clear()
+            suspendedParents.clear()
+        }
         liveOrigin = null
         scrollAtSourceMeasure = null
         invalidateCloseAnchor()
         detailPushed = false
+        pendingBackAfterSettle = false
         suppressTransition = false
     }
 
@@ -1297,6 +1488,13 @@ class SharedElementController {
     /** Driven by the scheduled animation coroutine. */
     suspend fun animate(anim: LaunchAnimation) {
         val opening = anim.direction == LaunchDirection.Opening
+        val returningToParent = !opening && isReturningToParent(anim.session)
+        // 三级→二级必须有真正的退出动画：三级窗口收缩回它在二级页里的源卡片（geometry 1→0），
+        // 二级页 base 随 workspace 1→0 从下沉态升回清晰，窗口收缩过程中逐渐露出二级页。
+        // 旧实现把 returningToParent 的 target 设为 1f 以「保持 Home 下沉」，但同一个 target
+        // 也驱动 geometry —— geometry 初值即 1f，animateTo(1f) 无任何位移，窗口不收缩，收尾
+        // 直接恢复二级 session，视觉上就是「硬切」。workspace 的最终展开态改在收尾恢复二级
+        // leash 时 snap（此时二级已全屏覆盖，snap 不可见），二级→首页转场照常保留。
         val target = if (opening) 1f else 0f
         val specs = specsFor(anim.direction)
 
@@ -1391,35 +1589,92 @@ class SharedElementController {
             // 对齐 ONextBox：hit layer 是常驻在 launcher 上的，不随窗口动画卸载。这里在清理前
             // 等列表滚动真正停息（isScrollInProgress 回落），有界超时防止永不停止的 fling 卡死；
             // 期间可能有新动画接管（重新打开 / 并行窗口），若被接管则让新动画负责收尾。
-            val homeScroll = currentHomeScrollState()
-            if (homeScroll != null) {
-                withTimeoutOrNull(1200L) {
-                    snapshotFlow { homeScroll.isScrollInProgress }.first { !it }
+            // 但若用户已在退出动画中再次按返回（pendingBackAfterSettle），要「立即续退回首页」，
+            // 不能再为 fling 等待最多 1.2s —— 否则表现为「动画结束了却迟迟不回首页」。
+            if (!pendingBackAfterSettle) {
+                val homeScroll = currentHomeScrollState()
+                if (homeScroll != null) {
+                    withTimeoutOrNull(1200L) {
+                        snapshotFlow { homeScroll.isScrollInProgress }.first { !it }
+                    }
                 }
             }
             if (animation !== anim) return
 
-            // The foreground (last-clicked) window finished its full close and Main is handed back.
-            // No older parallel leash may remain above the now-visible launcher — retire all of them
-            // at once (ONextBox Root.kt 2037-2041).
+            // No older parallel leash may remain now that this window has landed — retire all of
+            // them at once (ONextBox Root.kt 2037-2041).
             outgoingAnimations.toList().forEach { it.predictive?.progressJob?.cancel() }
             outgoingAnimations.clear()
-            session = null
-            animation = null
-            readySession = null
-            activeSourceKey = null
-            activeSnapshot = null
-            leashPlateBackdropDraw = null
-            snapshotsByKey.clear()
-            liveOrigin = null
-            scrollAtSourceMeasure = null
-            invalidateCloseAnchor()
-            suppressTransition = false
+
+            if (returningToParent && suspendedParents.isNotEmpty()) {
+                // 三级→二级：子页关闭动画已播完（窗口收缩回源卡片、二级页升回清晰）。把父级
+                // （二级）重新恢复为 settled 的浮动窗口，而不是清空 leash。这样从二级返回首页
+                // 时 requestBack() 看到 session!=null，仍走共享元素关闭动画。
+                // 退出动画期间驱动的是「二级容器」（三级打开时 activateSink 切过去的），它已降到
+                // 0 → 二级页 base 升回清晰；Home 容器则始终保持在下沉态。此刻二级 leash 即将全屏
+                // 覆盖，先把活动容器切回 Home 再 snap 到 1（Home 继续下沉），为「二级→首页」的
+                // 下沉转场保留起点。若不切就直接 snap，会把二级容器错误拉回 1，污染它作为 base 的
+                // 清晰态。snap 发生在二级全屏接管前，用户看不到跳变。
+                activateSink(Route.Home)
+                workspaceScale.snapTo(1f)
+                workspaceAlpha.snapTo(1f)
+                blur.snapTo(1f)
+                val parent = suspendedParents.removeAt(suspendedParents.lastIndex)
+                session = parent.session
+                activeSourceKey = parent.sourceKey
+                activeSnapshot = parent.snapshot ?: snapshotFor(parent.sourceKey)
+                origins[parent.session.route] = parent.session.origin
+                liveOrigin = parent.session.origin
+                scrollAtSourceMeasure = currentHomeScrollState()?.scrollIndicatorState?.scrollOffset
+                invalidateCloseAnchor()
+                // 二级页还在 backStack 顶端（只有三级被 pop 掉了），标记它已 push。
+                detailPushed = true
+                animation = null
+                readySession = null
+                leashPlateBackdropDraw = null
+                suppressTransition = false
+                // 三级退出动画中再次返回（requestBackDuringClosing 标记）：此刻三级退出动画已播完、
+                // 二级已恢复为 settled leash。立即响应这次返回——续接二级的关闭动画，带共享元素
+                // 一路回到首页。animation 已置 null，requestBack 会新建 Closing(二级)，由 collect 驱动。
+                if (pendingBackAfterSettle) {
+                    pendingBackAfterSettle = false
+                    SharedAnimLog.d(
+                        "SharedAnim",
+                        "settle.parentRestored.route=${parent.session.route::class.simpleName} 续退二级→首页",
+                        SharedAnimLog.Category.INTERACTION,
+                    )
+                    requestBack()
+                }
+            } else {
+                // The foreground (last-clicked) window finished its full close and Main is handed
+                // back. Clear every leash-owned resource so the next tap starts clean.
+                session = null
+                animation = null
+                readySession = null
+                activeSourceKey = null
+                activeSnapshot = null
+                leashPlateBackdropDraw = null
+                snapshotsByKey.clear()
+                suspendedParents.clear()
+                liveOrigin = null
+                scrollAtSourceMeasure = null
+                invalidateCloseAnchor()
+                detailPushed = false
+                pendingBackAfterSettle = false
+                suppressTransition = false
+            }
         }
     }
 }
 
 data class LaunchSession(val route: Route, val origin: LaunchOrigin)
+
+/** 子页打开前暂存的父级浮动窗口状态，子页关闭动画结束后据此恢复父级 leash。 */
+data class SuspendedSession(
+    val session: LaunchSession,
+    val sourceKey: String?,
+    val snapshot: ImageBitmap?,
+)
 
 data class LaunchVelocity(
     val geometry: Float,

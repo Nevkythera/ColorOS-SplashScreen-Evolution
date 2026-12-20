@@ -376,7 +376,10 @@ fun LargeTitlePage(
     val hazeProgressive = topBarHazeProgressive()
     // COUI 主题下把 COUI backdrop 作为 provider 注入，使顶栏按钮 / barArea 里的
     // 原生 SegmentButton / SearchBar / 菜单等拿到 ColorOS 17 材质（采样端均为记录端兄弟）。
-    val couiMaterialBackdrop = remember(couiTopBackdrop) { couiMaterialBackdropProvider(couiTopBackdrop) }
+    // 转场下沉模糊改由 chrome 层整体 blur 统一施加（顶栏投影在 chrome 层内），此处不再叠加。
+    val couiMaterialBackdrop = remember(couiTopBackdrop) {
+        couiMaterialBackdropProvider(couiTopBackdrop)
+    }
     val couiPopupBlur = remember(couiTopBackdrop) { couiPopupMaterialBlurProvider(couiTopBackdrop) }
 
     // provider 包裹整个页面：记录端 Box 内的页面内容（Card/Switch 等）不读 backdrop，
@@ -624,6 +627,9 @@ fun LargeTitlePage(
                                     backdrop = couiTopBackdrop,
                                     shape = { RectangleShape },
                                     effects = {
+                                        // COUI 逐层模糊（顶部 30px → 下沿 0）是顶栏玻璃本体的采样端。
+                                        // 转场下沉模糊由 chrome 层整体 blur 统一施加（顶栏投影在
+                                        // chrome 层内），此处只保留顶栏自身的静态渐变磨砂。
                                         progressiveBlur(
                                             radiusX = 30f,
                                             radiusY = 30f,

@@ -1,20 +1,12 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme
 
-import android.graphics.RenderEffect as AndroidRenderEffect
-import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.toIntSize
-import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SOURCE_BLUR_DP
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
@@ -104,44 +96,29 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
 val LocalWorkspaceBlurProgress = compositionLocalOf<() -> Float> { { 0f } }
 
 /**
- * 创建一个 backdrop：其**采样层**在转场期间带下沉模糊，屏幕显示层保持清晰。
+ * 创建一个 backdrop：纯记录页面内容（不在这里施加下沉模糊）。
  *
- * coui-blur 的自定义 onDraw 会把子树画两次——一次由 layerBackdrop 节点画到屏幕，一次录进
- * backdrop.graphicsLayer 供材质采样。这里只对后者施加 blur：先把内容录进 [sampleLayer]，
- * 再带 [RenderEffect] 画进采样层。屏幕那份不经过 onDraw，因此顶栏/底栏控件不被栅格化。
+ * 下沉模糊不能加在「记录端」：记录端挂在 SharedElementSourceTransform 的 `Modifier.blur`
+ * 层内部，COUI 的 `recordLayer` 录到的是 renderEffect 之前的**清晰**内容；给 capture layer
+ * 设 renderEffect 也曾尝试过但不生效。真正确定生效的模糊在**采样端**——见
+ * [couiMaterialBackdropProvider]：`couiViewBlur` 的 effects block 里 `blur(radius)` 才是
+ * navbar/topbar 磨砂的来源，把下沉进度叠加到那个 radius 上即可让 chrome 材质跟随下沉，
+ * 而 chrome 控件本身始终清晰。
  *
- * 同时保留替身卡片注入（[LocalLeashPlateBackdrop]）：静止时 lambda 为空绘制，零副作用。
+ * 这里仍保留替身卡片注入（[LocalLeashPlateBackdrop]）：静止时 lambda 为空绘制，零副作用。
+ * [workspaceBlurProgress] 仅为兼容既有调用签名保留，模糊改由采样端读取。
  */
 @Composable
 private fun rememberWorkspaceAwareBackdrop(
     surfaceColor: Color,
-    workspaceBlurProgress: () -> Float,
+    @Suppress("UNUSED_PARAMETER") workspaceBlurProgress: () -> Float,
 ): Backdrop? {
     if (!isRuntimeShaderSupported()) return null
     val plateBackdrop = LocalLeashPlateBackdrop.current
-    val density = LocalDensity.current
-    val sampleLayer = rememberGraphicsLayer()
     return rememberLayerBackdrop {
         drawRect(surfaceColor)
         if (plateBackdrop != null) plateBackdrop()
-        // 只在转场下沉期间给「采样层」加模糊。读取的是 Animatable-backed 进度，绘制阶段
-        // 读 State 会自动订阅失效，动画每帧都能重录。
-        val progress = workspaceBlurProgress().coerceIn(0f, 1f)
-        if (progress > 0f) {
-            val contentScope = this
-            val radiusPx = SOURCE_BLUR_DP * progress * density.density
-            // 先把内容录进独立层，再给该层设置模糊 RenderEffect 并绘制到 backdrop 采样层。
-            // drawLayer 的 renderEffect 参数在本项目 Compose 版本不可用，改在 layer 上设置。
-            sampleLayer.record(size.toIntSize()) { contentScope.drawContent() }
-            sampleLayer.renderEffect = AndroidRenderEffect.createBlurEffect(
-                radiusPx,
-                radiusPx,
-                Shader.TileMode.CLAMP,
-            ).asComposeRenderEffect()
-            drawLayer(sampleLayer)
-        } else {
-            drawContent()
-        }
+        drawContent()
     }
 }
 
@@ -219,6 +196,9 @@ private fun MaterialBlurSpec.toMaterialBlurStyle(): MaterialBlurStyle = Material
  * COUI 控件会把自己的 `MaterialBackdropSpec` + 目标 [Shape] 传进来，这里用 coui-blur
  * 采样页面 backdrop 并画到控件背后。backdrop 为 null（不支持 shader）时返回 null，
  * COUI 控件会自动回退到不透明实色。
+ *
+ * 转场下沉模糊由 chrome 层整体 blur 统一施加（顶栏投影 / 底栏都在 chrome 层内），
+ * 这里只保留控件自身的静态 COUI 材质，不再在采样端叠加下沉模糊。
  */
 fun couiMaterialBackdropProvider(backdrop: Backdrop?): MaterialBackdropProvider? {
     if (backdrop == null) return null

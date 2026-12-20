@@ -615,6 +615,10 @@ internal fun SharedElementWindowLayer(
 internal fun SharedElementSourceTransform(
     controller: SharedElementController,
     active: Boolean,
+    // 阶段二（包菜式分层）：这一层读「自己容器」的 progress。Home entry 传 Route.Home，
+    // 详情页 base 传各自 route。null 时回退到全局活动容器（兼容旧调用）。二级→三级时 Home
+    // 容器保持已下沉态、二级容器独立下沉，两级互不干扰。
+    sinkRoute: com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route? = null,
     content: @Composable () -> Unit,
 ) {
     // ONextBox FeatureWindowMotion.c17LauncherSourceTransform, verbatim: scale + alpha on a
@@ -624,13 +628,28 @@ internal fun SharedElementSourceTransform(
     // setBackgroundBlurRadius approach never touched this tree and forced the window transparent,
     // exposing wallpaper/black instead. blur is only attached when progress > 0 so an idle base
     // scene never pays for an offscreen blur layer.
-    val blurProgress = if (active) controller.workspaceBlurProgress().coerceIn(0f, 1f) else 0f
+    val progressFor: (Int) -> Float = { which ->
+        if (sinkRoute != null) {
+            when (which) {
+                0 -> controller.scaleProgressFor(sinkRoute)
+                1 -> controller.alphaProgressFor(sinkRoute)
+                else -> controller.blurProgressFor(sinkRoute)
+            }
+        } else {
+            when (which) {
+                0 -> controller.workspaceScaleProgress()
+                1 -> controller.workspaceAlphaProgress()
+                else -> controller.workspaceBlurProgress()
+            }
+        }
+    }
+    val blurProgress = if (active) progressFor(2).coerceIn(0f, 1f) else 0f
     val transformed = if (active) {
         var m = Modifier.graphicsLayer {
-            val scale = lerp(1f, SOURCE_SCALE, controller.workspaceScaleProgress().coerceIn(0f, 1f))
+            val scale = lerp(1f, SOURCE_SCALE, progressFor(0).coerceIn(0f, 1f))
             scaleX = scale
             scaleY = scale
-            alpha = 1f - controller.workspaceAlphaProgress().coerceIn(0f, 1f)
+            alpha = 1f - progressFor(1).coerceIn(0f, 1f)
             transformOrigin = TransformOrigin.Center
             // ONextBox C17StableBaseSceneLayer: scale + alpha ONLY — no translationY. The headless
             // overscroll spring and this background rubber-band were removed to match ONextBox,
@@ -639,7 +658,12 @@ internal fun SharedElementSourceTransform(
         if (blurProgress > 0f) m = m.blur((SOURCE_BLUR_DP * blurProgress).dp)
         m
     } else Modifier
-    Box(Modifier.fillMaxSize().then(transformed)) { content() }
+    // 被本 transform 包裹的 base scene（Home / 被覆盖的详情页）里的卡片会被 scale 到 0.9，
+    // 其 reportCardClick 需要把 boundsInWindow() 反算回静止尺寸。标记 true；leash 的 Task
+    // surface 不套本函数，保持默认 false，避免二级页卡片被错误反算放大。
+    androidx.compose.runtime.CompositionLocalProvider(LocalSourceSceneScaled provides true) {
+        Box(Modifier.fillMaxSize().then(transformed)) { content() }
+    }
 }
 
 /** Measures the host viewport in window coordinates. */

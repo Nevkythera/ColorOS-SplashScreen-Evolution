@@ -265,18 +265,51 @@ private fun CseNavHost() {
         val origin = controller.pendingOrigin
         val sourceKey = controller.pendingSourceKey
         val snapshot = controller.pendingSnapshot
+        // 本次点击来自浮动窗口内的二级页卡片（leash Task surface）rather than 首页卡片。
+        // 一-shot 消费，避免残留污染下一次导航。
+        val fromLeash = controller.pendingSourceFromLeash
         controller.pendingOrigin = null
         controller.pendingSourceKey = null
         controller.pendingSnapshot = null
-        val fromHome = backStack.lastOrNull() == Route.Home
-        // 只有从 Home 卡片触发才进入共享元素世界：首次展开、A→B 并行换窗、predictive 期间换窗
-        // 都发生在 Home 仍是栈顶时（动画未 push / predictive 已 pop），此时 fromHome 必为 true。
-        // 第2级页内卡片开第3级时栈顶是第2级路由，必须对齐 ONextBox openFeatureSubPage 的嵌套页
-        // 语义 —— park leash + NavDisplay push 保留父页面；若误走 launch→handoffAndOpen，其
-        // detailPushed 分支会 onPop() 弹掉第2级，返回就直接回到第1面。
-        if (fromHome && route !is Route.Home && origin != null &&
-            controller.launch(route, origin, sourceKey, snapshot)) return
-        // 普通导航（如二级页里再开子页）离开共享元素世界，先收起 leash。
+        controller.pendingSourceFromLeash = false
+        val topIsHome = backStack.lastOrNull() == Route.Home
+        // 复用首页同款共享元素转场：任何卡片（Home 或二级页）只要捕获了 origin 就走 launch 展开。
+        // 两类入口需区分：
+        //  - 首页卡片（fromLeash=false）：Home 首次展开 / A→B 并行换窗 / predictive 期间换窗，
+        //    直接 launch（进行中的动画由 handoffAndOpen 处理，保留原并行语义）。
+        //  - 二级页卡片（fromLeash=true，二级→三级）：无论二级动画是否已 settle，都要先把二级
+        //    落地为稳定 base，再 launch 三级走「首次展开」分支；三级退出 onPop 只弹三级、稳回二级。
+        //    这里不能用 backStack 栈顶或 animation==null 判断——二级 opening 动画未播完时 onPush
+        //    还没执行，栈顶仍是 Home、animation!=null，会被误判成首页并行换窗→handoffAndOpen
+        //    把二级当 outgoing 关掉，三级退出就回首页（"二级界面退出"）。
+        if (route !is Route.Home && origin != null) {
+            // 前台浮动窗口是二级页（session.route 非 Home）且点击来自其中的卡片 → 二级→三级。
+            // 用 activeRoute 兼容 animation 进行中（session 已在 launch 时设置）与已 settle 两态。
+            // park() 会清空 session，故先取出父 route 作为本层下沉容器。
+            val frontRoute = controller.activeRoute
+            val frontIsSubPage = frontRoute?.let { it != Route.Home && it != route } == true
+            if (fromLeash && frontIsSubPage) {
+                // 二级→三级：先暂存二级浮动窗口（含它从首页卡片起飞的 origin/snapshot），
+                // 三级关闭动画结束后据此恢复，二级返回首页才能继续走共享元素转场。
+                // 若二级 opening 动画未播完，先 settle 补做 onPush 落地，否则二级从未入栈。
+                controller.settleForegroundForSubPage()
+                controller.suspendParent()
+                // keepSnapshots 保留子页卡片 pointer-down 已捕获的快照，替身卡片才能渲染。
+                controller.park(keepSnapshots = true)
+                // 包菜式分层：三级打开时驱动「二级页自己的」容器下沉，Home 容器保持已下沉态。
+                controller.activateSink(frontRoute)
+            } else if (!topIsHome && controller.animation == null && controller.session != null) {
+                // 兜底：来源标记缺失但栈顶已是二级页且已 settle，仍按二级→三级处理。
+                controller.suspendParent()
+                controller.park(keepSnapshots = true)
+                frontRoute?.let { controller.activateSink(it) }
+            } else {
+                // 首页卡片（含并行换窗 / predictive 期间换窗）：下沉的是 Home 容器。
+                controller.activateSink(Route.Home)
+            }
+            if (controller.launch(route, origin, sourceKey, snapshot)) return
+        }
+        // 普通导航（无 origin 的入口）离开共享元素世界，先收起 leash。
         if (controller.leashActive) controller.park()
         backStack.add(route)
         ThemeRecreateNavState.record(backStack)
@@ -285,6 +318,10 @@ private fun CseNavHost() {
     fun back() {
         // leash 打开/关闭中：交给 controller 反向或收尾，不直接出栈。
         if (controller.requestBack()) return
+        // 三级（子页）closing 中快速连按返回：不能 park —— park 会清空 suspendedParents，
+        // 让三级收尾无法恢复二级 session，导致二级→首页降级为普通转场。吞掉这次返回并标记，
+        // 三级收尾恢复二级后会自动续接二级的关闭动画。
+        if (controller.requestBackDuringClosing()) return
         if (controller.animation != null && controller.session != null) {
             controller.park()
             return
@@ -309,14 +346,25 @@ private fun CseNavHost() {
         movableContentOf { CseDetailBody(route, appState) }
     }
     fun detailEntryContent(route: Route): @Composable () -> Unit = {
-        if (controller.owns(route)) {
-            // leash 拥有真实树时，Nav entry 只放一个 readiness marker；落地首帧由它通知 controller。
-            Box(Modifier.fillMaxSize().onGloballyPositioned {
-                if (controller.session?.route == route &&
-                    controller.animation?.direction == LaunchDirection.Opening
-                ) controller.markReady(controller.session!!)
-            })
-        } else detailTree(route)()
+        // 二级→三级「复用首页同款转场」：二级页作为 base scene 必须像 Home 一样随 workspace
+        // 下沉（scale+alpha+blur）。leash 期间 owns(三级)=true（其 Nav entry 变 marker），
+        // owns(二级)=false（真实树在此渲染），故对二级页施加 transform；静止时 leashActive=false
+        // 自动 no-op。首页→二级时 Home 由 Home entry 的 transform 处理，二级页 owns=true 走 marker，
+        // 不受此处影响——两级不会双重下沉。
+        SharedElementSourceTransform(
+            controller = controller,
+            active = controller.leashActive && !controller.owns(route),
+            sinkRoute = route,
+        ) {
+            if (controller.owns(route)) {
+                // leash 拥有真实树时，Nav entry 只放一个 readiness marker；落地首帧由它通知 controller。
+                Box(Modifier.fillMaxSize().onGloballyPositioned {
+                    if (controller.session?.route == route &&
+                        controller.animation?.direction == LaunchDirection.Opening
+                    ) controller.markReady(controller.session!!)
+                })
+            } else detailTree(route)()
+        }
     }
 
     val restartSystemUi: () -> Unit = {
@@ -329,7 +377,11 @@ private fun CseNavHost() {
     val entryProvider = remember(appState, navActions, restartSystemUi, restartLauncher) {
         entryProvider<NavKey> {
             entry<Route.Home> {
-                SharedElementSourceTransform(controller = controller, active = controller.leashActive) {
+                SharedElementSourceTransform(
+                    controller = controller,
+                    active = controller.leashActive,
+                    sinkRoute = Route.Home,
+                ) {
                     MainScreen(
                         pagerState = pagerState,
                         navBarAutoHide = navBarAutoHide,
@@ -459,8 +511,10 @@ private fun CseNavHost() {
                 // leash 期间被覆盖的 Home 必须保持组合在原地（滚动状态 + 卡片 window bounds 存活，
                 // 供关闭动画"从哪来回哪去"），否则列表被回收、落点失效。
                 keepCoveredAlive = controller.leashActive,
-                // 下沉+模糊属于共享元素语言，普通页面 push 仍走标准水平滑动。
-                enableWorkspaceSink = false,
+                // 二级→三级「打开子界面」走公共下沉组件 SubPageSinkLayer：被覆盖的二级页
+                // scale+alpha+blur 沉底。首页→二级 leash 期间 Home offset 恒为 0，进度为 0，
+                // 组件 no-op，不干扰私有 SharedElementSourceTransform 的既有动画。
+                enableWorkspaceSink = true,
                 transitionEffects = rootTransitionEffects,
                 onBack = { back() },
             )
@@ -489,21 +543,29 @@ private fun CseNavHost() {
             // ---------- (2) STABLE CHROME：夹在 Icon / Task 两个表面之间 ----------
             // 常驻绘制，不随 leash 挂载/卸载；普通页面 push/pop 时 360ms 滑出/滑回，
             // leash 期间 Home 仍是 base，顶栏投影与底栏都保持在屏幕最终位置。
-            val homeIsFrontmost = backStack.lastOrNull() == Route.Home || controller.leashActive
+            // 只认「栈顶是 Home」：首页→二级动画期间三级未 push、栈顶仍是 Home → chrome 在；
+            // 二级→三级 leash 期间栈顶是二级 → chrome 隐藏，避免一级顶栏投影叠加到二级页。
+            // 不能用 leashActive 兜底——二级→三级它也为 true，会把 Home chrome 错误带回。
+            val homeIsFrontmost = backStack.lastOrNull() == Route.Home
             val chromeRouteVisibility by rememberChromeRouteVisibility(homeIsFrontmost)
             C17StableChromeSceneLayer(
                 transformActive = controller.leashActive,
                 workspaceScaleProgress = { controller.workspaceScaleProgress() },
                 workspaceAlphaProgress = { controller.workspaceAlphaProgress() },
+                workspaceBlurProgress = { controller.workspaceBlurProgress() },
                 routeVisibility = chromeRouteVisibility,
             ) {
                 CseHomeChromeLayer(
-                    topBarVisible = controller.leashActive,
+                    // 顶栏投影只在「Home 是 base 且 leash 展开二级页」时绘制；二级→三级
+                    // leash 期间 homeIsFrontmost=false，不画 Home 顶栏投影，避免叠加到二级页。
+                    topBarVisible = homeIsFrontmost && controller.leashActive,
                     pagerState = pagerState,
                     navBarAutoHide = navBarAutoHide,
                     rootBackdrop = rootBackdrop,
                     navHazeState = navHazeState,
                     topBarProjection = topBarProjection,
+                    // route 位移只作用于底栏；顶栏投影固定在顶部，不随返回动画从下方滑入。
+                    routeVisibility = chromeRouteVisibility,
                 )
             }
 

@@ -13,10 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /** ONextBox BottomChromeRouteMotion parity: 与页面滑动相同的 360ms 缓动曲线。 */
@@ -26,7 +26,7 @@ private val ChromeRouteCurve = CubicBezierEasing(.4f, 0f, .6f, 1f)
  * 当前根路由不再是 Home 时，稳定 chrome 下滑到屏幕边缘之外的距离。
  * 对齐 ONextBox 的 `BottomBarRouteHiddenOffset` —— 足够完全清掉悬浮底栏。
  */
-private val ChromeRouteHideDistance = 120.dp
+internal val ChromeRouteHideDistance = 120.dp
 
 /**
  * 常驻根 chrome 的路由可见度。[visible] 在 Home 为当前根时（包括共享元素 leash 接管屏幕时）为 true。
@@ -58,10 +58,9 @@ internal val LocalChromeContentOpacity = staticCompositionLocalOf<() -> Float> {
  * 变换镜像 `SharedElementSourceTransform`（base scene）：绕中心 scale 1 -> [SOURCE_SCALE]，
  * 与源场景几何同步下沉。
  *
- * 模糊：严格对齐 ONextBox —— chrome 层**不做整体模糊**。像素模糊只作用于 base scene
- * （launcher / 工作区背景，无 UI 控件），顶栏 / 底栏保持实时材质清晰。此前对本层施加
- * `.blur(SOURCE_BLUR_DP * blurProgress)` 会把含控件的 chrome 整层栅格化成位图，展开态
- * 顶栏没有磨砂底时标题 / 按钮就呈灰色（"控件变灰"）。移除后该回归消失。
+ * 模糊：与 base scene 的 `SharedElementSourceTransform` 同步施加像素模糊，让顶栏 / 底栏连同
+ * 控件一起随工作区融进下沉模糊（用户明确选择「整 chrome 一起糊」）。静止态 progress=0 时
+ * 不挂载 blur，COUI 实时材质与控件保持原样、零副作用。
  * `ModulateAlpha` 让延迟内容透明度不产生第二次压平。
  */
 @Composable
@@ -69,17 +68,26 @@ internal fun C17StableChromeSceneLayer(
     transformActive: Boolean,
     workspaceScaleProgress: () -> Float,
     workspaceAlphaProgress: () -> Float,
+    workspaceBlurProgress: () -> Float,
     routeVisibility: Float = 1f,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val visibility = routeVisibility.coerceIn(0f, 1f)
-    val hideDistancePx = with(LocalDensity.current) { ChromeRouteHideDistance.toPx() }
     val latestContentOpacity by rememberUpdatedState<() -> Float> {
         (if (transformActive) 1f - workspaceAlphaProgress().coerceIn(0f, 1f) else 1f) * visibility
     }
     val contentOpacity = remember { { latestContentOpacity() } }
-    val chromeModifier = modifier
+    // 只有 Home 完全在前台时（visibility≈1，即首页→二级 leash 展开、Home 仍是 base）才对整层
+    // chrome 施加 blur，让顶栏/底栏随工作区一起下沉变糊。visibility 从 1→0 的 360ms 滑出期间
+    // 不能再挂 blur：Modifier.blur 会建离屏 RenderEffect 层，而底栏此时正靠 alpha=0 + 位移隐藏，
+    // 离屏层重建会把本应透明的底栏重新合成出来 —— 即「背景下沉模糊把已隐藏的 navbar 显示并模糊」。
+    // 用 >0.99f 而非 >0f：二级/三级页（visibility→0）及滑出过渡期都不糊，杜绝复活；
+    // COUI / M3E 两个主题底栏材质（couiViewBlur / hazeEffect）都会被这层离屏 blur 复活，统一在此挡住。
+    val blurProgress = if (transformActive && visibility > 0.99f) {
+        workspaceBlurProgress().coerceIn(0f, 1f)
+    } else 0f
+    var chromeModifier = modifier
         .fillMaxSize()
         .graphicsLayer {
             val scale = if (transformActive) {
@@ -88,9 +96,12 @@ internal fun C17StableChromeSceneLayer(
             scaleX = scale
             scaleY = scale
             transformOrigin = TransformOrigin.Center
-            translationY = (1f - visibility) * hideDistancePx
+            // 不做 route visibility 位移：顶栏投影也在本层，位移会让它随底栏上下滑
+            // （二级→首页返回时 visibility 0→1，顶栏投影从屏幕下方滑上来 = 用户所见的
+            //  "收缩态顶栏向上位移"）。对齐 ONextBox：route 位移只作用在底栏 Box 自身。
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
+    if (blurProgress > 0f) chromeModifier = chromeModifier.blur((SOURCE_BLUR_DP * blurProgress).dp)
     CompositionLocalProvider(LocalChromeContentOpacity provides contentOpacity) {
         Box(chromeModifier) {
             content()

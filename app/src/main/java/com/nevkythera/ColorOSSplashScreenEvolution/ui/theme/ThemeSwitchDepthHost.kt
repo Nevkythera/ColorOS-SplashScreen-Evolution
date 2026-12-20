@@ -1,7 +1,6 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.theme
 
 import android.app.Activity
-import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -17,11 +16,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeDepthTransition
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
@@ -124,37 +124,38 @@ fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
         ) {
             // 中间层：内容缩放 + 模糊。绘制层变换，不改测量与命中区域。
             //
-            // 缩放与模糊必须拆成两个独立的 graphicsLayer，并显式锁定缩放中心：
-            //  1. scale 层只做 scaleX/scaleY，transformOrigin 固定为 TransformOrigin.Center。
-            //     共享转场接入后，content() 内部多了常驻 chrome 层与 leash 窗口层，它们各自
-            //     带 graphicsLayer；若把 scale 和 renderEffect 塞进同一层，blur 的 CLAMP 边界
-            //     会改变该层有效绘制区，使默认 Center 的 pivot 相对内容漂移 —— 表现为下沉时
-            //     「缩放中心不正确」（内容偏向一侧缩小而非以屏幕中心为轴）。显式 Center +
-            //     独立层可让轴心稳定在内容正中，与共享转场其它层的 transformOrigin 口径一致。
-            //  2. blur 单独一层，只负责 RenderEffect，不参与任何几何变换。
+            // 缩放锚点必须落在屏幕正中。这里以 TopStart(0,0) 为轴缩放 s，内容从 (0,0)
+            // 缩到 (0,0)-(s·W,s·H)，再整体平移 ((1-s)·W/2, (1-s)·H/2) 即精确居中。
+            //
+            // 关键：W/H 必须取 [GraphicsLayerScope.size] —— 这是绘制阶段该层的真实像素尺寸，
+            // 与 scale 在同一帧、同一坐标系里读出，天然一致。绝不能用 BoxWithConstraints 的
+            // maxWidth/maxHeight：主题切换会 recreate 整个 Activity，新 Activity 首帧
+            // consumeEnter() 命中、progress 从 0 起播时 BoxWithConstraints 的尺寸可能尚未
+            // 完成测量（为 0 或旧值），捕获到的 widthPx=0 会让 translation 补偿失效，
+            // 内容就以 (0,0) 为轴贴着左上角缩小 —— 即用户所见的「缩放锚点靠左上角」回归。
+            // size 在绘制时由 RenderNode 提供，规避了这一捕获时序问题。
+            //
+            // 模糊单独用 Modifier.blur（Compose 原生），不参与几何变换。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                        transformOrigin = TransformOrigin.Center
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        // size 是绘制帧该层的真实像素尺寸；用它算居中补偿，天然与 scale 同帧同坐标系。
+                        translationX = (1f - scale) * size.width / 2f
+                        translationY = (1f - scale) * size.height / 2f
                     }
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = if (blurPx >= 0.5f) {
-                                    android.graphics.RenderEffect
-                                        .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-                                        .asComposeRenderEffect()
-                                } else {
-                                    null
-                                }
-                            }
-                        }
+                        .then(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx >= 0.5f) {
+                                Modifier.blur(blurPx.dp)
+                            } else Modifier,
+                        )
                 ) {
                     content()
                 }

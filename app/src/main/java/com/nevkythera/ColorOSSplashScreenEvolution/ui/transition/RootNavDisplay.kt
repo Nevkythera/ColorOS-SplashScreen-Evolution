@@ -275,37 +275,42 @@ internal fun <T : Any> RootNavDisplay(
                         }
                     }
                 } else Modifier
-                // C17 "workspace sink" for ordinary page-on-page transitions (detail -> detail).
-                // The Home -> detail first level already carries the full SharedElementSourceTransform
-                // on the Home entry and holds its offset at 0 via keepCoveredAlive, so coveredProgress
-                // stays 0 there and this is a no-op — no double transform. For a normal push, the
-                // covered page sinks (scale) as it is pushed back.
-                //
-                // NO per-layer Compose blur: blurring this subtree would rasterise the page and
-                // destroy COUI's runtime-shader material on every control (grey blocks). The depth
-                // blur is a WINDOW-layer effect instead — `rootDepth` (the max coveredProgress) is
-                // already reported via onDepthBlurChanged to WindowDepthBlur / setBackgroundBlurRadius,
-                // giving a full-screen blur behind the Activity without touching any Compose control.
-                val coveredProgress = if (enableWorkspaceSink && animate && layer !== top) {
-                    rootCoveredProgress(layer.offset.value)
-                } else 0f
-                val sinkScale = 1f + (RootCoveredMinScale - 1f) * coveredProgress
+                // 二级→三级「打开子界面」的公共下沉层（SubPageSinkLayer）。它只读一个纯数值
+                // 进度，与首页→二级的私有 SharedElementSourceTransform 完全解耦：leash 期间
+                // Home 的 offset 恒为 0（keepCoveredAlive），进度天然为 0 → 本组件 no-op，首页
+                // 动画不受影响。普通 push 时 covered 页 offset 0→-0.25，触发 scale+alpha+blur
+                // 下沉；退出时反向恢复，天然回到二级而非首页。chrome（topbar/navbar）是根层的
+                // 兄弟节点，不在此子树内且二级/三级时已滑出隐藏，故不会叠加或变灰。
+                val coveredProgress = {
+                    if (enableWorkspaceSink && animate && layer !== top) {
+                        rootCoveredProgress(layer.offset.value)
+                    } else 0f
+                }
                 Box(
                     Modifier.fillMaxSize()
                         .zIndex(drawOrder.toFloat())
                         .graphicsLayer {
                             translationX = if (animate) layer.offset.value * width else 0f
-                            val s = sinkScale
-                            scaleX = s
-                            scaleY = s
                         }
                         .then(rounded)
                         .then(input),
                 ) {
                     CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
-                        layer.scene.content()
+                        if (enableWorkspaceSink) {
+                            SubPageSinkLayer(progress = coveredProgress) {
+                                layer.scene.content()
+                            }
+                        } else {
+                            layer.scene.content()
+                        }
                     }
-                    if (top != null && layer !== top && transitionEffects.dimAmount > 0f) {
+                    // C17 下沉开启时（enableWorkspaceSink）不画压暗遮罩：深度由 SubPageSinkLayer
+                    // 的 scale+alpha+全屏 blur 表达，再叠一层黑色 dim 只会把背景页压暗、破坏
+                    // 「全屏统一糊成一片」的下沉观感。dim 只服务于开关关闭时的标准 NavDisplay
+                    // 转场（slide + parallax + dim），对齐 RootNavDisplay 的开关语义。
+                    if (!enableWorkspaceSink && top != null && layer !== top &&
+                        transitionEffects.dimAmount > 0f
+                    ) {
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer {

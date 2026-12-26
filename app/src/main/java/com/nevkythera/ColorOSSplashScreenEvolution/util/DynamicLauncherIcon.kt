@@ -24,11 +24,11 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.R
  *     渲染管线**（同视口缩放、同设备掩码），几何逐像素对齐；外层圆角裁剪
  *     一并撤掉（掩码由 drawable 自己按设备配置画，桌面什么样这里就什么样）。
  *
- * 合成结构（AdaptiveIconDrawable 的 background / foreground）：
- *  - 主图标：background = `primaryContainer`；foreground = 人物像素画
- *    （**烘焙原样保留**）+ CSE 字样染 `primary`；
- *  - 备用图标：background = `primaryContainer`；foreground = 四叶草染
- *    `primary` + CSE knockout 染背景色（knockout 语义：与背景同色透字母）。
+ * 合成结构（AdaptiveIconDrawable 的 background / foreground）；主/备图标已对调：
+ *  - 默认（backup=false）：background = `primaryContainer`；foreground = 四叶草染
+ *    `primary` + CSE knockout 染背景色（knockout 语义：与背景同色透字母）；
+ *  - 切换（backup=true）：background = `primaryContainer`；foreground = 人物像素画
+ *    （**烘焙原样保留**）+ CSE 字样染 `primary`。
  *
  * 色角色映射与 –烘焙设计逐档对齐（Material 3 tone）：
  *  - 浅色：背景 tone90 `#C2E8FC` ↔ `primaryContainer`；图形 tone40
@@ -48,23 +48,23 @@ object DynamicLauncherIcon {
     /**
      * 构建动态取色的应用图标 Drawable（AdaptiveIconDrawable，含设备掩码）。
      *
-     * @param backup true = 四叶草备用图标，false = 主图标（人物像素画）
+     * @param backup true = 切换后的备用图标（人物像素画），false = 默认图标（四叶草）
      * @param bgColor   背景色（`MaterialTheme.colorScheme.primaryContainer`）
      * @param glyphColor 图形色（`MaterialTheme.colorScheme.primary`）；
-     *                   备用图标的 CSE knockout 用 [bgColor] 染（与背景同色）
+     *                   默认图标的 CSE knockout 用 [bgColor] 染（与背景同色）
      */
     fun build(context: Context, backup: Boolean, bgColor: Int, glyphColor: Int): Drawable {
         val foreground = LayerDrawable(
             if (backup) {
                 arrayOf(
-                    tinted(context, R.drawable.ic_bu_clover, glyphColor),
-                    tinted(context, R.drawable.ic_bu_cse, bgColor)
-                )
-            } else {
-                arrayOf(
                     // 人物像素画原样保留（多色像素画，不参与染色）
                     raw(context, R.drawable.ic_main_person),
                     tinted(context, R.drawable.ic_main_cse, glyphColor)
+                )
+            } else {
+                arrayOf(
+                    tinted(context, R.drawable.ic_bu_clover, glyphColor),
+                    tinted(context, R.drawable.ic_bu_cse, bgColor)
                 )
             }
         )

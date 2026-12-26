@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CSE 默认图标（四叶草 + CSE 字样）的矢量版，专供系统 SplashScreen AVD 使用。
+  与桌面默认图标 @mipmap/ic_launcher_backup 同源：从 ic_bu_clover.png / ic_bu_cse.png
+  的 alpha 轮廓逐像素矢量化（viewport 1024 与原 PNG 一一对应）。
+
+  分层与动画约定：
+    · splash_clover —— 完整实心四叶草（不挖 CSE 洞），染 @color/ic_launcher_foreground；
+      旋转 360° 时洞不会跟着转，避免与独立浮起的 CSE 字错位。
+    · splash_cse    —— CSE knockout 字样，染 @color/ic_launcher_background，
+      与系统 splash 图标圆底色同色，呈现与桌面一致的镂空字效果。
+  两色在 values-v31 / values-night-v31 下随系统莫奈取色自动切换。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1280"
+    android:viewportHeight="1280">
+    <!--
+      viewport 从 1024 扩到 1280，两组统一平移 128、pivot 设 640 居中：
+      四叶草起点 2 倍缩放后仍完整落在 1280 边框内，不被系统图标容器裁切。
+    -->
+    <group android:name="splash_clover"
+        android:pivotX="512" android:pivotY="512"
+        android:translateX="128" android:translateY="128">
+        <path
+            android:name="splash_clover_path"
+            android:fillAlpha="0"
+            android:pathData="M281,267 L256,295 L240,324 L231,352 L227,379 L229,412 L240,449 L250,469 L262,486 L287,511 L267,531 L250,554 L234,590 L227,629 L229,662 L236,689 L250,719 L267,742 L287,761 L311,777 L340,789 L369,795 L412,794 L433,789 L454,781 L486,761 L511,736 L537,761 L561,777 L590,789 L619,795 L654,795 L683,789 L712,777 L742,756 L767,728 L783,699 L792,671 L796,644 L794,611 L783,574 L773,554 L761,537 L736,512 L756,492 L773,469 L789,433 L796,394 L794,361 L787,334 L773,304 L756,281 L736,262 L712,246 L683,234 L654,228 L611,229 L590,234 L569,242 L537,262 L512,287 L486,262 L462,246 L433,234 L404,228 L369,228 L340,234 L311,246 Z"
+            android:fillColor="@color/ic_launcher_foreground" />
+    </group>
+    <group android:name="splash_cse"
+        android:pivotX="512" android:pivotY="512"
+        android:translateX="128" android:translateY="128">
+        <path
+            android:name="splash_cse_path"
+            android:fillAlpha="0"
+            android:pathData="M589,457 L589,566 L699,566 L699,545 L611,545 L610,544 L610,523 L611,522 L677,522 L677,501 L611,501 L610,500 L610,479 L611,478 L699,478 L699,457 Z M479,457 L479,478 L478,479 L457,479 L457,500 L478,500 L479,501 L479,522 L544,522 L545,523 L545,544 L544,545 L457,545 L457,566 L544,566 L544,545 L545,544 L566,544 L566,523 L545,523 L544,522 L544,501 L479,501 L478,500 L478,479 L479,478 L566,478 L566,457 Z M346,457 L346,478 L345,479 L324,479 L324,544 L345,544 L346,545 L346,566 L412,566 L412,545 L413,544 L434,544 L434,523 L413,523 L413,544 L412,545 L346,545 L345,544 L345,479 L346,478 L412,478 L413,479 L413,500 L434,500 L434,479 L413,479 L412,478 L412,457 Z"
+            android:fillColor="@color/ic_launcher_background" />
+    </group>
+</vector>

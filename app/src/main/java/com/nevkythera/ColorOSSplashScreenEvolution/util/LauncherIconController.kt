@@ -45,14 +45,14 @@ object LauncherIconController {
         if (isBackupIcon(context)) ALIAS_BACKUP else ALIAS
 
     /**
-     * 当前桌面图标的 mipmap 资源：主/备用自适应图标资源 ID。
+     * 当前桌面图标的 mipmap 资源：主/备用自适应图标资源 ID（两图标已对调）。
      *
      * 注意：应用内展示走 [DynamicLauncherIcon] 的运行时莫奈取色分层合成
      * （静态自适应图标资源无法实时取色），本函数无调用方，保留作资源 ID 查询用。
      */
     fun currentLauncherIconRes(context: Context): Int =
-        if (isBackupIcon(context)) R.mipmap.ic_launcher_backup
-        else R.mipmap.ic_launcher
+        if (isBackupIcon(context)) R.mipmap.ic_launcher
+        else R.mipmap.ic_launcher_backup
 
     /**
      * 设置桌面图标可见性。
@@ -95,11 +95,11 @@ object LauncherIconController {
     }
 
     // ------------------------------------------------------------------
-    // 备用图标（四叶草 + CSE）切换
+    // 备用图标（人物像素画 + CSE）切换（与默认四叶草图标已对调）
     //
-    // 桌面图标由两个互斥的 activity-alias 提供：
-    //   · LauncherAlias        —— 主图标（像素画人物 + CSE）
-    //   · LauncherAliasBackup  —— 备用图标（MD3 四叶草 + 中心 CSE）
+    // 桌面图标由两个互斥的 activity-alias 提供（两图标已对调）：
+    //   · LauncherAlias        —— 默认图标（MD3 四叶草 + 中心 CSE）
+    //   · LauncherAliasBackup  —— 备用图标（像素画人物 + CSE）
     // 任一时刻**有且仅有一个**处于启用态，桌面才恰好显示一个图标。
     // ------------------------------------------------------------------
 

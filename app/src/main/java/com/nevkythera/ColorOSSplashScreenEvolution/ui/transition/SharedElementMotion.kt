@@ -8,11 +8,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * C17-style shared-element motion, ported from ONextBox's FeatureWindowMotion.
@@ -46,6 +67,8 @@ internal const val CLOSE_MIN_RENDER_PROGRESS = -0.012f
 
 internal const val SOURCE_SCALE = 0.9f
 internal const val SOURCE_BLUR_DP = 18f
+/** 背景下沉压暗强度，对齐 ONextBox `NavDisplayTransitionEffects.dimAmount = 0.5f`（Root.kt:2731）。 */
+internal const val SOURCE_SCRIM_ALPHA = 0.5f
 internal const val WINDOW_CORNER_DP = 30f
 // Must match the source card's corner radius so the snapshot plate starts with the SAME roundness
 // as the real COUI Card (CardDefaults.CornerRadius = COUIRoundCorner.Normal.XL = 24.dp). Using 16
@@ -377,4 +400,162 @@ internal fun PredictiveBackMotion.toC17Transform(
         translationX = translationX,
         translationY = lerp(centeredTop, directionalTop, verticalProgress),
     )
+}
+
+/**
+ * 随背景下沉进度渐变的全屏 scrim（对齐 ONextBox `RootNavDisplay` 的 `dimAmount` 遮罩）。
+ *
+ * 在绘制阶段读 [progress]，不建离屏层、不触发重组；覆盖整个背景 workspace bounds 而不随
+ * 内容缩放，因此 base scene、chrome 与四周露出的根底色被统一压暗，不会出现「只压暗
+ * Activity 内容页、Activity 层之外不显示」的突出硬边。静止态 progress=0 时直接 drawContent，零副作用。
+ */
+internal fun Modifier.sinkScrim(progress: () -> Float): Modifier =
+    drawWithContent {
+        drawContent()
+        val p = progress().coerceIn(0f, 1f)
+        if (p > 0f) {
+            drawRect(color = Color.Black, alpha = SOURCE_SCRIM_ALPHA * p)
+        }
+    }
+
+/**
+ * 全屏边界溢出的高斯模糊（COUI `layerOverflowOuter/Inner` 同口径）。
+ *
+ * 普通 `Modifier.blur` 的离屏 buffer 被限制在 layout bounds 内，模糊核在 Activity 内容
+ * 矩形边缘只能采到边界内的像素，导致下沉时 Activity 边缘出现一圈「没糊到 overlay」的
+ * 清晰/泛白硬边。这里用两层 `layout` 把 blur 的离屏 buffer 向四周各扩出 [extra]，
+ * 同时保持子内容尺寸与位置完全不变：
+ *   · 外层 layout 用 `constraints.offset(+2*extra)` 测量 blur 节点，对外报告原尺寸并
+ *     把 blur 节点放在 `(-extra, -extra)`；
+ *   · 内层 layout 用 `constraints.offset(-2*extra)` 还原子内容原尺寸，放在 `(extra, extra)`。
+ * 模糊核由中间 [SinkBlurElement] 施加在扩大的离屏 [GraphicsLayer] 上，可采样到 Activity
+ * 内容矩形之外的像素，整块 overlay 连续被糊、边缘无裁切硬边；同时先无 RenderEffect 录制
+ * 子树，保住 COUI 控件的实时材质。前景 leash 窗口画在本层之外，保持清晰。
+ */
+internal fun Modifier.blurWithOverflow(radius: Dp): Modifier =
+    blurWithOverflow(radius = { radius }, overflow = radius * 2f)
+
+/**
+ * [blurWithOverflow] 的 lambda 变体：半径在绘制阶段读取（半径 0 时 Compose 直接 drawContent，
+ * 静止零代价），而离屏 buffer 的溢出量固定为 [overflow]，因此每帧不改变布局尺寸、不触发重组。
+ * 供按进度 lambda 驱动的下沉层使用。
+ */
+internal fun Modifier.blurWithOverflow(
+    radius: () -> Dp,
+    overflow: Dp = (SOURCE_BLUR_DP * 2f).dp,
+): Modifier {
+    return this
+        .layout { measurable, constraints ->
+            val extra = overflow.roundToPx()
+            val placeable = measurable.measure(
+                constraints.offset(horizontal = 2 * extra, vertical = 2 * extra),
+            )
+            layout(placeable.width - 2 * extra, placeable.height - 2 * extra) {
+                placeable.place(-extra, -extra)
+            }
+        }
+        .then(SinkBlurElement(radius = radius, inset = overflow))
+        .layout { measurable, constraints ->
+            val extra = overflow.roundToPx()
+            val placeable = measurable.measure(
+                constraints.offset(horizontal = -2 * extra, vertical = -2 * extra),
+            )
+            layout(placeable.width + 2 * extra, placeable.height + 2 * extra) {
+                placeable.place(extra, extra)
+            }
+        }
+}
+
+/**
+ * 先录后糊的下沉模糊节点。
+ *
+ * 直接把 `Modifier.blur`（RenderEffect）挂在含 COUI 控件的子树上，会让控件在「祖先 RenderEffect
+ * 已激活」的环境里绘制；COUI 的 `DrawBackdropNode` 靠 `RuntimeShader` + `Offscreen` 子层实时
+ * 合成磨砂，嵌套 RenderEffect 会被 HWUI 压平，控件只剩混色 tint → 外观发灰、丢背景模糊。
+ *
+ * 这里改为在绘制阶段分两步：
+ *  1. 在**无 RenderEffect** 的 [GraphicsLayer] 中录制子树，让 COUI 控件完整合成出自己的磨砂；
+ *  2. 录制完成后才给该层挂 [BlurEffect] 并 drawLayer，把已经扁平化的整页（连同控件磨砂）
+ *     一起糊掉。
+ *
+ * 两个易踩的坑（都踩过）：
+ *  · `renderEffect` **必须常驻在 layer 上**，不能在 `drawLayer` 之后清空。RenderNode 的 effect
+ *    在 RenderThread 播放显示列表时才读取，drawLayer 只是往父显示列表里记了一条
+ *    drawRenderNode 引用；立刻清空会让本帧播放时 effect 已是 null → 整层模糊消失
+ *    （「模糊层没了」）。录制阶段 effect 不影响录制，所以留着不碍事。
+ *  · 层尺寸取**内容尺寸**（不是带溢出边距的节点尺寸）：这样 Clamp 采样在内容边界处外延
+ *    而不是采到透明边距 → 边缘不会糊出一圈淡出。溢出的绘制空间由 blurWithOverflow 的
+ *    layout 余量提供（layer.clip 默认 false，模糊可越界绘制）。
+ *
+ * 这样既保留整页下沉模糊与全屏边界溢出 buffer，又不破坏 COUI 控件的实时材质。
+ * 半径 0 时直接 drawContent，静止态零离屏代价。
+ */
+private class SinkBlurElement(
+    val radius: () -> Dp,
+    /** `blurWithOverflow` 的 layout 余量（px = 节点尺寸 - 内容尺寸)/2，用于把内容对齐回层原点。 */
+    val inset: Dp,
+) : ModifierNodeElement<SinkBlurNode>() {
+
+    override fun create(): SinkBlurNode = SinkBlurNode(radius, inset)
+
+    override fun update(node: SinkBlurNode) {
+        node.radius = radius
+        node.inset = inset
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "sinkBlurWithOverflow"
+        properties["radius"] = radius
+        properties["inset"] = inset
+    }
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is SinkBlurElement && radius == other.radius && inset == other.inset)
+
+    override fun hashCode(): Int = 31 * radius.hashCode() + inset.hashCode()
+}
+
+private class SinkBlurNode(
+    var radius: () -> Dp,
+    var inset: Dp,
+) : Modifier.Node(), DrawModifierNode {
+
+    private var contentLayer: GraphicsLayer? = null
+
+    override fun ContentDrawScope.draw() {
+        val radiusPx = radius().coerceAtLeast(0.dp).toPx()
+        if (radiusPx <= 0f) {
+            drawContent()
+            return
+        }
+        val insetPx = inset.toPx()
+        val layerW = (size.width - insetPx * 2f).roundToInt().coerceAtLeast(1)
+        val layerH = (size.height - insetPx * 2f).roundToInt().coerceAtLeast(1)
+        val layer = contentLayer ?: requireGraphicsContext().createGraphicsLayer().also { contentLayer = it }
+        val density: Density = requireDensity()
+        // 录制阶段 layer.renderEffect 为 null：COUI 控件在无祖先 RenderEffect 的环境里完成磨砂合成。
+        // 内容在节点坐标里从 (inset, inset) 起，平移到层原点后按内容尺寸录制。
+        layer.record(size = IntSize(layerW, layerH)) {
+            val prevDensity = drawContext.density
+            drawContext.density = density
+            try {
+                translate(left = -insetPx, top = -insetPx) {
+                    this@draw.drawContent()
+                }
+            } finally {
+                drawContext.density = prevDensity
+            }
+        }
+        // 录制完成后才施加模糊，并且**保留**在 layer 上（见 KDoc：清空会丢整层模糊）。
+        layer.renderEffect = BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+        // 层尺寸 = 内容尺寸，画回节点里的 (inset, inset) 位置；模糊可越界绘制到溢出余量里。
+        translate(left = insetPx, top = insetPx) {
+            drawLayer(layer)
+        }
+    }
+
+    override fun onDetach() {
+        contentLayer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        contentLayer = null
+    }
 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 背景四叶草 group 变换：旋转 360° + 从 2 倍（落点两倍）缩小到 1，500ms；
+     缩放与旋转同用快到慢非线性曲线；淡入由 path 级 fillAlpha 负责。 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:propertyName="rotation"
+        android:valueFrom="0"
+        android:valueTo="360"
+        android:valueType="floatType"
+        android:duration="500"
+        android:interpolator="@interpolator/splash_enter" />
+    <objectAnimator
+        android:propertyName="scaleX"
+        android:valueFrom="2"
+        android:valueTo="1"
+        android:valueType="floatType"
+        android:duration="500"
+        android:interpolator="@interpolator/splash_enter" />
+    <objectAnimator
+        android:propertyName="scaleY"
+        android:valueFrom="2"
+        android:valueTo="1"
+        android:valueType="floatType"
+        android:duration="500"
+        android:interpolator="@interpolator/splash_enter" />
+</set>

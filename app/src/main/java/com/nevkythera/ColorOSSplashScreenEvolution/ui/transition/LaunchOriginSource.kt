@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -109,17 +110,19 @@ fun rememberHomeScrollSink(key: String, listState: androidx.compose.foundation.l
 }
 
 /**
- * Register a Home tab's top app bar state as the one the closing hit layer drives. Mirrors ONextBox
- * `MainPageScrollState.appBar` passed into `FeatureLaunchQueueHitLayer`: the overlay's nestedScroll
- * must collapse/expand the SAME bar state the page reads, or the bar freezes during the close.
- * Call once per tab; [key] must match [SharedElementController.activeHomeTab]. The returned sink is
- * passed to `CouiPageScaffold(topBarStateSink = ...)`.
+ * Register a Home tab's top-bar nestedScroll connection and drawn offset reader as the ones the
+ * closing hit layer drives. Mirrors ONextBox `MainPageScrollState.appBar` passed into
+ * `FeatureLaunchQueueHitLayer`: the overlay's nestedScroll must collapse/expand the SAME top bar
+ * the page reads, or the bar freezes during the close. Theme-agnostic (COUI / M3E). Call once per
+ * tab; [key] must match [SharedElementController.activeHomeTab].
  */
 @Composable
-fun rememberHomeAppBarSink(key: String): (io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit {
+fun rememberHomeAppBarSink(
+    key: String,
+): (NestedScrollConnection, () -> Float) -> (() -> Unit)? {
     val controller = LocalSharedController.current
-    return androidx.compose.runtime.remember(controller, key) { { state ->
-        if (controller != null) controller.registerHomeAppBar(key, state)
+    return remember(controller, key) { { connection, drawOffset ->
+        controller?.registerHomeAppBar(key, connection, drawOffset)
     } }
 }
 

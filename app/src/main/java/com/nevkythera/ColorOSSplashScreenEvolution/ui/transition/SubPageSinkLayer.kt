@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -23,7 +22,9 @@ import androidx.compose.ui.unit.dp
  * 出现一级 chrome 叠加到二级页上方、或两级下沉相互干扰的问题。
  *
  * 视觉语言与首页→二级严格一致：scale 1→[SOURCE_SCALE]、alpha 1→0、blur 0→[SOURCE_BLUR_DP]。
- * blur 用 lambda 变体在绘制阶段读进度：radius=0 时 Compose 直接 drawContent，静止零代价。
+ * blur 用 lambda 变体 [blurWithOverflow] 在绘制阶段读进度并做全屏边界溢出：radius=0 时
+ * Compose 直接 drawContent，静止零代价；下沉时离屏 buffer 向 Activity 边界外扩出 2*radius，
+ * 消除边缘一圈「只糊 Activity 内容矩形」的清晰硬边。
  *
  * @param progress 下沉进度 lambda，在 graphicsLayer / blur 的绘制阶段读取，动画每帧生效；
  *   调用方通常传 RootNavDisplay 的 `rootCoveredProgress(offset)`，leash 期间该值为 0（天然 no-op）。
@@ -42,7 +43,7 @@ internal fun SubPageSinkLayer(
     val fullScreen = Modifier
         .fillMaxSize()
         .background(MaterialTheme.colorScheme.surfaceContainer)
-        .blur { (SOURCE_BLUR_DP * p()).dp }
+        .blurWithOverflow(radius = { (SOURCE_BLUR_DP * p()).dp })
     val transformed = Modifier.graphicsLayer {
         val v = p()
         if (v > 0f) {
@@ -59,7 +60,12 @@ internal fun SubPageSinkLayer(
     }
     // lambda 版 blur 在绘制阶段读进度：radius=0 时 Compose 直接 drawContent（不栅格化），
     // 静止页零代价；下沉期间每帧重算 radius 而不触发 RootNavDisplay 整棵 layer 树重组。
-    Box(modifier.then(fullScreen)) {
-        Box(Modifier.fillMaxSize().then(transformed)) { content() }
+    Box(modifier) {
+        Box(Modifier.fillMaxSize().then(fullScreen)) {
+            Box(Modifier.fillMaxSize().then(transformed)) { content() }
+        }
+        // 下沉 scrim：与首页→二级同口径（SOURCE_SCRIM_ALPHA）。画在 fullScreen 的 blur
+        // 之外，纯色矩形不被高斯模糊削出亮边，也不随内容缩放，整屏统一压暗。
+        Box(Modifier.fillMaxSize().sinkScrim(p))
     }
 }

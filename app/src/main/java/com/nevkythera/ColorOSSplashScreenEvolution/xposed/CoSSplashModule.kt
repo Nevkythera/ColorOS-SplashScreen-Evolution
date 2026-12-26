@@ -820,6 +820,10 @@ class CoSSplashModule : XposedModule() {
         /** 设置 App → SystemUI 的 M3E 配置变更广播（与 XposedRepo 侧一致）。 */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
 
+        /** 设置 App → SystemUI 的重启菜单系统栏 scrim 同步广播。 */
+        const val ACTION_OVERLAY_SCRIM = "com.nevkythera.cse.action.OVERLAY_SCRIM"
+        const val EXTRA_OVERLAY_SCRIM_ALPHA = "alpha"
+
         const val KEY_FORCE_NATIVE = "force_native"
 
         // ---- 作用域（与 App 侧 ConfigStore 逐字同步）----
@@ -1506,6 +1510,9 @@ class CoSSplashModule : XposedModule() {
      */
     private fun installM3eConfigHotReload(context: android.content.Context? = null): Boolean {
         installConfigCacheRefreshReceiver(context)
+        // 重启菜单的系统栏 scrim 通道：与 M3E 热重载共用宿主 Context 获取时机，
+        // 早期注册失败时由后续 PIN/图案 view attach 带真实 Context 补注册。
+        installOverlayScrimReceiver(context)
         if (m3eConfigHotReloadInstalled) return true
         refreshM3eSwitches()
         // 注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**。
@@ -2566,6 +2573,8 @@ class CoSSplashModule : XposedModule() {
         installStage("N_pin_m3e") { installPinM3EHooks(cl) }
         // 图案解锁 → M3E 点阵（接管 COUILockPatternView.onDraw 绘制）。
         installStage("N_pattern_m3e") { installPatternM3EHooks(cl) }
+        // 重启菜单的系统状态栏 / 导航栏 scrim 通道（SystemUI 侧）。
+        installStage("N_overlay_scrim") { installOverlayScrimHook(cl) }
 
         // K3/K4/K5：预测返回渲染还原（SystemUI 侧）。
         // 顺序即 LSPosed 拦截链顺序 —— 先安装者在外层先执行，K3 必须先于 K4。
@@ -4110,13 +4119,27 @@ class CoSSplashModule : XposedModule() {
                                 //   原生动画图标，动画正常播放；只有静态图标才换源。
                                 val current = args.getOrNull(0) as? Drawable
                                 val hasAnim = isSplashAnimationDrawable(current)
+                                // 安装 Hook 时 hostAppContext() 在 SystemUI 启动早期可能仍为 null，
+                                // 把 null 一次性带进闭包会让「替换图标获取方式」的兜底注入永远
+                                // 不执行；而 builder_build 实时取 Context 照样把 mForceBigIcon
+                                // 置 true，系统切到 launcher 风格后部分应用原地取不到图标 → 空白。
+                                // 这里每次绘制实时兜底取 Context，与 builder_build 同口径。
+                                val iconContext = appContext ?: hostAppContext() ?: systemThreadContext()
+                                cseLog(
+                                    Log.INFO, TAG,
+                                    "event=icon_gate_check entry=create_icon_drawable pkg=$pkg " +
+                                        "fnGate=${fnGate()} iconReplaced=$iconReplaced " +
+                                        "replace_icon=$REPLACE_ICON has_splash_anim=$hasAnim " +
+                                        "context_ok=${iconContext != null} " +
+                                        "current=${current?.javaClass?.simpleName} v=${CSE_VERSION}"
+                                )
                                 if (fnGate() && !iconReplaced &&
                                     REPLACE_ICON && !hasAnim &&
-                                    pkg.isNotBlank() && appContext != null
+                                    pkg.isNotBlank() && iconContext != null
                                 ) {
                                     val resolved = runCatching {
                                         resolveSplashIcon(
-                                            appContext.packageManager, pkg, null, current
+                                            iconContext.packageManager, pkg, null, current
                                         )
                                     }.getOrNull()
                                     cseLog(
@@ -4127,9 +4150,36 @@ class CoSSplashModule : XposedModule() {
                                             "result=${if (resolved == null) "keep_original" else resolved.second} v=${CSE_VERSION}"
                                     )
                                     if (resolved != null && current != null) {
-                                        args[0] = resolved.first
+                                        // 保持整颗 AdaptiveIconDrawable 注入：
+                                        //   反编译确认 C17 的自适应图标路径（processAdaptiveIcon
+                                        //   → 0xf5 分支）本身就把整颗 AdaptiveIconDrawable 交给
+                                        //   createIconDrawable → makeIconDrawable 再包
+                                        //   AdaptiveForegroundDrawable（0.75 bounds）绘制背景+前景。
+                                        //   只注 foreground 会把图标的背景层（底板/色块）丢掉。
+                                        val payload = resolved.first
+                                        args[0] = payload
                                         iconReplaced = true
-                                        currentIconDrawable = resolved.first
+                                        currentIconDrawable = payload
+                                        // 真实尺寸矫正：
+                                        //   branch2（mTmpAttrs.mSplashScreenIcon != null）在
+                                        //   mIconBgColor == 0 || == mThemeColor 时会把
+                                        //   mFinalIconSize 放大 1.2 倍（560 → 672，日志 iconWH=672）。
+                                        //   自适应图标套自身的 0.75 安全区后等效 504，比正常自适应
+                                        //   图标的 560×0.75=420 大一圈。换源成自适应图标后统一回到
+                                        //   标准 iconSize（560），与其它自适应应用同口径。
+                                        if (payload is android.graphics.drawable.AdaptiveIconDrawable) {
+                                            val standardSize = appIconSize(cl)
+                                            val curSize = fFinalIconSize?.get(self) as? Int
+                                            if (standardSize > 0 && curSize != null && curSize != standardSize) {
+                                                fFinalIconSize.set(self, standardSize)
+                                                cseLog(
+                                                    Log.INFO, TAG,
+                                                    "event=hook_hit id=builder_create_icon_drawable " +
+                                                        "decision=normalize_icon_size pkg=$pkg " +
+                                                        "mFinalIconSize=$curSize -> $standardSize"
+                                                )
+                                            }
+                                        }
                                         cseLog(
                                             Log.INFO, TAG,
                                             "event=icon_matrix entry=builder_fallback pkg=$pkg " +
@@ -5146,8 +5196,7 @@ class CoSSplashModule : XposedModule() {
         //    静态图标才走包服务换源。
         if (REPLACE_ICON) {
             if (isSplashAnimationDrawable(original)) return null
-            return runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
-                ?.let { Pair(it, "package_service") }
+            return usablePackageServiceIcon(pm, pkg, activity)
         }
 
         // ② 「忽略应用 SplashScreen 动画」：只管动画回落（见 KDoc 的 builder_build /
@@ -5156,6 +5205,80 @@ class CoSSplashModule : XposedModule() {
 
         // ③ 两个都不开：保持模块原有默认行为（应用适配动画 → 清单图标 → 系统兜底）。
         return resolveDefaultSplashIcon(pm, pkg, activity)
+    }
+
+    /**
+     * 「替换图标获取方式」的包服务取图候选，逐级校验有效性。
+     * 主来源 getApplicationIcon 可跟随主题图标包；取不到或拿到空白壳时依次回退
+     * Activity 图标、ApplicationInfo.loadIcon；全部不可用返回 null（保留原生取图）。
+     */
+    private fun usablePackageServiceIcon(
+        pm: android.content.pm.PackageManager,
+        pkg: String,
+        activity: String? = null,
+    ): Pair<Drawable, String>? {
+        runCatching { pm.getApplicationIcon(pkg) }.getOrNull()?.let {
+            if (isUsableIconDrawable(it)) return Pair(it, "package_service")
+        }
+        if (!activity.isNullOrBlank()) {
+            runCatching {
+                pm.getActivityIcon(android.content.ComponentName(pkg, activity))
+            }.getOrNull()?.let {
+                if (isUsableIconDrawable(it)) return Pair(it, "activity_icon")
+            }
+        }
+        runCatching { pm.getApplicationInfo(pkg, 0).loadIcon(pm) }.getOrNull()?.let {
+            if (isUsableIconDrawable(it)) return Pair(it, "app_info_icon")
+        }
+        return null
+    }
+
+    /**
+     * 校验包服务返回的 Drawable 是否真的能画出内容。
+     * 主题图标包 / 自适应图标资源缺失时，getApplicationIcon 可能返回非空却全透明的壳，
+     * 直接替换会把原本可用的系统图标顶成空白。
+     */
+    private fun isUsableIconDrawable(d: Drawable?): Boolean {
+        d ?: return false
+        if (d is android.graphics.drawable.AdaptiveIconDrawable) {
+            val fg = runCatching { d.foreground }.getOrNull()
+            if (fg != null && isUsableIconDrawable(fg) &&
+                !(fg is android.graphics.drawable.ColorDrawable && isSystemIconPlateColor(fg.color))
+            ) return true
+            val bg = runCatching { d.background }.getOrNull()
+            return bg != null && bg !is android.graphics.drawable.ColorDrawable &&
+                isUsableIconDrawable(bg)
+        }
+        if (d is android.graphics.drawable.BitmapDrawable) {
+            val bmp = runCatching { d.bitmap }.getOrNull() ?: return false
+            if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return false
+            return runCatching {
+                val w = bmp.width
+                val h = bmp.height
+                var opaque = false
+                // 4x4 采样，避开纯透明位图（空白壳）；中心与四分之一网格都能命中常见图标。
+                for (ix in 1..4) {
+                    for (iy in 1..4) {
+                        if ((bmp.getPixel(w * ix / 5, h * iy / 5) ushr 24) != 0) {
+                            opaque = true
+                            break
+                        }
+                    }
+                    if (opaque) break
+                }
+                opaque
+            }.getOrDefault(true)
+        }
+        if (d is android.graphics.drawable.ColorDrawable) return (d.color ushr 24) != 0
+        if (d is android.graphics.drawable.LayerDrawable) {
+            return runCatching {
+                for (i in 0 until d.numberOfLayers) {
+                    if (isUsableIconDrawable(d.getDrawable(i))) return@runCatching true
+                }
+                false
+            }.getOrDefault(false)
+        }
+        return runCatching { d.intrinsicWidth > 0 && d.intrinsicHeight > 0 }.getOrDefault(false)
     }
 
     /**
@@ -5169,7 +5292,15 @@ class CoSSplashModule : XposedModule() {
     private fun isSplashAnimationDrawable(d: Drawable?): Boolean {
         if (d == null) return false
         val declared = runCatching { splashIconOf(mTmpAttrsInstance) }.getOrNull()
-        if (declared != null && declared === d) return true
+        if (declared != null && declared === d) {
+            // 同一实例只证明「来自 mSplashScreenIcon」；静态包装（如
+            // SplashscreenIconDrawableFactory$ImmobileIconDrawable）并不播放动画，
+            // 不能因此把「替换图标获取方式」整条放行掉。
+            if (d is android.graphics.drawable.Animatable ||
+                d.javaClass.name.contains("Animated", ignoreCase = true) ||
+                d.javaClass.name.contains("Animation", ignoreCase = true)
+            ) return true
+        }
         if (d is android.graphics.drawable.Animatable) return true
         val n = d.javaClass.name
         return n.contains("Animated", ignoreCase = true) ||
@@ -22639,6 +22770,382 @@ class CoSSplashModule : XposedModule() {
                 "event=install_hook result=ok id=unlock_render_opt_${name}_1763 " +
                     "target=$CLS_UNLOCK_RENDER_NEW#$name(ViewGroup,Z)"
             )
+        }
+    }
+
+    // ================================================================ 重启菜单系统栏 scrim
+    //
+    // 重启菜单的 scrim 是 CSE App 窗口内的 Compose Popup，只能压暗应用内容，
+    // 压不到 SystemUI 绘制的状态栏 / 导航栏（它们的窗口 z 序高于应用窗口）。
+    //
+    // 旧方案失败原因：以 TYPE_STATUS_BAR 单独加一个 WindowManager overlay。
+    // WindowManager 按 type 分层排序，TYPE_NAVIGATION_BAR(2019) /
+    // TYPE_STATUS_BAR_ADDITIONAL(2040) 的层级都高于 TYPE_STATUS_BAR(2000)，
+    // 因此新建的 2000 窗口既盖不住导航栏，也盖不住附加状态栏背景；
+    // ColorOS 17 实际系统栏窗口 type 与日志捕获值还可能存在偏差。
+    //
+    // 新方案：**直接把纯黑 Drawable 挂进每个系统栏窗口根 View 的 ViewOverlay**
+    //   · 画在宿主窗口自身画布最上层，天然盖住状态栏 / 导航栏全部背景；
+    //   · 不新增窗口、不依赖 type / z-order / 权限；
+    //   · 不往 ViewGroup 插子 View、不改 LayoutParams，避开 StatusBarWindowView
+    //     对子 View LayoutParams 类型的严格要求；
+    //   · ViewOverlay 的 Drawable 按宿主可见区域铺满，只影响对应系统栏区域，
+    //     与应用内 Popup 的 0.5 scrim 不叠加变过暗。
+
+    private var overlayScrimHookInstalled = false
+    private var overlayScrimReceiverInstalled = false
+    private val overlayScrimLock = Any()
+    private val overlayScrimDrawables =
+        java.util.IdentityHashMap<View, SystemBarOverlayScrimDrawable>()
+    @Volatile
+    private var pendingOverlayScrimAlpha = 0f
+    /** SystemUI 侧高 z 序遮罩窗口（优先），失败时回退到 ViewOverlay 宿主方案。 */
+    @Volatile
+    private var overlayScrimWindowActive = false
+    @Volatile
+    private var overlayScrimWindowContext: android.content.Context? = null
+    private var overlayScrimWindow: View? = null
+    private var overlayScrimWindowType = 0
+    private val overlayScrimMainHandler by lazy {
+        android.os.Handler(android.os.Looper.getMainLooper())
+    }
+
+    /** 画在宿主系统栏 View 画布上的纯黑 scrim（不参与 layout、不拦截触摸）。 */
+    private class SystemBarOverlayScrimDrawable : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+        }
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            // ViewOverlay 的 canvas 原点已对齐宿主 View，但不会替 Drawable
+            // 设置 bounds，也不能保证自动裁剪到宿主范围；严格按宿主 bounds 绘制，
+            // 避免 StatusBarWindowView 这类全屏宿主被画成整屏压暗。
+            val b = bounds
+            if (b.isEmpty) return
+            paint.alpha = alpha
+            canvas.drawRect(b, paint)
+        }
+
+        override fun setAlpha(value: Int) {
+            paint.alpha = value
+            invalidateSelf()
+        }
+
+        override fun getAlpha(): Int = paint.alpha
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    /** 只认 SystemUI 真正的系统栏窗口类型，避免误伤音量条 / 指纹等其它系统浮层。 */
+    private fun isSystemBarWindowType(type: Int): Boolean = when (type) {
+        android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR,            // 2000
+        2019,                                                               // TYPE_NAVIGATION_BAR
+        2040,                                                               // TYPE_STATUS_BAR_ADDITIONAL
+        2020,                                                               // TYPE_NAVIGATION_BAR_PANEL
+        -> true
+        else -> false
+    }
+
+    private fun installOverlayScrimHook(@Suppress("UNUSED_PARAMETER") cl: ClassLoader) {
+        if (overlayScrimHookInstalled) return
+        overlayScrimHookInstalled = true
+        // WindowManagerGlobal.addView 是 SystemUI 所有窗口添加的底层唯一入口，
+        // 不依赖 ROM 私有的 StatusBarWindowView 类名；只观测、不改返回值。
+        // ColorOS 17 的 addView 参数表与 AOSP 不同（写死 4 参导致
+        // result=missing_wm_addview，宿主从未捕获），按「含 View +
+        // WindowManager.LayoutParams 参数」遍历匹配所有重载，兼容各 ROM。
+        fun matchesWindowAdd(m: java.lang.reflect.Method): Boolean =
+            m.parameterTypes.any { p ->
+                p == View::class.java || p.isAssignableFrom(View::class.java)
+            } && m.parameterTypes.any { p ->
+                p == android.view.WindowManager.LayoutParams::class.java ||
+                    android.view.WindowManager.LayoutParams::class.java.isAssignableFrom(p)
+            }
+
+        var installedCount = 0
+        // 捕获点 1：WindowManagerGlobal.addView（SystemUI 所有窗口添加的底层入口）
+        val addViewMethods = runCatching {
+            Class.forName("android.view.WindowManagerGlobal").declaredMethods.filter { m ->
+                m.name == "addView" && matchesWindowAdd(m)
+            }.onEach { it.isAccessible = true }
+        }.getOrDefault(emptyList())
+        // 捕获点 2：ViewRootImpl.setView（兜底，WindowManagerGlobal.addView 内部必调；
+        // 部分 ROM 改写 / 内联 addView 时仍可从这里拿到根 View 与 LayoutParams）。
+        val setViewMethods = runCatching {
+            Class.forName("android.view.ViewRootImpl").declaredMethods.filter { m ->
+                m.name == "setView" && matchesWindowAdd(m)
+            }.onEach { it.isAccessible = true }
+        }.getOrDefault(emptyList())
+
+        (addViewMethods + setViewMethods).forEach { method ->
+            runCatching {
+                hook(method)
+                    .setId("overlay_scrim_wm_addview")
+                    .setPriority(XposedInterface.PRIORITY_DEFAULT)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val result = chain.proceed()
+                        runCatching {
+                            val v = chain.args.firstOrNull { it is View } as? View
+                            val lp = chain.args.firstOrNull {
+                                it is android.view.WindowManager.LayoutParams
+                            } as? android.view.WindowManager.LayoutParams
+                            if (v != null && lp != null && isSystemBarWindowType(lp.type)) {
+                                // 用宿主 View 自带的 Context 注册接收器，比 ActivityThread
+                                // .currentApplication() 在 SystemUI 早期更可靠。
+                                installOverlayScrimReceiver(v.context)
+                                cseLog(
+                                    Log.INFO, TAG,
+                                    "event=overlay_scrim_host result=found host=${v.javaClass.simpleName} " +
+                                        "type=${lp.type} receiver=$overlayScrimReceiverInstalled " +
+                                        "v=${CSE_VERSION}"
+                                )
+                                v.post { attachScrimToHost(v) }
+                            }
+                        }.onFailure {
+                            cseLog(Log.WARN, TAG, "event=overlay_scrim_host result=fail $it")
+                        }
+                        result
+                    }
+                installedCount++
+            }.onFailure {
+                cseLog(Log.WARN, TAG, "event=overlay_scrim_hook result=hook_fail $it")
+            }
+        }
+        cseLog(
+            if (installedCount > 0) Log.INFO else Log.WARN, TAG,
+            "event=overlay_scrim_hook result=${if (installedCount > 0) "ok" else "missing_wm_addview"} " +
+                "count=$installedCount wmAdd=${addViewMethods.size} rootSet=${setViewMethods.size} " +
+                "v=${CSE_VERSION}"
+        )
+        installOverlayScrimReceiver()
+        // 捕获点 3：hook 安装晚于系统栏窗口创建时，从 WindowManagerGlobal.mRoots
+        // 直接补挂已存在的系统栏宿主，避免「hook ok 但 hosts=0」。
+        discoverExistingSystemBarHosts()
+    }
+
+    /** 直接扫描已存在的 ViewRootImpl，补挂系统栏窗口宿主。 */
+    private fun discoverExistingSystemBarHosts() {
+        var roots: List<Any> = emptyList()
+        var viewField: java.lang.reflect.Field? = null
+        var lpField: java.lang.reflect.Field? = null
+        runCatching {
+            val wmg = Class.forName("android.view.WindowManagerGlobal")
+            val instance = wmg.getMethod("getInstance").invoke(null)
+            @Suppress("UNCHECKED_CAST")
+            roots = (wmg.getDeclaredField("mRoots").apply { isAccessible = true }
+                .get(instance) as? List<Any>) ?: emptyList()
+            val rootClass = roots.firstOrNull()?.javaClass ?: Class.forName("android.view.ViewRootImpl")
+            viewField = runCatching {
+                rootClass.getDeclaredField("mView").apply { isAccessible = true }
+            }.getOrNull()
+            lpField = runCatching {
+                rootClass.getDeclaredField("mWindowAttributes").apply { isAccessible = true }
+            }.getOrNull()
+        }
+        var found = 0
+        roots.forEach { root ->
+            runCatching {
+                val lp = lpField?.get(root) as? android.view.WindowManager.LayoutParams
+                val v = viewField?.get(root) as? View
+                if (lp != null && v != null && isSystemBarWindowType(lp.type)) {
+                    found++
+                    installOverlayScrimReceiver(v.context)
+                    v.post { attachScrimToHost(v) }
+                }
+            }
+        }
+        cseLog(
+            Log.INFO, TAG,
+            "event=overlay_scrim_discover result=ok roots=${roots.size} found=$found " +
+                "v=${CSE_VERSION}"
+        )
+    }
+
+    /** 把 scrim Drawable 挂到系统栏窗口根 View 的 ViewOverlay 上（不参与 layout）。 */
+    private fun attachScrimToHost(view: View) {
+        val root = runCatching { view.rootView }.getOrNull() ?: view
+        val group = (root as? android.view.ViewGroup)
+            ?: (view as? android.view.ViewGroup)
+            ?: (view.parent as? android.view.ViewGroup)
+            ?: return
+        val scrim = synchronized(overlayScrimLock) {
+            // 系统栏窗口重建后清理已脱离窗口的旧宿主，避免持有旧 View 与重复 scrim
+            val stale = overlayScrimDrawables.keys.filter { !it.isAttachedToWindow }
+            stale.forEach { old ->
+                overlayScrimDrawables.remove(old)?.let { runCatching { old.overlay.remove(it) } }
+            }
+            val existing = overlayScrimDrawables[group]
+            if (existing != null) return
+            SystemBarOverlayScrimDrawable().apply {
+                alpha = Math.round(pendingOverlayScrimAlpha.coerceIn(0f, 1f) * 255f)
+                    .coerceIn(0, 255)
+            }.also { d ->
+                group.overlay.add(d)
+                overlayScrimDrawables[group] = d
+            }
+        }
+        // ViewOverlay 不会替 Drawable 同步 bounds；按宿主 View 实际尺寸设置并随布局更新
+        fun syncBounds() {
+            val w = group.width
+            val h = group.height
+            if (w > 0 && h > 0 && scrim.bounds != android.graphics.Rect(0, 0, w, h)) {
+                scrim.bounds = android.graphics.Rect(0, 0, w, h)
+                group.invalidate()
+            }
+        }
+        group.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncBounds() }
+        syncBounds()
+        cseLog(
+            Log.INFO, TAG,
+            "event=overlay_scrim_host result=attached host=${group.javaClass.simpleName} " +
+                "bounds=${scrim.bounds.width()}x${scrim.bounds.height()} alpha=${scrim.alpha} " +
+                "v=${CSE_VERSION}"
+        )
+    }
+
+    private fun installOverlayScrimReceiver(context: android.content.Context? = null): Boolean {
+        if (overlayScrimReceiverInstalled) return true
+        val ctx = context ?: hostAppContext() ?: return false
+        return runCatching {
+            val filter = android.content.IntentFilter(ACTION_OVERLAY_SCRIM)
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                    if (intent?.action != ACTION_OVERLAY_SCRIM) return
+                    setSystemBarOverlayScrim(
+                        intent.getFloatExtra(EXTRA_OVERLAY_SCRIM_ALPHA, 0f)
+                    )
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(
+                    receiver, filter, android.content.Context.RECEIVER_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.registerReceiver(receiver, filter)
+            }
+            overlayScrimReceiverInstalled = true
+            overlayScrimWindowContext = ctx.applicationContext ?: ctx
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 高 z 序全屏遮罩窗口：SystemUI 作为系统应用可直接 addView 系统栏面板层窗口
+     * （TYPE_NAVIGATION_BAR_PANEL=2020 / TYPE_STATUS_BAR_PANEL=2014），窗口层级高于
+     * TYPE_STATUS_BAR / TYPE_NAVIGATION_BAR，能盖住状态栏与导航栏背景；
+     * FLAG_NOT_TOUCHABLE 不拦触摸，点击仍由应用侧 Dialog 处理。
+     *
+     * 若 ROM 禁止该类型窗口（BadToken / Security），返回 false，调用方回退到
+     * ViewOverlay 宿主方案。
+     */
+    private fun updateOverlayScrimWindow(alpha: Float): Boolean {
+        val ctx = overlayScrimWindowContext ?: hostAppContext() ?: return false
+        val wm = runCatching {
+            ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
+        }.getOrNull() ?: return false
+        val a = alpha.coerceIn(0f, 1f)
+        val existing = overlayScrimWindow
+        if (existing != null) {
+            existing.alpha = a
+            if (a <= 0.001f) {
+                runCatching { wm.removeViewImmediate(existing) }.onFailure {
+                    cseLog(Log.WARN, TAG, "event=overlay_scrim_window remove_fail $it")
+                }
+                overlayScrimWindow = null
+                overlayScrimWindowType = 0
+                overlayScrimWindowActive = false
+            } else {
+                overlayScrimWindowActive = true
+            }
+            return overlayScrimWindowActive
+        }
+        if (a <= 0.001f) {
+            overlayScrimWindowActive = false
+            return false
+        }
+        val view = View(ctx).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            this.alpha = a
+            isFocusable = false
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        // 优先导航栏面板层（2020），其次状态栏面板层（2014）：均高于系统栏窗口。
+        for (type in intArrayOf(2020, 2014)) {
+            val lp = android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                type,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                title = "CSEOverlayScrim"
+            }
+            val err = runCatching { wm.addView(view, lp) }.exceptionOrNull()
+            if (err == null) {
+                overlayScrimWindow = view
+                overlayScrimWindowType = type
+                overlayScrimWindowActive = true
+                cseLog(
+                    Log.INFO, TAG,
+                    "event=overlay_scrim_window result=added type=$type alpha=$a v=${CSE_VERSION}"
+                )
+                return true
+            }
+            cseLog(
+                Log.WARN, TAG,
+                "event=overlay_scrim_window result=fail type=$type error=$err v=${CSE_VERSION}"
+            )
+        }
+        overlayScrimWindowActive = false
+        return false
+    }
+
+    private fun applyOverlayScrimToHosts(alpha: Float) {
+        val alphaInt = Math.round(alpha.coerceIn(0f, 1f) * 255f).coerceIn(0, 255)
+        val drawables = synchronized(overlayScrimLock) {
+            overlayScrimDrawables.values.toList()
+        }
+        drawables.forEach { d ->
+            if (d.alpha != alphaInt) d.alpha = alphaInt
+        }
+    }
+
+    private fun setSystemBarOverlayScrim(alpha: Float) {
+        val a = alpha.coerceIn(0f, 1f)
+        pendingOverlayScrimAlpha = a
+        installOverlayScrimReceiver()
+        val task = Runnable {
+            val ok = runCatching { updateOverlayScrimWindow(a) }.getOrDefault(false)
+            // 窗口可用时把宿主 ViewOverlay 清零，避免两层叠加；
+            // 窗口不可用时才把 alpha 交给宿主 ViewOverlay 兜底。
+            applyOverlayScrimToHosts(if (ok) 0f else a)
+            cseLog(
+                Log.INFO, TAG,
+                "event=overlay_scrim_apply alpha=$a window=${overlayScrimWindowActive} " +
+                    "type=$overlayScrimWindowType hosts=${overlayScrimDrawables.size} " +
+                    "v=${CSE_VERSION}"
+            )
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            task.run()
+        } else {
+            // 非主线程先按兜底路径更新一次宿主 overlay，等主线程补上窗口后再清零。
+            applyOverlayScrimToHosts(a)
+            overlayScrimMainHandler.post(task)
         }
     }
 }

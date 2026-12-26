@@ -48,7 +48,7 @@
     <string name="root_manager_version">Root 管理器版本</string>
     <string name="show_launcher_icon">显示桌面图标</string>
     <string name="use_backup_icon">使用备用图标</string>
-    <string name="use_backup_icon_desc">切换为四叶草备用桌面图标（莫奈取色），主图标与人物像素画原样保留</string>
+    <string name="use_backup_icon_desc">切换为人物像素画备用桌面图标，默认四叶草图标原样保留</string>
 
     <!-- 设备信息 -->
     <string name="android_version">安卓版本</string>

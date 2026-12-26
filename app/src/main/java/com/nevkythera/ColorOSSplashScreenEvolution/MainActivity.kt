@@ -86,6 +86,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.SharedWindowSur
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.launchOriginFrom
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.rememberChromeRouteVisibility
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.reportViewport
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.sinkScrim
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.CseHomeChromeLayer
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.rememberNavBarAutoHideState
 import dev.chrisbanes.haze.rememberHazeState
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // SplashScreen 退出动画使用系统原生；仅 animated icon 由 Theme.CSE.Splash 提供。
 
         if (!callbacksRegistered) {
             callbacksRegistered = true
@@ -229,15 +231,19 @@ private fun CseNavHost() {
     // COUI蓝仍是原中性色、视觉不变；M3E / Monet 主题色下取动态色板色，
     // 于是 Monet 取色（跟随系统或彩色预设）时外围背景随页面一起变色。
     val rootSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    // rootBackdrop 在 provider 作用域外创建，显式传入 blur 进度：leash 期间让 nav/top chrome
-    // 的材质采样层看到下沉模糊后的 base scene，而 chrome 控件本身保持清晰（不整体栅格化）。
-    val rootBackdrop = rememberPageBackdrop(rootSurfaceColor) { controller.workspaceBlurProgress() }
+    // rootBackdrop 在 provider 作用域外创建：nav/top chrome 的 COUI 材质采样它，
+    // 保持原生磨砂规格（不在采样端叠加下沉模糊，避免磨砂被平均成灰底）；
+    // 下沉的模糊与压暗由根背景 workspace 统一施加在整棵背景之上。
+    val rootBackdrop = rememberPageBackdrop(rootSurfaceColor)
     val navHazeState = rememberHazeState()
     val topBarTouchCaptured = remember { mutableStateOf(false) }
     val topBarProjection = remember { HomeTopBarProjection() }
     controller.enabled = appState.config.sharedElementTransition
     controller.predictiveScope = transitionScope
     controller.animationScope = transitionScope
+    // 关闭 hit layer 期间滚动 Home 列表时，同步驱动悬浮底栏自动隐藏（与页面内
+    // LocalNavBarScrollReporter 同口径，避免返回动画期间底栏不响应滑动）
+    controller.onHomeScrollDelta = { dy -> navBarAutoHide.onScroll(dy) }
     controller.onPush = { route ->
         if (backStack.lastOrNull() != route) {
             backStack.add(route)
@@ -501,75 +507,87 @@ private fun CseNavHost() {
                 .background(rootSurfaceColor)
                 .reportViewport { controller.viewport = it },
         ) {
-            RootNavDisplay(
-                entries = entries,
-                modifier = Modifier.fillMaxSize(),
-                animate = !controller.suppressTransition,
-                // leash 接管期间关闭 NavigationBackHandler，返回手势交给 PredictiveBackHandler，
-                // 避免两者抢占导致侧滑直接回桌面。
-                handleBack = !controller.leashActive,
-                // leash 期间被覆盖的 Home 必须保持组合在原地（滚动状态 + 卡片 window bounds 存活，
-                // 供关闭动画"从哪来回哪去"），否则列表被回收、落点失效。
-                keepCoveredAlive = controller.leashActive,
-                // 二级→三级「打开子界面」走公共下沉组件 SubPageSinkLayer：被覆盖的二级页
-                // scale+alpha+blur 沉底。首页→二级 leash 期间 Home offset 恒为 0，进度为 0，
-                // 组件 no-op，不干扰私有 SharedElementSourceTransform 的既有动画。
-                enableWorkspaceSink = true,
-                transitionEffects = rootTransitionEffects,
-                onBack = { back() },
-            )
-
-            // ---------- (1) ICON surfaces：稳定 chrome 之下 ----------
-            if (controller.leashActive) {
-                controller.outgoingAnimations.toList().forEach { outgoing ->
-                    key("icon", outgoing) {
-                        SharedElementWindowLayer(
-                            controller = controller,
-                            viewport = controller.viewport,
-                            animation = outgoing,
-                            sessionOverride = outgoing.session,
-                            surface = SharedWindowSurface.Icon,
-                            onOutgoingFinished = { controller.finishOutgoing(it) },
-                        ) {}
-                    }
-                }
-                SharedElementWindowLayer(
-                    controller = controller,
-                    viewport = controller.viewport,
-                    surface = SharedWindowSurface.Icon,
-                ) {}
-            }
-
-            // ---------- (2) STABLE CHROME：夹在 Icon / Task 两个表面之间 ----------
-            // 常驻绘制，不随 leash 挂载/卸载；普通页面 push/pop 时 360ms 滑出/滑回，
-            // leash 期间 Home 仍是 base，顶栏投影与底栏都保持在屏幕最终位置。
-            // 只认「栈顶是 Home」：首页→二级动画期间三级未 push、栈顶仍是 Home → chrome 在；
-            // 二级→三级 leash 期间栈顶是二级 → chrome 隐藏，避免一级顶栏投影叠加到二级页。
-            // 不能用 leashActive 兜底——二级→三级它也为 true，会把 Home chrome 错误带回。
-            val homeIsFrontmost = backStack.lastOrNull() == Route.Home
-            val chromeRouteVisibility by rememberChromeRouteVisibility(homeIsFrontmost)
-            C17StableChromeSceneLayer(
-                transformActive = controller.leashActive,
-                workspaceScaleProgress = { controller.workspaceScaleProgress() },
-                workspaceAlphaProgress = { controller.workspaceAlphaProgress() },
-                workspaceBlurProgress = { controller.workspaceBlurProgress() },
-                routeVisibility = chromeRouteVisibility,
-            ) {
-                CseHomeChromeLayer(
-                    // 顶栏投影只在「Home 是 base 且 leash 展开二级页」时绘制；二级→三级
-                    // leash 期间 homeIsFrontmost=false，不画 Home 顶栏投影，避免叠加到二级页。
-                    topBarVisible = homeIsFrontmost && controller.leashActive,
-                    pagerState = pagerState,
-                    navBarAutoHide = navBarAutoHide,
-                    rootBackdrop = rootBackdrop,
-                    navHazeState = navHazeState,
-                    topBarProjection = topBarProjection,
-                    // route 位移只作用于底栏；顶栏投影固定在顶部，不随返回动画从下方滑入。
-                    routeVisibility = chromeRouteVisibility,
+            // ---------- (0.5) 统一背景 workspace：scrim 盖在背景所有界面之上 ----------
+            // base scene（含缩小后露出的外围根底色）、Icon surfaces、稳定 chrome（topbar 投影 /
+            // navbar）全部装进这一个背景 workspace，由最外层施加统一 scrim：
+            //   · scrim 不再只作用在 Activity 内容页之内，Activity 边界之外露出的根底色、
+            //     topbar 投影与底栏也一起被压暗，没有清晰硬边；
+            //   · 模糊由 base scene 与 chrome 各自施加（避免父层 RenderEffect 包子层 RenderEffect
+            //     时模糊丢失），前景 Task leash 窗口留在本 Box 之外，不受模糊与压暗影响。
+            val sinkWorkspaceModifier = if (controller.leashActive) {
+                Modifier.sinkScrim { controller.workspaceScaleProgress() }
+            } else Modifier
+            Box(Modifier.fillMaxSize().then(sinkWorkspaceModifier)) {
+                RootNavDisplay(
+                    entries = entries,
+                    modifier = Modifier.fillMaxSize(),
+                    animate = !controller.suppressTransition,
+                    // leash 接管期间关闭 NavigationBackHandler，返回手势交给 PredictiveBackHandler，
+                    // 避免两者抢占导致侧滑直接回桌面。
+                    handleBack = !controller.leashActive,
+                    // leash 期间被覆盖的 Home 必须保持组合在原地（滚动状态 + 卡片 window bounds 存活，
+                    // 供关闭动画"从哪来回哪去"），否则列表被回收、落点失效。
+                    keepCoveredAlive = controller.leashActive,
+                    // 二级→三级「打开子界面」走公共下沉组件 SubPageSinkLayer：被覆盖的二级页
+                    // scale+alpha+blur 沉底。首页→二级 leash 期间 Home offset 恒为 0，进度为 0，
+                    // 组件 no-op，不干扰私有 SharedElementSourceTransform 的既有动画。
+                    enableWorkspaceSink = true,
+                    transitionEffects = rootTransitionEffects,
+                    onBack = { back() },
                 )
-            }
 
-            // ---------- (3) TASK surfaces：稳定 chrome 之上 ----------
+                // ---------- (1) ICON surfaces：稳定 chrome 之下 ----------
+                if (controller.leashActive) {
+                    controller.outgoingAnimations.toList().forEach { outgoing ->
+                        key("icon", outgoing) {
+                            SharedElementWindowLayer(
+                                controller = controller,
+                                viewport = controller.viewport,
+                                animation = outgoing,
+                                sessionOverride = outgoing.session,
+                                surface = SharedWindowSurface.Icon,
+                                onOutgoingFinished = { controller.finishOutgoing(it) },
+                            ) {}
+                        }
+                    }
+                    SharedElementWindowLayer(
+                        controller = controller,
+                        viewport = controller.viewport,
+                        surface = SharedWindowSurface.Icon,
+                    ) {}
+                }
+
+                // ---------- (2) STABLE CHROME：夹在 Icon / Task 两个表面之间 ----------
+                // 常驻绘制，不随 leash 挂载/卸载；普通页面 push/pop 时 360ms 滑出/滑回，
+                // leash 期间 Home 仍是 base，顶栏投影与底栏都保持在屏幕最终位置。
+                // 只认「栈顶是 Home」：首页→二级动画期间三级未 push、栈顶仍是 Home → chrome 在；
+                // 二级→三级 leash 期间栈顶是二级 → chrome 隐藏，避免一级顶栏投影叠加到二级页。
+                // 不能用 leashActive 兜底——二级→三级它也为 true，会把 Home chrome 错误带回。
+                val homeIsFrontmost = backStack.lastOrNull() == Route.Home
+                val chromeRouteVisibility by rememberChromeRouteVisibility(homeIsFrontmost)
+                C17StableChromeSceneLayer(
+                    transformActive = controller.leashActive,
+                    workspaceScaleProgress = { controller.workspaceScaleProgress() },
+                    workspaceAlphaProgress = { controller.workspaceAlphaProgress() },
+                    workspaceBlurProgress = { controller.workspaceBlurProgress() },
+                    routeVisibility = chromeRouteVisibility,
+                ) {
+                    CseHomeChromeLayer(
+                        // 顶栏投影只在「Home 是 base 且 leash 展开二级页」时绘制；二级→三级
+                        // leash 期间 homeIsFrontmost=false，不画 Home 顶栏投影，避免叠加到二级页。
+                        topBarVisible = homeIsFrontmost && controller.leashActive,
+                        pagerState = pagerState,
+                        navBarAutoHide = navBarAutoHide,
+                        rootBackdrop = rootBackdrop,
+                        navHazeState = navHazeState,
+                        topBarProjection = topBarProjection,
+                        // route 位移只作用于底栏；顶栏投影固定在顶部，不随返回动画从下方滑入。
+                        routeVisibility = chromeRouteVisibility,
+                    )
+                }
+            } // 统一背景 workspace（模糊 + scrim 覆盖 base scene / 外围根底色 / chrome）
+
+            // ---------- (3) TASK surfaces：稳定 chrome 之上，不受背景模糊与 scrim 影响 ----------
             if (controller.leashActive) {
                 controller.outgoingAnimations.toList().forEach { outgoing ->
                     key("task", outgoing) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动图标入场曲线：快出缓停（与 ONextBox launch_mark_enter 同款）。 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.16"
+    android:controlY1="1"
+    android:controlX2="0.3"
+    android:controlY2="1" />

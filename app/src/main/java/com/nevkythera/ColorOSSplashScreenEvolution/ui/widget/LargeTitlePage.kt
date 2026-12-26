@@ -28,8 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -235,8 +235,12 @@ fun LargeTitlePage(
      * 让来源卡片继续上报实时矩形。返回反注册函数；非 Home 页使用默认空实现。
      */
     scrollStateSink: (ScrollState) -> (() -> Unit)? = { null },
-    /** COUI 顶栏状态注册表：关闭 hit layer 的 nestedScroll 要驱动同一份顶栏状态。 */
-    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
+    /**
+     * 顶栏滚动桥注册表：关闭 hit layer 需驱动页面顶栏**真实使用的** nestedScrollConnection，
+     * 并读取绘制阶段的当前折叠偏移量。两个主题共用此接口（COUI 走 COUIScrollBehavior，
+     * M3E 走 exitUntilCollapsedScrollBehavior），返回反注册函数；非 Home 页默认空实现。
+     */
+    appBarScrollSink: ((NestedScrollConnection, () -> Float) -> (() -> Unit)?)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // 顶栏滚动行为按主题分流。
@@ -291,11 +295,6 @@ fun LargeTitlePage(
             initialHeightOffsetLimit, initialHeightOffset, 0f
         )
     }
-    // 把真实 COUI 顶栏状态交给 Home tab（对齐 NevaX CouiPageScaffold.topBarStateSink）。
-    DisposableEffect(couiBarState, appBarStateSink) {
-        appBarStateSink?.invoke(couiBarState)
-        onDispose { }
-    }
     // 两个 ScrollBehavior 必须跨重组稳定 —— 勾选应用更新 config 会触发 ScopePage 整页重组。
     // 若 behavior 随重组新建：COUI 侧 COUIScrollBehavior 的默认参数 `canScroll={true}`
     // 每次都是新 lambda，令其工厂内 remember(state, canScroll, …) 失配而返回新对象；新
@@ -311,7 +310,15 @@ fun LargeTitlePage(
     val m3eBarState = remember(forceCollapsed) {
         TopAppBarState(initialHeightOffsetLimit, initialHeightOffset, 0f)
     }
-    val m3eScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(m3eBarState)
+    // M3E 的 exitUntilCollapsedScrollBehavior 内部按 remember(state, canScroll, ...)
+    // 缓存实例；默认 canScroll = { true } 每次重组都是新 lambda，会导致 behavior 与
+    // nestedScrollConnection 每帧重建，进而让 DisposableEffect 反复反注册/重注册
+    // 顶栏滚动桥（打开界面时的「状态被强制刷新」）。与 COUI 同口径传稳定 lambda。
+    val m3eCanScroll: () -> Boolean = remember(forceCollapsed) { { !forceCollapsed } }
+    val m3eScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = m3eBarState,
+        canScroll = m3eCanScroll,
+    )
 
     // 强制折叠页彻底断开滚动连接。M3E 的 exitUntilCollapsedScrollBehavior
     // 没有 canScroll 参数，只能用空连接；COUI 侧 canScroll 已为 false，双保险。
@@ -324,6 +331,18 @@ fun LargeTitlePage(
     val barOffset: () -> Float = if (forceCollapsed) { { collapsedOffsetPx } }
                                  else if (isCoui) { { couiBarState.displayedHeightOffset } }
                                  else { { m3eBarState.heightOffset } }
+
+    // 把当前主题真实使用的顶栏滚动连接 + 绘制偏移量交给 Home tab：
+    // 关闭 hit layer 是 base scene 的兄弟覆盖层，手势不会经过本页的 nestedScroll 链，
+    // 必须显式驱动同一份 connection，COUI / M3E 的顶栏才会在返回期间随滚动折叠/展开。
+    // barOffset 是每次组合新建的 lambda，用 rememberUpdatedState 包一层保持稳定身份，
+    // 避免 DisposableEffect 每帧反注册/重注册；onDispose 真正注销，防止切页后残留旧状态。
+    val currentBarOffset by rememberUpdatedState(barOffset)
+    val stableBarOffset: () -> Float = remember { { currentBarOffset() } }
+    DisposableEffect(scrollConnection, stableBarOffset, appBarScrollSink) {
+        val unregister = appBarScrollSink?.invoke(scrollConnection, stableBarOffset)
+        onDispose { unregister?.invoke() }
+    }
 
     // 容器滚动 → 悬浮底栏显隐。只观察、不消费（返回 Offset.Zero），与顶栏的
     // scrollConnection 并存；上报增量交给 NavBarAutoHideState 判定方向。
@@ -370,13 +389,18 @@ fun LargeTitlePage(
     //   底色用页面背景色（非偏灰容器色）：haze 把它画进模糊 layer 最底层，progressive 只调模糊半径
     //   不改底色 alpha，若底色偏灰，折叠后渐变透明处会露一层灰色遮罩。
     //   COUI 分支不走这里（继续用 coui-blur 严格复刻 ColorOS 17）。
+    //   ★ 保持默认定位策略（不要改 Screen）：chrome 投影与 base scene 两层在回退期间都被
+    //     同步 scale 0.9→1，Screen 策略会把「采样区偏移」按屏幕坐标算出来再画进已缩放的
+    //     层里，缩放系数被二次应用 → 顶栏玻璃采样错位/闪烁。
     val hazeState = rememberHazeState()
     // blurEffect 配置 lambda 非 composable，style / progressive 必须在组合作用域先算好。
     val hazeBlurStyle = topBarHazeBlurStyle(containerColor = pageBackgroundColor)
     val hazeProgressive = topBarHazeProgressive()
     // COUI 主题下把 COUI backdrop 作为 provider 注入，使顶栏按钮 / barArea 里的
     // 原生 SegmentButton / SearchBar / 菜单等拿到 ColorOS 17 材质（采样端均为记录端兄弟）。
-    // 转场下沉模糊改由 chrome 层整体 blur 统一施加（顶栏投影在 chrome 层内），此处不再叠加。
+    // chrome 层不做整体像素模糊，也不在采样端叠加下沉半径 —— 把 30px 磨砂拉到 100px 级
+    // 会把顶栏玻璃平均成灰白底色；顶栏材质保持 COUI 原生规格，下沉模糊/压暗由 base scene
+    // 与根层 scrim 承担。
     val couiMaterialBackdrop = remember(couiTopBackdrop) {
         couiMaterialBackdropProvider(couiTopBackdrop)
     }
@@ -628,8 +652,8 @@ fun LargeTitlePage(
                                     shape = { RectangleShape },
                                     effects = {
                                         // COUI 逐层模糊（顶部 30px → 下沿 0）是顶栏玻璃本体的采样端。
-                                        // 转场下沉模糊由 chrome 层整体 blur 统一施加（顶栏投影在
-                                        // chrome 层内），此处只保留顶栏自身的静态渐变磨砂。
+                                        // 保持原生 30px 半径：叠加下沉半径会把有限内容糊成均匀底色、
+                                        // 配合渐变 tint 后表现为「发灰 / 材质丢失」。
                                         progressiveBlur(
                                             radiusX = 30f,
                                             radiusY = 30f,
@@ -761,7 +785,21 @@ fun LargeTitlePage(
         // → 正常绘制，行为与改造前完全一致。
         chromeTopBarRegistrar?.invoke(realTopBar)
         if (topBarSuppressed) {
-            Box(Modifier.fillMaxSize().alpha(0f)) { realTopBar() }
+            // leash 期间 base scene 只留一个同高的空白占位，**不再渲染第二份顶栏**。
+            // 口径变更原因：不能只靠 alpha(0)。M3E 顶栏导航位是 AndroidView（应用图标），
+            // 嵌入 View 不参与 Compose 的 alpha / graphicsLayer —— alpha=0 仍会把第二份图标
+            // 画到屏幕上（叠在 chrome 层投影上 = 双图标、且不随顶栏折叠一起动）。
+            // 顺带也消灭了第二份 COUI drawBackdrop / M3E hazeEffect 采样端，
+            // 避免同一个 backdrop / hazeState 被两份离屏 RenderEffect 重复采样。
+            // chrome 投影那份会照常测量 barAreaHeight 并固定 heightOffsetLimit。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(
+                        if (barArea != null) expandedBarHeight + barAreaHeight
+                        else collapsedBarHeight
+                    )
+            )
         } else {
             realTopBar()
         }

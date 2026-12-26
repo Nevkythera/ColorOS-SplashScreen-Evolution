@@ -427,10 +427,8 @@ fun MainScreen(
                     bottomSpacer = bottomBarSpace,
                     barSurfaceColor = barSurfaceColor,
                     scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
-                    appBarStateSink = { state ->
-                        if (sharedController != null) {
-                            sharedController.registerHomeAppBar(tabKey, state)
-                        }
+                    appBarScrollSink = { connection, drawOffset ->
+                        sharedController?.registerHomeAppBar(tabKey, connection, drawOffset)
                     },
                 )
 
@@ -443,10 +441,8 @@ fun MainScreen(
                     restartEnabled = rootInfo.hasSu,
                     onRestartClick = { showRestartMenu = true },
                     scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
-                    appBarStateSink = { state ->
-                        if (sharedController != null) {
-                            sharedController.registerHomeAppBar(tabKey, state)
-                        }
+                    appBarScrollSink = { connection, drawOffset ->
+                        sharedController?.registerHomeAppBar(tabKey, connection, drawOffset)
                     },
                 )
 
@@ -457,10 +453,8 @@ fun MainScreen(
                     onCheckUpdate = { navActions.open(Route.Update) },
                     onOpenSettings = { navActions.open(Route.Settings) },
                     scrollStateSink = { state -> sharedController?.registerHomeScroll(tabKey, state) },
-                    appBarStateSink = { state ->
-                        if (sharedController != null) {
-                            sharedController.registerHomeAppBar(tabKey, state)
-                        }
+                    appBarScrollSink = { connection, drawOffset ->
+                        sharedController?.registerHomeAppBar(tabKey, connection, drawOffset)
                     },
                 )
             }
@@ -519,7 +513,7 @@ private fun HomePage(
     bottomSpacer: Dp,
     barSurfaceColor: Color,
     scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
-    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
+    appBarScrollSink: ((androidx.compose.ui.input.nestedscroll.NestedScrollConnection, () -> Float) -> (() -> Unit)?)? = null,
 ) {
     // 设备信息：安卓版本 / 机型，读一次即可
     val androidVersion = remember {
@@ -550,7 +544,7 @@ private fun HomePage(
         isHomePage = true,
         configRefreshIndicatorEnabled = true,
         scrollStateSink = scrollStateSink,
-        appBarStateSink = appBarStateSink,
+        appBarScrollSink = appBarScrollSink,
     ) {
         // ---- 状态卡：模块激活状态 + 作用域完整性 + root 状态 ----
         StatusCard(
@@ -786,7 +780,7 @@ private fun SettingPage(
     restartEnabled: Boolean,
     onRestartClick: () -> Unit,
     scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
-    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
+    appBarScrollSink: ((androidx.compose.ui.input.nestedscroll.NestedScrollConnection, () -> Float) -> (() -> Unit)?)? = null,
 ) {
     val navActions = LocalNavActions.current
 
@@ -803,7 +797,7 @@ private fun SettingPage(
         onRestartClick = onRestartClick,
         configRefreshIndicatorEnabled = true,
         scrollStateSink = scrollStateSink,
-        appBarStateSink = appBarStateSink,
+        appBarScrollSink = appBarScrollSink,
     ) {
         SplicedColumnGroup(
             title = stringResource(R.string.group_module_function),
@@ -917,7 +911,7 @@ private fun AboutPage(
     onCheckUpdate: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
-    appBarStateSink: ((io.github.suqi8.coui.kmp.basic.TopAppBarState) -> Unit)? = null,
+    appBarScrollSink: ((androidx.compose.ui.input.nestedscroll.NestedScrollConnection, () -> Float) -> (() -> Unit)?)? = null,
 ) {
     // 作者卡片彩蛋对话框。
     var showAuthorDialog by remember { mutableStateOf(false) }
@@ -961,7 +955,7 @@ private fun AboutPage(
         glassTintColor = barSurfaceColor,
         configRefreshIndicatorEnabled = true,
         scrollStateSink = scrollStateSink,
-        appBarStateSink = appBarStateSink,
+        appBarScrollSink = appBarScrollSink,
         // 背景装饰层，落在卡片之下、顶栏模糊采样之内。
         // 透传 scrollState：M3E 图形随列表带阻尼上移（视差）并随滚动淡出。
         backgroundContent = { scrollState ->

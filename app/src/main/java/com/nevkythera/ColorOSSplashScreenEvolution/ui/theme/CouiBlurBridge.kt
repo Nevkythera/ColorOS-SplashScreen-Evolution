@@ -86,27 +86,26 @@ fun couiDialogBackgroundColor(hasBlur: Boolean): Color =
 /**
  * 共享元素转场期间 base scene 的下沉模糊进度。
  *
- * COUI 稳定 chrome（顶栏 / 悬浮底栏）**不做整体像素模糊**——那会把含控件的层栅格化成位图，
- * 展开态顶栏标题/按钮会变灰（对齐 ONextBox 的 chrome 层）。改为让 chrome 材质的 backdrop
- * **采样源**带上下沉模糊：屏幕显示层仍由 layerBackdrop 节点独立绘制，控件始终清晰。
+ * COUI 稳定 chrome（顶栏 / 悬浮底栏）不在采样端叠加下沉模糊；下沉模糊由 base scene 与
+ * chrome 叶子层各自通过 `blurWithOverflow`（先录后糊）施加，压暗由 MainActivity 根背景
+ * workspace 的统一 `sinkScrim` 覆盖 base scene、chrome 与外围根底色。
  *
- * 由 Activity 根 CseNavHost 提供 `{ controller.workspaceBlurProgress() }`；默认 0 时
- * [rememberWorkspaceAwareBackdrop] 完全退化为原始 backdrop，零副作用。
+ * 由 Activity 根 CseNavHost 提供 `{ controller.workspaceBlurProgress() }`；当前仅保留供
+ * [rememberCouiPageBackdrop] / [rememberPageBackdrop] 既有签名兼容，默认 0 时零副作用。
  */
 val LocalWorkspaceBlurProgress = compositionLocalOf<() -> Float> { { 0f } }
 
 /**
  * 创建一个 backdrop：纯记录页面内容（不在这里施加下沉模糊）。
  *
- * 下沉模糊不能加在「记录端」：记录端挂在 SharedElementSourceTransform 的 `Modifier.blur`
- * 层内部，COUI 的 `recordLayer` 录到的是 renderEffect 之前的**清晰**内容；给 capture layer
- * 设 renderEffect 也曾尝试过但不生效。真正确定生效的模糊在**采样端**——见
- * [couiMaterialBackdropProvider]：`couiViewBlur` 的 effects block 里 `blur(radius)` 才是
- * navbar/topbar 磨砂的来源，把下沉进度叠加到那个 radius 上即可让 chrome 材质跟随下沉，
- * 而 chrome 控件本身始终清晰。
+ * 下沉模糊既不挂在「记录端」，也不叠加到「采样端」半径：给采样端的 `blurRadiusPx`
+ * 叠加 18dp 会把 30px 级磨砂拉到 100px 级、把有限内容平均成均匀底色（外观发灰）。
+ * 下沉模糊由 base scene / chrome 叶子层各自的 `blurWithOverflow`（先录后糊，不破坏 COUI
+ * RuntimeShader 材质）施加，压暗由根背景 workspace 的统一 `sinkScrim` 提供，
+ * [couiMaterialBackdropProvider] 保持 COUI 原生磨砂规格。
  *
  * 这里仍保留替身卡片注入（[LocalLeashPlateBackdrop]）：静止时 lambda 为空绘制，零副作用。
- * [workspaceBlurProgress] 仅为兼容既有调用签名保留，模糊改由采样端读取。
+ * [workspaceBlurProgress] 仅为兼容既有调用签名保留。
  */
 @Composable
 private fun rememberWorkspaceAwareBackdrop(
@@ -197,8 +196,12 @@ private fun MaterialBlurSpec.toMaterialBlurStyle(): MaterialBlurStyle = Material
  * 采样页面 backdrop 并画到控件背后。backdrop 为 null（不支持 shader）时返回 null，
  * COUI 控件会自动回退到不透明实色。
  *
- * 转场下沉模糊由 chrome 层整体 blur 统一施加（顶栏投影 / 底栏都在 chrome 层内），
- * 这里只保留控件自身的静态 COUI 材质，不再在采样端叠加下沉模糊。
+ * 采样端**保持 COUI 原生材质规格**：chrome 层不做整体像素模糊，也不把下沉模糊叠加到控件的
+ * `blurRadiusPx` 上。把 COUI 的 30px 级磨砂半径拉到 100px 级（+18dp）会让磨砂把有限内容
+ * 平均成一片均匀底色，叠加顶栏渐变 tint 后就是「材质丢失、外观发灰」。
+ * 下沉的模糊由 base scene / chrome 叶子层自己的 `blurWithOverflow`（先录后糊）提供，
+ * 压暗由 Activity 根背景 workspace 的统一 scrim 提供；顶栏 / 底栏的 COUI 材质因此始终
+ * 完整、清晰、不发灰。
  */
 fun couiMaterialBackdropProvider(backdrop: Backdrop?): MaterialBackdropProvider? {
     if (backdrop == null) return null

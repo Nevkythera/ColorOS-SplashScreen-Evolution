@@ -17,4 +17,21 @@
         -->
         <item name="android:windowSoftInputMode">adjustNothing</item>
     </style>
+
+    <!--
+      系统 SplashScreen 主题（挂到 .MainActivity，与 ONextBox 同构，确保系统能从
+      目标 Activity 主题读到 animated icon；.LauncherAlias 不覆盖 theme 继承本主题）：
+      · 四叶草旋转 360° + 缩小淡入、CSE 字轻微浮起 + 淡入，共 500ms；
+      · 图标圆底色与 CSE knockout 字样同为 @color/ic_launcher_background，
+        随 v31 / night-v31 系统莫奈取色同步切换；
+      · 基础 Theme.CSE 不含 splash 属性，备用图标别名显式覆盖 Theme.CSE 回落原生 splash。
+    -->
+    <style name="Theme.CSE.Splash" parent="Theme.CSE">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">500</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
 </resources>

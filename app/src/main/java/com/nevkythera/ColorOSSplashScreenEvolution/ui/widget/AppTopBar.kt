@@ -54,7 +54,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -734,7 +733,7 @@ private fun SlidingTitleBar(
                 }
             }
 
-            // ── 展开行：纯占位，高度随 heightOffset 收缩，同时反推 heightOffsetLimit ──
+            // ── 展开行：纯占位，高度随 heightOffset 收缩，同时固定 heightOffsetLimit ──
             Spacer(
                 modifier = Modifier
                     .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))
@@ -745,16 +744,20 @@ private fun SlidingTitleBar(
                         val h = (fullH + off).toInt().coerceAtLeast(0)
                         val placeable =
                             measurable.measure(Constraints.fixed(constraints.maxWidth, fullH))
+                        // heightOffsetLimit 必须恒等于 -(展开高 - 折叠高)，与滚动位置无关。
+                        // 旧实现把它放在链最内侧的 onSizeChanged 里写 -(size.height - heightOffset)：
+                        // onSizeChanged 看到的是 Constraints.fixed(maxWidth, fullH) 下的固定 fullH，
+                        // 并非外层 layout 返回的收缩高度 h，于是 limit 随当前 heightOffset 漂移
+                        // （滚到 -44px 就变成 -(88+44)=-132px），collapsedFraction 与所有 dp 阈值
+                        // 判断全错；且每次打开界面 / chrome 投影迁移触发 onSizeChanged 时都会用
+                        // 当时的 heightOffset 重新写 limit，表现为「顶栏状态被强制刷新」。
+                        // measure 阶段直接写常量（heightOffsetLimit 是普通字段，非 Compose State），
+                        // 与 COUI 分支同口径，不依赖尺寸变化回调。
+                        val limit = -fullH.toFloat()
+                        if (behavior.state.heightOffsetLimit != limit) {
+                            behavior.state.heightOffsetLimit = limit
+                        }
                         layout(constraints.maxWidth, h) { placeable.place(0, 0) }
-                    }
-                    .height(expandedHeight - collapsedHeight)
-                    .onSizeChanged { size ->
-                        // 与框架 adjustHeightOffsetLimit 一致：
-                        //   heightOffsetLimit = -(实测高度 - 当前 heightOffset)
-                        // 这里 size.height 是已收缩的高度，那个 +heightOffset 正好抵消，
-                        // 所以 limit 恒等于 -fullH，与滚动位置无关。
-                        behavior.state.heightOffsetLimit =
-                            -(size.height.toFloat() - behavior.state.heightOffset)
                     }
             )
         }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CSE 字样 group 变换：在居中基准 128 之上从 156 轻微浮起到 128（28 单位），500ms；
+     淡入由 path 级 fillAlpha 负责。 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:propertyName="translateY"
+        android:valueFrom="156"
+        android:valueTo="128"
+        android:valueType="floatType"
+        android:duration="500"
+        android:interpolator="@interpolator/splash_enter" />
+</set>

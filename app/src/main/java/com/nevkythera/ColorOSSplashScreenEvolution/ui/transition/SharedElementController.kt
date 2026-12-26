@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -41,6 +42,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    geometry slot is preserved. The visual is carried by a root-level floating leash that is a
  *    sibling of the scroll container, so its scale/translation is never clipped by the list.
  */
+/**
+ * 主题无关的 Home 顶栏滚动桥：把「页面顶栏真实使用的 nestedScroll 连接」与「绘制阶段读取的
+ * 当前折叠偏移量」一起交给关闭 hit layer，COUI 与 M3E 共用同一套转场驱动。
+ */
+internal data class HomeAppBarScrollBridge(
+    val connection: NestedScrollConnection,
+    val drawOffset: () -> Float,
+)
+
 @Stable
 class SharedElementController {
     /** Master switch from Settings. */
@@ -202,10 +212,12 @@ class SharedElementController {
 
     /**
      * Current visible Home tab's DRAWN top app bar offset (negative when collapsed), or 0.
-     * displayedHeightOffset includes COUI's critically-damped follow spring — the exact value the
-     * top bar's measured height (and hence the list content origin / card) actually follows.
+     * 由当前主题注册的真实绘制偏移量读取器提供：
+     *  · COUI：`couiBarState.displayedHeightOffset`（含临界阻尼跟随弹簧，栏体与卡片实际跟随的值）；
+     *  · M3E ：`m3eBarState.heightOffset`（LargeTitlePage 的 barOffset() 口径，无弹簧）。
+     * 这样两个主题在关闭 hit layer 驱动顶栏折叠时，替身卡片的 appBarDelta 都能补偿到位。
      */
-    private fun currentAppBarOffset(): Float = homeAppBarStates[activeHomeTab]?.displayedHeightOffset ?: 0f
+    private fun currentAppBarOffset(): Float = homeAppBarScrolls[activeHomeTab]?.drawOffset?.invoke() ?: 0f
 
     /** Drop the closing anchor so the next closing frame re-locks from the then-current state. */
     private fun invalidateCloseAnchor() {
@@ -1299,10 +1311,15 @@ class SharedElementController {
     private val homeScrollStates = mutableMapOf<String, ScrollableState>()
     // ONextBox MainPageScrollState: the closing hit layer is a SIBLING overlay of the page, so its
     // scroll events cannot reach the page's own nestedScroll chain. To make the top bar collapse /
-    // expand in sync during a close, each Home tab registers its REAL TopAppBarState here and the
-    // hit layer drives it via a COUIScrollBehavior(state=...).nestedScrollConnection — exactly
-    // ONextBox's FeatureLaunchQueueHitLayer(topAppBarState = featurePageScroll.appBar).
-    private val homeAppBarStates = mutableMapOf<String, io.github.suqi8.coui.kmp.basic.TopAppBarState>()
+    // expand in sync during a close, each Home tab registers its REAL top-bar nestedScrollConnection
+    // plus its drawn offset reader here. COUI and M3E use different state classes, so the bridge is
+    // theme-agnostic: both registers drive the exact same connection the page's own scroll container
+    // uses (COUI COUIScrollBehavior / M3E exitUntilCollapsedScrollBehavior), keeping the chrome
+    // projection, the real top bar and the returning plate in lockstep.
+    private val homeAppBarScrolls = mutableMapOf<String, HomeAppBarScrollBridge>()
+
+    /** 关闭 hit layer 滑动时同步上报给悬浮底栏自动隐藏状态（由 MainActivity 绑定）。 */
+    var onHomeScrollDelta: (Float) -> Unit = {}
     // Keep the ORIGINAL LazyListState (not the ScrollableState wrapper) so a tapped card's TRUE
     // window rect can be read from layoutInfo.visibleItemsInfo. boundsInWindow() reports a clamped
     // top (0) for an item scrolled out above the viewport; LazyListItemInfo.offset is the real,
@@ -1442,18 +1459,23 @@ class SharedElementController {
     fun currentHomeScrollState(): ScrollableState? = homeScrollStates[activeHomeTab]
 
     /**
-     * ONextBox MainPageScrollState.appBar: the visible Home tab's REAL TopAppBarState. The closing
-     * hit layer is a sibling overlay, so its scroll must explicitly drive this state through a
-     * nestedScroll connection — otherwise the top bar stays frozen (cannot expand/collapse) while
-     * the window retreats. Registered by [rememberHomeAppBarSink] on each Home tab.
+     * ONextBox MainPageScrollState.appBar: the visible Home tab's REAL top-bar nestedScroll
+     * connection and drawn offset reader. The closing hit layer is a sibling overlay, so its scroll
+     * must explicitly drive this connection — otherwise the top bar stays frozen (cannot
+     * expand/collapse) while the window retreats. Registered by LargeTitlePage on each Home tab.
      */
-    fun registerHomeAppBar(key: String, state: io.github.suqi8.coui.kmp.basic.TopAppBarState): () -> Unit {
-        homeAppBarStates[key] = state
-        return { homeAppBarStates.remove(key, state) }
+    fun registerHomeAppBar(
+        key: String,
+        connection: NestedScrollConnection,
+        drawOffset: () -> Float,
+    ): () -> Unit {
+        val bridge = HomeAppBarScrollBridge(connection, drawOffset)
+        homeAppBarScrolls[key] = bridge
+        return { homeAppBarScrolls.remove(key, bridge) }
     }
 
-    /** The visible Home tab's top app bar state, driven by the closing hit layer's nestedScroll. */
-    fun currentHomeAppBar(): io.github.suqi8.coui.kmp.basic.TopAppBarState? = homeAppBarStates[activeHomeTab]
+    /** The visible Home tab's top-bar nestedScroll connection, driven by the closing hit layer. */
+    fun currentHomeAppBarConnection(): NestedScrollConnection? = homeAppBarScrolls[activeHomeTab]?.connection
 
     /**
      * Lock the Home horizontal pager ONLY during a system predictive-back gesture (the finger is

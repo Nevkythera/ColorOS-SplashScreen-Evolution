@@ -19,12 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,7 +39,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -523,11 +524,25 @@ internal fun SharedElementWindowLayer(
             // Drive the same TopAppBarState explicitly via a COUIScrollBehavior connection — otherwise
             // the top bar stays frozen (its expand/collapse state cannot be adjusted) while the window
             // retreats. Outgoing windows do not scroll, so only the foreground needs this.
-            val homeAppBarState = if (!isOutgoing) controller.currentHomeAppBar() else null
-            // COUIScrollBehavior is itself @Composable and remembers its connection; call directly.
-            val appBarScrollBehavior = if (homeAppBarState != null) {
-                COUIScrollBehavior(state = homeAppBarState)
-            } else null
+            // 直接驱动页面顶栏真实使用的 nestedScrollConnection（COUI / M3E 各自注册），
+            // 不再硬编码 COUIScrollBehavior —— 否则 M3E 下驱动的是页面根本不读的 COUI state。
+            val homeAppBarConnection = if (!isOutgoing) controller.currentHomeAppBarConnection() else null
+            // 底栏自动隐藏：hit layer 是兄弟覆盖层，滚动增量不会经过页面自己的
+            // navBarObserveConnection，这里按相同的 UserInput consumed.y 口径补报。
+            val navBarScrollConnection = remember(controller) {
+                object : NestedScrollConnection {
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+                            controller.onHomeScrollDelta(consumed.y)
+                        }
+                        return Offset.Zero
+                    }
+                }
+            }
             // ONextBox FeatureLaunchQueueHitLayer (FeatureWindowMotion.kt:619-687), verbatim:
             // a full-screen stable hit layer with ONE native `scrollable` driving the same real
             // Home list state (reverseDirection = true) plus a per-card `detectTapGestures`. Touch
@@ -545,10 +560,11 @@ internal fun SharedElementWindowLayer(
                     // page reads — the bar keeps collapsing/expanding during the retreat, instead of
                     // freezing. Must precede `scrollable` so it receives the consumed delta.
                     .then(
-                        if (appBarScrollBehavior != null) {
-                            Modifier.nestedScroll(appBarScrollBehavior.nestedScrollConnection)
+                        if (homeAppBarConnection != null) {
+                            Modifier.nestedScroll(homeAppBarConnection)
                         } else Modifier
                     )
+                    .then(Modifier.nestedScroll(navBarScrollConnection))
                     .then(
                         if (homeScrollState != null) {
                             Modifier.scrollable(
@@ -605,11 +621,9 @@ internal fun SharedElementWindowLayer(
  * Applies the C17 "source scene" treatment to whatever sits behind the leash: scale 1 -> 0.9 and
  * fade-out. Mirrors ONextBox's C17StableBaseSceneLayer geometry/alpha tracks.
  *
- * ONextBox C17StableBaseSceneLayer (FeatureWindowMotion.kt:356-383): scale + alpha on a
- * graphicsLayer, THEN a real Compose `Modifier.blur` on the same base scene, attached only while
- * progress > 0. The blur also follows the chrome layer (nav/top bar) so the whole workspace sinks
- * together. The old window-level `setBackgroundBlurRadius` approach never touched this tree and
- * forced the window transparent (exposing wallpaper/black); it was removed in favour of this.
+ * scale 1→[SOURCE_SCALE] + alpha 1→0 + blur 0→[SOURCE_BLUR_DP] 的几何/淡出/模糊；
+ * 模糊挂在叶子层确保生效，chrome 层施加同款模糊，scrim 由 MainActivity 根背景 workspace
+ * 统一盖在全部背景之上，前景 Task leash 窗口不受影响。
  */
 @Composable
 internal fun SharedElementSourceTransform(
@@ -621,13 +635,6 @@ internal fun SharedElementSourceTransform(
     sinkRoute: com.Nevkythera.ColorOSSplashScreenEvolution.ui.navigation.Route? = null,
     content: @Composable () -> Unit,
 ) {
-    // ONextBox FeatureWindowMotion.c17LauncherSourceTransform, verbatim: scale + alpha on a
-    // graphicsLayer, THEN a real Compose Modifier.blur on the same base scene. This is the one and
-    // only depth blur — it blurs the shrinking workspace itself (C17 "app fades to a blurred card"
-    // while the correctly-tinted root shows through the margins). The previous window-level
-    // setBackgroundBlurRadius approach never touched this tree and forced the window transparent,
-    // exposing wallpaper/black instead. blur is only attached when progress > 0 so an idle base
-    // scene never pays for an offscreen blur layer.
     val progressFor: (Int) -> Float = { which ->
         if (sinkRoute != null) {
             when (which) {
@@ -643,19 +650,28 @@ internal fun SharedElementSourceTransform(
             }
         }
     }
+    // 模糊放在最外层（不随 scale 缩小）并向四周溢出 2*radius（blurWithOverflow）：
+    // 普通 Modifier.blur 的离屏 buffer 被裁在 Activity 内容矩形内，边缘一圈糊不到
+    // overlay；溢出 buffer + Unbounded 边缘让模糊核采样到 Activity 边界之外的像素，
+    // 整块 overlay 连续被糊，前景 leash 窗口仍画在本层之外保持清晰。
     val blurProgress = if (active) progressFor(2).coerceIn(0f, 1f) else 0f
     val transformed = if (active) {
-        var m = Modifier.graphicsLayer {
-            val scale = lerp(1f, SOURCE_SCALE, progressFor(0).coerceIn(0f, 1f))
-            scaleX = scale
-            scaleY = scale
-            alpha = 1f - progressFor(1).coerceIn(0f, 1f)
-            transformOrigin = TransformOrigin.Center
-            // ONextBox C17StableBaseSceneLayer: scale + alpha ONLY — no translationY. The headless
-            // overscroll spring and this background rubber-band were removed to match ONextBox,
-            // which has no overscroll at all. Scrolling past an edge simply stops.
+        var m: Modifier = Modifier
+        if (blurProgress > 0f) {
+            m = m.blurWithOverflow((SOURCE_BLUR_DP * blurProgress).dp)
         }
-        if (blurProgress > 0f) m = m.blur((SOURCE_BLUR_DP * blurProgress).dp)
+        m = m
+            .graphicsLayer {
+                alpha = 1f - progressFor(1).coerceIn(0f, 1f)
+                // ModulateAlpha 只在着色阶段乘 alpha，不建离屏合成层，避免把 COUI 材质压平。
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            .graphicsLayer {
+                val scale = lerp(1f, SOURCE_SCALE, progressFor(0).coerceIn(0f, 1f))
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin.Center
+            }
         m
     } else Modifier
     // 被本 transform 包裹的 base scene（Home / 被覆盖的详情页）里的卡片会被 scale 到 0.9，

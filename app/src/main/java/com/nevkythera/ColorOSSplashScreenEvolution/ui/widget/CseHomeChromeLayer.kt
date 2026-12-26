@@ -82,13 +82,11 @@ internal fun BoxScope.CseHomeChromeLayer(
     }
 
     // 关键：两个主题的底栏（COUI CouiFloatingNavBar / M3E NavigationBar+hazeEffect）都自带
-    // 离屏 RenderEffect 材质（couiViewBlur / hazeEffect）。此前只靠 graphicsLayer.alpha=0 隐藏，
-    // 而上层的 C17StableChromeSceneLayer 在 leash 期间对整层 chrome 施加 Modifier.blur —— 离屏层
-    // 重建会把本应 alpha=0 的底栏材质重新合成出来，即「背景下沉模糊把已隐藏的 navbar 显示并模糊」。
-    // 只收紧 blur 的 visibility 条件不够（360ms 滑出 tween 期间 visibility 仍 >0，blur 仍挂）。
-    // 正解：Home 不再是前台（routeVisibility<=0，二级/三级页）时把底栏**整个从组合树卸载**，
-    // 而非仅置 alpha=0。这样无论上层整层 blur 还是材质自身的离屏层都无从复活底栏；
-    // visibility>0 时照常挂载（首页→二级 leash 期间仍随工作区一起被糊，符合预期）。
+    // 离屏 RenderEffect 材质（couiViewBlur / hazeEffect）。Home 不再是前台
+    // （routeVisibility<=0，二级/三级页）时把底栏**整个从组合树卸载**，而非仅置 alpha=0：
+    // 节点不在树里，材质自身的离屏层就无从复活已隐藏的 navbar。
+    // visibility>0 时照常挂载；下沉模糊由 chrome 叶子层自己的 blurWithOverflow（先录后糊）
+    // 施加，压暗由根背景 workspace 的统一 sinkScrim 覆盖，COUI 采样端保持原生材质规格。
     if (routeVisibility > 0f) {
         if (LocalAppUiStyle.current == AppUiStyle.COUI) {
             CompositionLocalProvider(

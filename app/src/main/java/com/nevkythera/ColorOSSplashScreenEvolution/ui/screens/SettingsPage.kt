@@ -181,7 +181,7 @@ fun SettingsPage(
                         }
                     )
                 }
-                // 备用桌面图标（MD3 四叶草 + 中心 CSE）。
+                // 备用桌面图标（人物像素画 + CSE；与默认四叶草图标已对调）。
                 // 真正的桌面切换走 LauncherIconController.setBackupIcon（两个
                 // 互斥 activity-alias 的启用态）；此处仅持久化 UI 态供回显。
                 entry("use_backup_icon") {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CSE 默认图标启动动画（系统 SplashScreen animated icon）：
+    · splash_clover：旋转 360° + 缩小淡入；
+    · splash_cse：轻微浮起 + 淡入。
+  仅通过 Theme.CSE.Splash 挂到 .LauncherAlias，备用图标不引用，回落原生 splash。
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_splash_base">
+    <target
+        android:name="splash_clover"
+        android:animation="@animator/splash_clover_enter" />
+    <target
+        android:name="splash_clover_path"
+        android:animation="@animator/splash_clover_fade" />
+    <target
+        android:name="splash_cse"
+        android:animation="@animator/splash_cse_enter" />
+    <target
+        android:name="splash_cse_path"
+        android:animation="@animator/splash_cse_fade" />
+</animated-vector>

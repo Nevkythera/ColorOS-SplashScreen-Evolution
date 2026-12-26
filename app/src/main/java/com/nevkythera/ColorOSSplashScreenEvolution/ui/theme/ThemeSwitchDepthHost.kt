@@ -16,11 +16,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.transition.blurWithOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeDepthTransition
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -63,6 +64,13 @@ private const val DEPTH_SCRIM_MAX_ALPHA = 1.0f
 @Composable
 fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    // 窗口容器尺寸：作为缩放平移补偿的唯一尺寸来源。绝不能用 content() 内部缩放层的
+    // GraphicsLayerScope.size —— 共享转场开启时，content() 里有常驻离屏层（chrome 的
+    // ModulateAlpha graphicsLayer、leash 窗口层），它们会改变缩放层首帧的绘制边界；
+    // 首帧 consumeEnter() 命中、progress 从 0 起播时读到的是被污染的 size（0 或偏移值），
+    // 平移补偿就失效，内容以 (0,0) 为轴贴着左上角缩小。关闭共享转场时没有这些层，
+    // size 正常 —— 正是用户观测到的「开关共享转场决定锚点是否正常」。窗口尺寸不受子树影响。
+    val windowSize = LocalWindowInfo.current.containerSize
     val scope = rememberCoroutineScope()
 
     // 必须在创建 Animatable 前消费：recreate 后的首帧就要处于景深状态，避免闪一下正常画面。
@@ -127,15 +135,14 @@ fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
             // 缩放锚点必须落在屏幕正中。这里以 TopStart(0,0) 为轴缩放 s，内容从 (0,0)
             // 缩到 (0,0)-(s·W,s·H)，再整体平移 ((1-s)·W/2, (1-s)·H/2) 即精确居中。
             //
-            // 关键：W/H 必须取 [GraphicsLayerScope.size] —— 这是绘制阶段该层的真实像素尺寸，
-            // 与 scale 在同一帧、同一坐标系里读出，天然一致。绝不能用 BoxWithConstraints 的
-            // maxWidth/maxHeight：主题切换会 recreate 整个 Activity，新 Activity 首帧
-            // consumeEnter() 命中、progress 从 0 起播时 BoxWithConstraints 的尺寸可能尚未
-            // 完成测量（为 0 或旧值），捕获到的 widthPx=0 会让 translation 补偿失效，
-            // 内容就以 (0,0) 为轴贴着左上角缩小 —— 即用户所见的「缩放锚点靠左上角」回归。
-            // size 在绘制时由 RenderNode 提供，规避了这一捕获时序问题。
+            // 关键：W/H 必须取 [windowSize]（LocalWindowInfo.containerSize，窗口级尺寸），
+            // 绝不能取本层 DrawScope/GraphicsLayerScope.size —— 后者是「本层实际绘制边界」，
+            // 共享转场开启时 content() 内的常驻离屏层（chrome ModulateAlpha、leash 窗口层）
+            // 会把这个边界撑大或偏移，首帧读到的 size 就不再是干净的屏幕尺寸，补偿量随之错误，
+            // 内容以 (0,0) 为轴贴左上缩小。关闭共享转场时没有这些层，size 恰好正确 —— 这正是
+            // 「开关共享转场决定锚点是否正常」的根因。窗口尺寸不受子树绘制边界影响，两个主题一致。
             //
-            // 模糊单独用 Modifier.blur（Compose 原生），不参与几何变换。
+            // 模糊单独用 blurWithOverflow（Compose 原生 blur + 全屏边界溢出 buffer），不参与几何变换。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -143,9 +150,9 @@ fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(0f, 0f)
-                        // size 是绘制帧该层的真实像素尺寸；用它算居中补偿，天然与 scale 同帧同坐标系。
-                        translationX = (1f - scale) * size.width / 2f
-                        translationY = (1f - scale) * size.height / 2f
+                        // 窗口级尺寸算居中补偿，不受 content() 内共享转场离屏层污染。
+                        translationX = (1f - scale) * windowSize.width / 2f
+                        translationY = (1f - scale) * windowSize.height / 2f
                     }
             ) {
                 Box(
@@ -153,7 +160,7 @@ fun ThemeSwitchDepthHost(content: @Composable () -> Unit) {
                         .fillMaxSize()
                         .then(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx >= 0.5f) {
-                                Modifier.blur(blurPx.dp)
+                                Modifier.blurWithOverflow(blurPx.dp)
                             } else Modifier,
                         )
                 ) {

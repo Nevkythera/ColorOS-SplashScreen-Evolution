@@ -1170,6 +1170,8 @@ private fun AboutPage(
         if (showDonate) {
             DonateDialog(onDismiss = { showDonate = false })
         }
+    }
+}
 
 /**
  * 关于页底部的可切换致谢插画。

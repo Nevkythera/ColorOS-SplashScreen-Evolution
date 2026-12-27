@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.Nevkythera.ColorOSSplashScreenEvolution.R
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.ConfigStore
 import com.Nevkythera.ColorOSSplashScreenEvolution.data.CseConfig
+import com.Nevkythera.ColorOSSplashScreenEvolution.data.XposedRepo
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.dialog.BaseDialog
+import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.AppLocale
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common.ConfigBackup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.onboarding.OnboardingPreferences
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.page.BasePanelPage
@@ -32,6 +34,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SplicedColumnGroup
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.SwitchWidget
 import com.Nevkythera.ColorOSSplashScreenEvolution.ui.widget.entry
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestartPromptState
+import com.Nevkythera.ColorOSSplashScreenEvolution.util.AppRestarter
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LauncherIconController
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
 import com.Nevkythera.ColorOSSplashScreenEvolution.util.ThemeSwitcher
@@ -262,15 +265,24 @@ fun SettingsPage(
                         title = stringResource(R.string.debug_reset_wizard_title),
                         description = stringResource(R.string.debug_reset_wizard_desc),
                         onClick = {
-                            // 同时清掉引导草稿（draft_step / 协议勾选 / completed），
-                            // 否则下次进入引导页会读到最后停留的页而不是第一页。
+                            // 清引导草稿，以及「重入引导页」残留的语言 / 外观选择 / 完成标记，
+                            // 然后冷重启：新进程里 wizardDone、destinationPrepared 与 AppTheme
+                            // 都从干净状态开始，不与底层主界面叠加重建。
+                            // 用 XposedRepo 直接落盘（syncRemote=false），避免写偏好时在
+                            // 即将退出的进程里触发主题重组。
+                            val repo = XposedRepo.getInstance(context)
                             OnboardingPreferences.reset(context)
-                            store.setSetupWizardDone(false)
+                            AppLocale.setSelectedLanguageTag(context, AppLocale.LANGUAGE_SYSTEM)
+                            LocaleManager.persist(context, LocaleManager.FOLLOW_SYSTEM)
+                            repo.setInt(CseConfig.KEY_UI_THEME, CseConfig.UI_THEME_M3E, syncRemote = false)
+                            repo.setBoolean(CseConfig.KEY_COUI_MONET, false, syncRemote = false)
+                            repo.setBoolean(CseConfig.KEY_SETUP_WIZARD_DONE, false, syncRemote = false)
                             Toast.makeText(
                                 context,
                                 R.string.debug_reset_wizard_done,
                                 Toast.LENGTH_SHORT,
                             ).show()
+                            AppRestarter.restartApp(context)
                         }
                     )
                 }

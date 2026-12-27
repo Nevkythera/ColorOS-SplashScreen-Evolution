@@ -1002,10 +1002,15 @@ private fun AboutPage(
             entries = buildList {
                 entry("module_author") {
                     OptionWidget(
-                        iconRes = R.drawable.ic_avatar_tiger,
+                        iconRes = R.drawable.ic_avatar_author,
                         title = stringResource(R.string.module_author),
                         description = AUTHOR_NAME,
+                        // 作者头像是彩色位图，染色会压成单色剪影；圆角矩形裁形，
+                        // 叠加对齐使文案仍与其他卡片严格左对齐（复刻 Nevis 关于页写法）。
                         tintIcon = false,
+                        iconSize = 40.dp,
+                        iconCornerRadius = 12.dp,
+                        iconOverlayAligned = true,
                         onClick = { showAuthorDialog = true }
                     )
                 }

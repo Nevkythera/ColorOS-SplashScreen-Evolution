@@ -349,7 +349,7 @@ fun OnboardingScreen(
     onAppThemeModeChange: (AppThemeMode) -> Unit,
     themeColorPreset: Int,
     onThemeColorPresetChange: (Int) -> Unit,
-    onDestinationPreparationRequested: () -> Unit,
+    onDestinationPreparationRequested: (Boolean) -> Unit,
     onActivationCommitted: (rootGranted: Boolean) -> Unit,
     onExitFinished: () -> Unit,
 ) {
@@ -518,8 +518,12 @@ fun OnboardingScreen(
     LaunchedEffect(context, step) {
         if (step == DraftStep.Lsposed && requireCurrentAgreements()) refreshLsp()
         if (step == DraftStep.Complete && requireCurrentAgreements()) {
-            onDestinationPreparationRequested()
+            onDestinationPreparationRequested(true)
             refreshLsp()
+        } else {
+            // 离开完成页（例如重入引导页后回退到「界面与主题」改设置）时撤回底层主界面，
+            // 避免 destinationPrepared 不可逆造成引导页与已 prepared 的主界面叠加。
+            onDestinationPreparationRequested(false)
         }
     }
     DisposableEffect(lifecycleOwner, step) {
@@ -739,7 +743,7 @@ fun OnboardingScreen(
                                     !lspRefreshFailed && lspSnapshot.status != LspStatus.CHECKING &&
                                     lspSnapshot.canContinue && requireCurrentAgreements()) {
                                     // Prepare the destination underneath the completion animation.
-                                    onDestinationPreparationRequested()
+                                    onDestinationPreparationRequested(true)
                                     isExiting = true
                                     stateErrorMessage = null
                                     scope.launch {

@@ -22,7 +22,7 @@ import com.Nevkythera.ColorOSSplashScreenEvolution.util.LocaleManager
  */
 @Composable
 fun CseStartupGuide(
-    onDestinationPreparationRequested: () -> Unit,
+    onDestinationPreparationRequested: (Boolean) -> Unit,
     onAppearanceApplied: (AppUiStyle, AppThemeMode) -> Unit,
     onFinished: () -> Unit,
     onExitApp: () -> Unit,

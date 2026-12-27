@@ -127,35 +127,39 @@ class MainActivity : ComponentActivity() {
 
             Box(modifier = Modifier.fillMaxSize()) {
                 if (wizardDone || destinationPrepared) {
-                    key(appearanceRevision) {
-                        AppTheme(darkTheme = appDarkTheme ?: isSystemInDarkTheme()) {
-                            ThemeSwitchDepthHost {
-                                CseNavHost()
-                            }
-                            // 配置导入 / 清除要求重启应用：设置页操作时已在主页，立即弹；
-                            // 引导页导入时 wizardDone 仍为 false，等引导流程走完进入主页后再弹。
-                            // 必须放在 AppTheme 内：COUI 的 BaseDialog 依赖其 overlay 宿主。
-                            if (wizardDone && restartPending) {
-                                BaseDialog(
-                                    title = stringResource(R.string.restart_app_dialog_title),
-                                    iconRes = R.drawable.ic_restart_device,
-                                    description = stringResource(R.string.restart_app_dialog_desc),
-                                    showDismiss = false,
-                                    onDismissRequest = {
-                                        AppRestarter.restartApp(this@MainActivity)
-                                    },
-                                    onConfirmation = {
-                                        AppRestarter.restartApp(this@MainActivity)
-                                    },
-                                ) { }
-                            }
+                    // 读取 appearanceRevision 只为触发一次轻量重组：AppTheme 每次组合都会
+                    // 重新读 ConfigStore，因此引导页改主题仍即时生效。这里不用 key(...) 把
+                    // 整个 AppTheme + ThemeSwitchDepthHost + CseNavHost 子树销毁重建 ——
+                    // 重入引导页回退改主题时，这种全量重建会与底层 COUI overlay / 景深宿主
+                    // 状态交叉，是设置完主题后闪退的诱因。
+                    appearanceRevision
+                    AppTheme(darkTheme = appDarkTheme ?: isSystemInDarkTheme()) {
+                        ThemeSwitchDepthHost {
+                            CseNavHost()
+                        }
+                        // 配置导入 / 清除要求重启应用：设置页操作时已在主页，立即弹；
+                        // 引导页导入时 wizardDone 仍为 false，等引导流程走完进入主页后再弹。
+                        // 必须放在 AppTheme 内：COUI 的 BaseDialog 依赖其 overlay 宿主。
+                        if (wizardDone && restartPending) {
+                            BaseDialog(
+                                title = stringResource(R.string.restart_app_dialog_title),
+                                iconRes = R.drawable.ic_restart_device,
+                                description = stringResource(R.string.restart_app_dialog_desc),
+                                showDismiss = false,
+                                onDismissRequest = {
+                                    AppRestarter.restartApp(this@MainActivity)
+                                },
+                                onConfirmation = {
+                                    AppRestarter.restartApp(this@MainActivity)
+                                },
+                            ) { }
                         }
                     }
                 }
 
                 if (!wizardDone) {
                     CseStartupGuide(
-                        onDestinationPreparationRequested = { destinationPrepared = true },
+                        onDestinationPreparationRequested = { destinationPrepared = it },
                         onAppearanceApplied = { _: AppUiStyle, mode: AppThemeMode ->
                             appDarkTheme = when (mode) {
                                 AppThemeMode.Light -> false

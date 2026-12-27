@@ -1,6 +1,7 @@
 package com.Nevkythera.ColorOSSplashScreenEvolution.ui.guide.ui.common
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.LocaleList
@@ -82,7 +83,15 @@ object AppLocale {
 
         val configuration = Configuration(context.resources.configuration)
         configuration.setLocales(LocaleList(locale))
-        return context.createConfigurationContext(configuration)
+        val localized = context.createConfigurationContext(configuration)
+        // createConfigurationContext 返回独立 ContextImpl，其 base 链不指向 Activity。
+        // 直接作为 LocalContext 注入时，依赖从 Context 解析 Activity / Window 的 COUI
+        // 宿主组件会拿不到 Activity（重入引导页且上次选过具体语言时必现）。
+        // 包一层 ContextWrapper 并把 getBaseContext 指回原 Context，既保留本地化
+        // Resources，又让 ContextCompat.findActivity() 沿 base 链找到 Activity。
+        return object : ContextWrapper(localized) {
+            override fun getBaseContext(): Context = context
+        }
     }
 
     private val supportedLanguageTags = languages.mapTo(mutableSetOf(LANGUAGE_SYSTEM)) { it.tag }

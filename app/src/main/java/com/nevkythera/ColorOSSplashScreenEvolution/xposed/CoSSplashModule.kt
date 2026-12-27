@@ -69,12 +69,19 @@ class CoSSplashModule : XposedModule() {
 
     private companion object {
         const val TAG = "CSE"
+        /**
+         * 本模块自身包名：其 SplashScreen 矢量图形与外框统一放大两倍（216dp 画布），
+         * 必须把图标容器 mFinalIconSize 同步翻倍，否则系统按 560 渲染会把放大后的
+         * 图形裁掉一半。注意本机实际 mFinalIconSize 可能已被 C17 branch2 放大成 672，
+         * 要以 672 而不是 560 为基准翻倍。
+         */
+        const val CSE_OWN_PACKAGE = "com.Nevkythera.ColorOSSplashScreenEvolution"
 
         /**
          * 构建指纹。日志里必须能区分到底加载的是哪个构建——
          * 每次递增 versionCode 时同步改这里。
          */
-        const val BUILD_CODE = 555
+        const val BUILD_CODE = 558
 
         /**
          * 解锁淡出时序。密码盘先 requestUnlockFade（260ms 纯 alpha 淡出），
@@ -820,10 +827,6 @@ class CoSSplashModule : XposedModule() {
         /** 设置 App → SystemUI 的 M3E 配置变更广播（与 XposedRepo 侧一致）。 */
         const val ACTION_M3E_CONFIG_CHANGED = "com.nevkythera.cse.action.M3E_CONFIG_CHANGED"
 
-        /** 设置 App → SystemUI 的重启菜单系统栏 scrim 同步广播。 */
-        const val ACTION_OVERLAY_SCRIM = "com.nevkythera.cse.action.OVERLAY_SCRIM"
-        const val EXTRA_OVERLAY_SCRIM_ALPHA = "alpha"
-
         const val KEY_FORCE_NATIVE = "force_native"
 
         // ---- 作用域（与 App 侧 ConfigStore 逐字同步）----
@@ -841,12 +844,22 @@ class CoSSplashModule : XposedModule() {
         const val KEY_FORCE_SHOW_SPLASH_PACKAGES = "force_show_splash_packages"
         const val KEY_FORCE_SHOW_SPLASH_REDUCE = "force_show_splash_reduce"
 
-        // ---- 日志限速（见 cseLog）----
+        // ---- 日志限速 / 降噪（见 cseLog）----
         /** 每 [LOG_BUCKET_REFILL_MS] 窗口内允许写出的 INFO/DEBUG 条数。 */
         const val LOG_BUCKET_CAPACITY = 40
         const val LOG_BUCKET_REFILL_MS = 5000L
         /** 每被丢弃多少条补一条 log_throttled 提示。 */
         const val LOG_SUPPRESS_NOTICE_EVERY = 200L
+        /** 相同内容的 INFO/DEBUG 日志在此时长内只写一次。 */
+        const val LOG_DEDUP_WINDOW_MS = 1500L
+        /** WARN/ERROR 去重窗口更长；首次永远写出，仅折叠重复错误。 */
+        const val LOG_ERR_DEDUP_WINDOW_MS = 5000L
+        /** 单条日志最大长度，防止 DeviceProfile / 大对象 toString 撑爆日志。 */
+        const val LOG_MAX_MESSAGE_LEN = 360
+        /** 去重表容量上限，超过即清理过期项，避免长期运行内存增长。 */
+        const val LOG_DEDUP_MAX_KEYS = 256
+        /** 每被折叠多少条补一条 log_dedup 汇总提示。 */
+        const val LOG_DEDUP_NOTICE_EVERY = 100L
 
         // ---- 多窗口 / 同进程多任务下的身份隔离 ----
         //
@@ -1510,9 +1523,6 @@ class CoSSplashModule : XposedModule() {
      */
     private fun installM3eConfigHotReload(context: android.content.Context? = null): Boolean {
         installConfigCacheRefreshReceiver(context)
-        // 重启菜单的系统栏 scrim 通道：与 M3E 热重载共用宿主 Context 获取时机，
-        // 早期注册失败时由后续 PIN/图案 view attach 带真实 Context 补注册。
-        installOverlayScrimReceiver(context)
         if (m3eConfigHotReloadInstalled) return true
         refreshM3eSwitches()
         // 注册 RECEIVER_EXPORTED 广播必须用**宿主进程自己的 Context**。
@@ -1945,21 +1955,93 @@ class CoSSplashModule : XposedModule() {
      * 5~6 条，一旦写盘卡住，splash 的显示/移除就会被拖到几秒之后 —— 正好对应
      * “双小窗拉起第二个窗口时 SystemUI 卡死/闪退”。
      *
-     * 策略：INFO/DEBUG 走令牌桶（[LOG_BUCKET_CAPACITY] 条 / [LOG_BUCKET_REFILL_MS]），
-     * 超出的直接丢弃并每 [LOG_SUPPRESS_NOTICE_EVERY] 条补一条提示；
-     * WARN 及以上**永不限速**（错误信息一条都不能丢）。
+     * 降噪策略（按优先级顺序）：
+     *  1. 超长消息截断（[LOG_MAX_MESSAGE_LEN]），避免 DeviceProfile 等巨型 toString 刷屏；
+     *  2. 内容去重：相同日志在 [LOG_DEDUP_WINDOW_MS]（WARN/ERROR 为
+     *     [LOG_ERR_DEDUP_WINDOW_MS]）内只写首次，折叠重复并每
+     *     [LOG_DEDUP_NOTICE_EVERY] 条补一条汇总提示；WARN/ERROR 仅折叠重复，
+     *     不同错误首次均写出；
+     *  3. INFO/DEBUG 走令牌桶（[LOG_BUCKET_CAPACITY] 条 /
+     *     [LOG_BUCKET_REFILL_MS]），超出的直接丢弃并每
+     *     [LOG_SUPPRESS_NOTICE_EVERY] 条补一条提示；
+     *  4. WARN 及以上**不走令牌桶**（错误信息不会因配额耗尽被丢）。
+     *
+     * 框架写日志本身也可能抛（文件句柄 / IPC 异常）。这些调用发生在
+     * SystemUI 的启动窗口构建路径上，一旦把异常抛回去就是 SystemUI 崩溃，
+     * 所以日志这一层必须绝对不抛。
      */
     private fun cseLog(priority: Int, tag: String, message: String) {
-        if (priority < Log.WARN && (!DETAILED_LOG || !tryConsumeLogToken(priority))) return
-        // 框架写日志本身也可能抛（文件句柄 / IPC 异常）。这些调用发生在
-        // SystemUI 的启动窗口构建路径上，一旦把异常抛回去就是 SystemUI 崩溃，
-        // 所以日志这一层必须绝对不抛。
-        runCatching { log(priority, tag, message) }
+        if (priority < Log.WARN && !DETAILED_LOG) return
+        val short = truncateLogMessage(message)
+        val map = if (priority >= Log.WARN) logDedupWarn else logDedupInfo
+        val window = if (priority >= Log.WARN) LOG_ERR_DEDUP_WINDOW_MS else LOG_DEDUP_WINDOW_MS
+        val key = if (priority >= Log.WARN) normalizeErrorKey(short) else short
+        if (!tryConsumeLogDedup(map, key, window)) return
+        if (priority < Log.WARN && !tryConsumeLogToken(priority)) return
+        runCatching { log(priority, tag, short) }
     }
 
     private fun cseLog(priority: Int, tag: String, message: String, t: Throwable) {
-        if (priority < Log.WARN && (!DETAILED_LOG || !tryConsumeLogToken(priority))) return
-        runCatching { log(priority, tag, message, t) }
+        if (priority < Log.WARN && !DETAILED_LOG) return
+        val short = truncateLogMessage(message)
+        val map = if (priority >= Log.WARN) logDedupWarn else logDedupInfo
+        val window = if (priority >= Log.WARN) LOG_ERR_DEDUP_WINDOW_MS else LOG_DEDUP_WINDOW_MS
+        val key = short + "|" + normalizeErrorKey("${t.javaClass.name}: ${t.message.orEmpty()}")
+        if (!tryConsumeLogDedup(map, key, window)) return
+        if (priority < Log.WARN && !tryConsumeLogToken(priority)) return
+        runCatching { log(priority, tag, short, t) }
+    }
+
+    private fun truncateLogMessage(message: String): String =
+        if (message.length <= LOG_MAX_MESSAGE_LEN) message
+        else message.substring(0, LOG_MAX_MESSAGE_LEN) + "...<len=${message.length}>"
+
+    /** 把 Java 对象 identity hash 折叠掉，避免同一错误的重复实例刷屏。 */
+    private val logHashRegex = Regex("@[0-9a-fA-F]{3,}|0x[0-9a-fA-F]{4,}")
+    private fun normalizeErrorKey(message: String): String = logHashRegex.replace(message, "<hash>")
+
+    private val logDedupInfo = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val logDedupWarn = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val logDedupSuppressed = java.util.concurrent.atomic.AtomicLong(0L)
+    private val logDedupLock = Any()
+
+    private fun tryConsumeLogDedup(
+        map: java.util.concurrent.ConcurrentHashMap<String, Long>,
+        key: String,
+        windowMs: Long,
+    ): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val last = map[key]
+        if (last != null && now - last < windowMs) {
+            if (DETAILED_LOG &&
+                logDedupSuppressed.incrementAndGet() % LOG_DEDUP_NOTICE_EVERY == 0L
+            ) {
+                runCatching {
+                    log(Log.DEBUG, TAG, "event=log_dedup suppressed=${logDedupSuppressed.get()}")
+                }
+            }
+            return false
+        }
+        map[key] = now
+        if (map.size > LOG_DEDUP_MAX_KEYS) pruneLogDedup(map, now)
+        return true
+    }
+
+    private fun pruneLogDedup(
+        map: java.util.concurrent.ConcurrentHashMap<String, Long>,
+        now: Long,
+    ) {
+        synchronized(logDedupLock) {
+            if (map.size <= LOG_DEDUP_MAX_KEYS) return
+            val cutoff = now - LOG_ERR_DEDUP_WINDOW_MS * 4
+            map.entries.removeIf { it.value < cutoff }
+            // 仍有大量活跃 key（极端多包名并发）时，丢掉最早的一半，保证有界。
+            if (map.size > LOG_DEDUP_MAX_KEYS) {
+                map.entries.sortedBy { it.value }
+                    .take(map.size - LOG_DEDUP_MAX_KEYS / 2)
+                    .forEach { map.remove(it.key) }
+            }
+        }
     }
 
     /** 日志令牌桶（全局，不分 tag）。 */
@@ -2387,7 +2469,7 @@ class CoSSplashModule : XposedModule() {
                 )
             }
         } catch (t: Throwable) {
-            log(Log.WARN, TAG, "event=remote_config result=fail reason=exception", t)
+            cseLog(Log.WARN, TAG, "event=remote_config result=fail reason=exception", t)
         }
     }
 
@@ -2573,9 +2655,6 @@ class CoSSplashModule : XposedModule() {
         installStage("N_pin_m3e") { installPinM3EHooks(cl) }
         // 图案解锁 → M3E 点阵（接管 COUILockPatternView.onDraw 绘制）。
         installStage("N_pattern_m3e") { installPatternM3EHooks(cl) }
-        // 重启菜单的系统状态栏 / 导航栏 scrim 通道（SystemUI 侧）。
-        installStage("N_overlay_scrim") { installOverlayScrimHook(cl) }
-
         // K3/K4/K5：预测返回渲染还原（SystemUI 侧）。
         // 顺序即 LSPosed 拦截链顺序 —— 先安装者在外层先执行，K3 必须先于 K4。
         installPredictiveBackRenderHooks(cl)
@@ -2831,22 +2910,22 @@ class CoSSplashModule : XposedModule() {
                 ?.apply { isAccessible = true }
 
             if (fSuggest == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mSuggestType_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mSuggestType_not_found")
             }
             if (fOverlay == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mOverlayDrawable_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mOverlayDrawable_not_found")
             }
             if (fContext == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mContext_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mContext_not_found")
             }
             if (fThemeColor == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mThemeColor_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mThemeColor_not_found")
             }
             if (fForceBigIcon == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mForceBigIcon_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mForceBigIcon_not_found")
             }
             if (fSupportPreview == null) {
-                log(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mIsSupportSplashScreenPreview_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=partial code=CSE-FLD-001 id=builder_build reason=mIsSupportSplashScreenPreview_not_found")
             }
 
             // 抽屉类（this$0 的声明类）上的 getWindowAttrs(Context, attrs) 方法，供重新解析用。
@@ -2933,7 +3012,7 @@ class CoSSplashModule : XposedModule() {
                                 }
                             }
                         }.onFailure {
-                            log(Log.WARN, TAG, "event=hook_error id=builder_build decision=pkg_sync", it)
+                            cseLog(Log.WARN, TAG, "event=hook_error id=builder_build decision=pkg_sync", it)
                         }
 
                         // 总开关关闭 / 作用域外 → 不做任何"强制原生"动作，直接放行。
@@ -2954,7 +3033,7 @@ class CoSSplashModule : XposedModule() {
                                     cseLog(Log.INFO, TAG, "event=hook_hit id=builder_build field=mSuggestType original=$cur decision=force_native -> $TYPE_SPLASH_SCREEN")
                                     fSuggest.set(self, TYPE_SPLASH_SCREEN)
                                 }
-                            }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mSuggestType", it) }
+                            }.onFailure { cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mSuggestType", it) }
                         }
 
                         // --- mOverlayDrawable -> null ---
@@ -2965,51 +3044,11 @@ class CoSSplashModule : XposedModule() {
                                     cseLog(Log.INFO, TAG, "event=hook_hit id=builder_build field=mOverlayDrawable original=${cur.javaClass.simpleName} decision=clear -> null")
                                     fOverlay.set(self, null)
                                 }
-                            }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mOverlayDrawable", it) }
+                            }.onFailure { cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mOverlayDrawable", it) }
                         }
 
-                        // --- launcher 风格字段：只在「替换图标获取方式」开启时设置 ---
-                        //   mForceBigIcon=true + mIsSupportSplashScreenPreview=false 会满足
-                        //   ColorOS `needKeepStyleWithLauncherIcon` 的 `!preview && forceBigIcon`
-                        //   条件，让 getIconExt 走 getIconResource（应用自身 icon）而非 loadIcon，
-                        //   并把图标交给 launcher 风格（自适应形状接管）。这属于「替换图标获取
-                        //   方式」的职责，不能由「忽略动画」触发 —— 否则单独开「忽略动画」会把
-                        //   所有应用的图标来源与形状一起接管。
-                        //     · DISABLE_PREVIEW 单独开 → 只清动画图标 + 强制原生 splashscreen
-                        //       类型，系统走原生大图标遮罩 + 原生取图（loadIcon），不改形状；
-                        //     · REPLACE_ICON 开（独立开关，与忽略动画无关）→ 才置这两个字段，
-                        //       让系统配合走 launcher 图标风格。
-                        if (REPLACE_ICON && fForceBigIcon != null) {
-                            runCatching {
-                                val cur = fForceBigIcon.get(self)
-                                if (cur != true) {
-                                    fForceBigIcon.set(self, true)
-                                    cseLog(
-                                        Log.INFO, TAG,
-                                        "event=hook_hit id=builder_build field=mForceBigIcon " +
-                                            "original=$cur decision=force_big_icon -> true " +
-                                            "ignore_splash_anim=$DISABLE_PREVIEW " +
-                                            "replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
-                                    )
-                                }
-                            }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mForceBigIcon", it) }
-                        }
-
-                        // --- 预览支持：mIsSupportSplashScreenPreview -> false ---
-                        //     仅在 REPLACE_ICON 下与 mForceBigIcon 组合，触发 launcher 图标风格。
-                        //     「忽略动画」单独开时保持系统原值，图标走原生获取路径。
-                        if (REPLACE_ICON && fSupportPreview != null) {
-                            runCatching {
-                                val cur = fSupportPreview.get(self)
-                                if (cur != false) {
-                                    fSupportPreview.set(self, false)
-                                    cseLog(Log.INFO, TAG, "event=hook_hit id=builder_build field=mIsSupportSplashScreenPreview original=$cur decision=force_no_preview -> false")
-                                }
-                            }.onFailure { log(Log.WARN, TAG, "event=hook_error id=builder_build field=mIsSupportSplashScreenPreview", it) }
-                        }
-
-                        // --- 重新解析 mTmpAttrs：修复"背景透明" ---
-                        //   再清空 mSplashScreenIcon，逼出原生大图标路径。
+                        // 提前取出 drawer 的 mTmpAttrs：既要判断本轮是否带应用自定义
+                        // SplashScreen 动画图标，也要供后续取色 / 重解析 / 清动画图标使用。
                         var drawer: Any? = null
                         var attrs: Any? = null
                         runCatching {
@@ -3022,8 +3061,55 @@ class CoSSplashModule : XposedModule() {
                                     .get(drawer)
                             }
                         }.onFailure {
-                            log(Log.WARN, TAG, "event=hook_error id=builder_build field=mTmpAttrs", it)
+                            cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mTmpAttrs", it)
                         }
+                        // 应用自带 SplashScreen 动画图标时，让 C17 原生链路完全接管：
+                        // 这两个 launcher 风格字段只传给 HighResIconProvider#getIcon
+                        // （仅 mSplashScreenIcon == null 的静态图标分支调用），对动画分支
+                        // 无收益；而重复解析 mTmpAttrs 会重新 inflate 一遍 AVD/帧动画，
+                        // 在 SystemUI 主线程上带来额外的资源加载与动画首帧卡顿。
+                        val hasAnimIcon = isSplashAnimationDrawable(splashIconOf(attrs))
+
+                        // --- launcher 风格字段：只在「替换图标获取方式」开启时设置 ---
+                        //   mForceBigIcon=true + mIsSupportSplashScreenPreview=false 会满足
+                        //   ColorOS `needKeepStyleWithLauncherIcon` 的 `!preview && forceBigIcon`
+                        //   条件，让 getIconExt 走 getIconResource（应用自身 icon）而非 loadIcon，
+                        //   并把图标交给 launcher 风格（自适应形状接管）。这属于「替换图标获取
+                        //   方式」的职责，不能由「忽略动画」触发 —— 否则单独开「忽略动画」会把
+                        //   所有应用的图标来源与形状一起接管。
+                        //     · DISABLE_PREVIEW 单独开 → 只清动画图标 + 强制原生 splashscreen
+                        //       类型，系统走原生大图标遮罩 + 原生取图（loadIcon），不改形状；
+                        //     · REPLACE_ICON 开（独立开关，与忽略动画无关）→ 才置这两个字段，
+                        //       让系统配合走 launcher 图标风格；带自带动画的应用跳过（见上）。
+                        if (REPLACE_ICON && !hasAnimIcon && fForceBigIcon != null) {
+                            runCatching {
+                                val cur = fForceBigIcon.get(self)
+                                if (cur != true) {
+                                    fForceBigIcon.set(self, true)
+                                    cseLog(
+                                        Log.INFO, TAG,
+                                        "event=hook_hit id=builder_build field=mForceBigIcon " +
+                                            "original=$cur decision=force_big_icon -> true " +
+                                            "ignore_splash_anim=$DISABLE_PREVIEW " +
+                                            "replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
+                                    )
+                                }
+                            }.onFailure { cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mForceBigIcon", it) }
+                        }
+
+                        // --- 预览支持：mIsSupportSplashScreenPreview -> false ---
+                        //     仅在 REPLACE_ICON 下与 mForceBigIcon 组合，触发 launcher 图标风格。
+                        //     「忽略动画」单独开时保持系统原值，图标走原生获取路径。
+                        if (REPLACE_ICON && !hasAnimIcon && fSupportPreview != null) {
+                            runCatching {
+                                val cur = fSupportPreview.get(self)
+                                if (cur != false) {
+                                    fSupportPreview.set(self, false)
+                                    cseLog(Log.INFO, TAG, "event=hook_hit id=builder_build field=mIsSupportSplashScreenPreview original=$cur decision=force_no_preview -> false")
+                                }
+                            }.onFailure { cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mIsSupportSplashScreenPreview", it) }
+                        }
+
                         // --- 背景色替换：直接写 mThemeColor（兜底，覆盖所有场景） ---
                         //   fillViewWithIcon() 在 build() 末尾读 mThemeColor → setBackgroundColor，
                         //   而 mThemeColor 是由 makeSplashScreenContentView 里的
@@ -3060,12 +3146,18 @@ class CoSSplashModule : XposedModule() {
                                     }
                                 }
                             }.onFailure {
-                                log(Log.WARN, TAG, "event=hook_error id=builder_build field=mThemeColor", it)
+                                cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mThemeColor", it)
                             }
                         }
 
 
-                        if (drawer != null && attrs != null && drawerGetWindowAttrsMethod != null && fContext != null) {
+                        // 重新解析 mTmpAttrs 以校正"背景透明"（仅静态图标分支需要）。
+                        // 带应用自定义动画图标时跳过：getWindowAttrs 会重新 inflate 一遍
+                        // AVD / 帧动画资源，既重复占用 SystemUI 主线程，又会重置动画实例，
+                        // 表现为「替换图标获取方式」开启后自定义动画起播卡顿/跳动。
+                        if (!hasAnimIcon && drawer != null && attrs != null &&
+                            drawerGetWindowAttrsMethod != null && fContext != null
+                        ) {
                             runCatching {
                                 val context = fContext.get(self)
                                 if (drawerGetWindowAttrsStatic) {
@@ -3078,7 +3170,7 @@ class CoSSplashModule : XposedModule() {
                                     "event=hook_hit id=builder_build decision=reparse_window_attrs -> mTmpAttrs"
                                 )
                             }.onFailure {
-                                log(Log.WARN, TAG, "event=hook_error id=builder_build decision=reparse_window_attrs", it)
+                                cseLog(Log.WARN, TAG, "event=hook_error id=builder_build decision=reparse_window_attrs", it)
                             }
                         }
 
@@ -3112,7 +3204,7 @@ class CoSSplashModule : XposedModule() {
                                     "ignore_splash_anim=$DISABLE_PREVIEW replace_icon=$REPLACE_ICON v=${CSE_VERSION}"
                             )
                         }.onFailure {
-                            log(Log.WARN, TAG, "event=hook_error id=builder_build field=mSplashScreenIcon", it)
+                            cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mSplashScreenIcon", it)
                         }
 
                         // --- 清空 mTmpAttrs.mBrandingImage（"移除底部图片"打开时） ---
@@ -3129,7 +3221,7 @@ class CoSSplashModule : XposedModule() {
                                     }
                                 }
                             }.onFailure {
-                                log(Log.WARN, TAG, "event=hook_error id=builder_build field=mBrandingImage", it)
+                                cseLog(Log.WARN, TAG, "event=hook_error id=builder_build field=mBrandingImage", it)
                             }
                         }
 
@@ -3444,7 +3536,7 @@ class CoSSplashModule : XposedModule() {
                 cls.getDeclaredField("mAnimationType").apply { isAccessible = true }
             }.getOrNull()
             if (field == null) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-FLD-001 id=exit_anim_ctor reason=mAnimationType_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-FLD-001 id=exit_anim_ctor reason=mAnimationType_not_found")
             }
 
             ctor.isAccessible = true
@@ -3470,7 +3562,7 @@ class CoSSplashModule : XposedModule() {
                                 field.set(chain.thisObject, EXIT_ANIM_RIPPLE)
                             }
                         }.onFailure {
-                            log(Log.WARN, TAG, "event=hook_error id=exit_anim_ctor fallback=true reason=field_write_failed", it)
+                            cseLog(Log.WARN, TAG, "event=hook_error id=exit_anim_ctor fallback=true reason=field_write_failed", it)
                         }
                     }
                     null
@@ -3826,7 +3918,7 @@ class CoSSplashModule : XposedModule() {
                 m.name == "setWindowBGColor" && m.parameterCount == 1
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_window_bg_color reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_window_bg_color reason=method_not_found")
                 return
             }
             methods.forEach { m ->
@@ -3873,7 +3965,7 @@ class CoSSplashModule : XposedModule() {
                                 }
                             }
                         }.onFailure {
-                            log(Log.WARN, TAG, "event=hook_error id=builder_window_bg_color decision=pkg_sync", it)
+                            cseLog(Log.WARN, TAG, "event=hook_error id=builder_window_bg_color decision=pkg_sync", it)
                         }
                         // 作用域外回落系统行为 —— 不改写系统传入的
                         //   mThemeColor 改透明；同时用 splashScopeExcluded() 短路，
@@ -4071,7 +4163,7 @@ class CoSSplashModule : XposedModule() {
                     m.parameterTypes.firstOrNull() == Drawable::class.java
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_create_icon_drawable reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_create_icon_drawable reason=method_not_found")
                 return
             }
 
@@ -4080,7 +4172,7 @@ class CoSSplashModule : XposedModule() {
                 ?.apply { isAccessible = true }
 
             if (fFinalIconSize == null) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-FLD-001 id=builder_create_icon_drawable reason=mFinalIconSize_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-FLD-001 id=builder_create_icon_drawable reason=mFinalIconSize_not_found")
                 return
             }
 
@@ -4133,6 +4225,48 @@ class CoSSplashModule : XposedModule() {
                                         "context_ok=${iconContext != null} " +
                                         "current=${current?.javaClass?.simpleName} v=${CSE_VERSION}"
                                 )
+                                // CSE 自身 SplashScreen：矢量图形与外框统一放大两倍
+                                // （viewport 1280→2560、drawable 108dp→216dp、路径坐标
+                                // 绕中心同步放大 2 倍），四叶草起始缩放 2→4。因此图标
+                                // 容器 mFinalIconSize 必须相对「当前值」翻倍（本机 C17
+                                // branch2 已把 560 放大成 672，应以 672 为基准 → 1344），
+                                // 才能整体放大两倍而不被裁切。
+                                val isCseOwnSplash = pkg == CSE_OWN_PACKAGE
+                                if (isCseOwnSplash && hasAnim) {
+                                    val curSize = fFinalIconSize?.get(self) as? Int
+                                    val doubled = (curSize ?: appIconSize(cl)) * 2
+                                    if (doubled > 0 && fFinalIconSize != null && curSize != doubled) {
+                                        fFinalIconSize.set(self, doubled)
+                                        cseLog(
+                                            Log.INFO, TAG,
+                                            "event=hook_hit id=builder_create_icon_drawable " +
+                                                "decision=cse_splash_frame_2x pkg=$pkg " +
+                                                "mFinalIconSize=$curSize -> $doubled"
+                                        )
+                                    }
+                                }
+                                // 动画图标尺寸归一：C17 build() branch2 在
+                                // mIconBgColor == 0 || == mThemeColor 时会把 mFinalIconSize
+                                // 放大 1.2 倍（560 → 672）。静态自适应图标已归一到标准 appIconSize，
+                                // 但 AVD / 帧动画仍按 672² 每帧光栅化矢量路径，比 560² 多
+                                // 44% 像素开销，复杂自定义 SplashScreen 动画会掉帧/卡顿。
+                                // 这里统一回到标准 appIconSize，与静态图标同口径；
+                                // CSE 自身 splash 已按上面的 2 倍外框处理，跳过。
+                                if (hasAnim && REPLACE_ICON && !isCseOwnSplash) {
+                                    val standardSize = appIconSize(cl)
+                                    val curSize = fFinalIconSize?.get(self) as? Int
+                                    if (standardSize > 0 && curSize != null && curSize != standardSize) {
+                                        fFinalIconSize.set(self, standardSize)
+                                        cseLog(
+                                            Log.INFO, TAG,
+                                            "event=hook_hit id=builder_create_icon_drawable " +
+                                                "decision=normalize_anim_icon_size pkg=$pkg " +
+                                                "mFinalIconSize=$curSize -> $standardSize " +
+                                                "current=${current?.javaClass?.simpleName}"
+                                        )
+                                    }
+                                }
+
                                 if (fnGate() && !iconReplaced &&
                                     REPLACE_ICON && !hasAnim &&
                                     pkg.isNotBlank() && iconContext != null
@@ -4236,7 +4370,7 @@ class CoSSplashModule : XposedModule() {
                                     }
                                 }
                             }.onFailure {
-                                log(Log.WARN, TAG, "event=hook_error id=builder_create_icon_drawable", it)
+                                cseLog(Log.WARN, TAG, "event=hook_error id=builder_create_icon_drawable", it)
                             }
                         }
                         chain.proceed(args)
@@ -4262,7 +4396,7 @@ class CoSSplashModule : XposedModule() {
                     m.parameterTypes.firstOrNull() == Int::class.javaPrimitiveType
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_fill_view_with_icon_shrink reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=builder_fill_view_with_icon_shrink reason=method_not_found")
                 return
             }
 
@@ -4520,7 +4654,7 @@ class CoSSplashModule : XposedModule() {
                 m.name == "normalizeAndWrapToAdaptiveIcon"
             }
             if (normalizeMethods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=base_icon_factory_normalize reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=base_icon_factory_normalize reason=method_not_found")
             } else {
                 normalizeMethods.forEach { m ->
                     m.isAccessible = true
@@ -4620,7 +4754,7 @@ class CoSSplashModule : XposedModule() {
                     Drawable::class.java.isAssignableFrom(m.parameterTypes[0])
             }
             if (createIconBitmapMethods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=base_icon_factory_create_icon_bitmap reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=base_icon_factory_create_icon_bitmap reason=method_not_found")
             } else {
                 createIconBitmapMethods.forEach { m ->
                     m.isAccessible = true
@@ -4658,7 +4792,7 @@ class CoSSplashModule : XposedModule() {
                             //   所以这里直接采用系统自己的位图 —— 显示与原生严格一致。
                             val result = runCatching { chain.proceed(proceedArgs) }
                                 .onFailure {
-                                    log(Log.WARN, TAG, "event=hook_error id=base_icon_factory_create_icon_bitmap", it)
+                                    cseLog(Log.WARN, TAG, "event=hook_error id=base_icon_factory_create_icon_bitmap", it)
                                 }.getOrNull()
 
                             val sysBitmap = result as? android.graphics.Bitmap
@@ -4699,7 +4833,7 @@ class CoSSplashModule : XposedModule() {
                                 )
                                 return@intercept bitmap
                             }.onFailure {
-                                log(Log.WARN, TAG, "event=hook_error id=base_icon_factory_create_icon_bitmap", it)
+                                cseLog(Log.WARN, TAG, "event=hook_error id=base_icon_factory_create_icon_bitmap", it)
                             }
                             return@intercept chain.proceed(proceedArgs)
                         }
@@ -5103,7 +5237,7 @@ class CoSSplashModule : XposedModule() {
                     "event=icon_replace result=ok pkg=$targetPkg activity=$pkgActivity"
                 )
             }.getOrElse {
-                log(Log.WARN, TAG, "event=icon_replace result=fail reason=resolveSplashIcon pkg=$targetPkg", it)
+                cseLog(Log.WARN, TAG, "event=icon_replace result=fail reason=resolveSplashIcon pkg=$targetPkg", it)
                 oriDrawable
             }
         } else {
@@ -5284,27 +5418,60 @@ class CoSSplashModule : XposedModule() {
     /**
      * 判断系统传入的图标是否是「应用自带 SplashScreen 动画图标」。
      *
-     * 两个判据，任一命中即为动画：
-     *  · 与 `mTmpAttrs.mSplashScreenIcon` 是同一个实例（C17 build() 里
-     *    `createIconDrawable(mSplashScreenIcon)` 的直接证据，静态动画图标也适用）；
-     *  · Drawable 实现 `Animatable` / 类名带 Animated、Animation（AVD 等）。
+     * 判据（递归，覆盖包装层）：
+     *  · Drawable 本身或其任一子层实现 `Animatable`；
+     *  · 类名带 Animated / Animation / Animatable（AVD、AnimationDrawable、
+     *    AnimatedImageDrawable 以及 ROM 自定义动画 Drawable）。
+     *
+     * 刻意**不**把「与 mTmpAttrs.mSplashScreenIcon 同实例」单独当作动画证据：
+     * 静态 `<vector>` / `<layer-list>` 声明的 windowSplashScreenAnimatedIcon 也会
+     * 走同一实例，误判会让「替换图标获取方式」整条放行、图标原地空白。
+     * C17 的静态预渲染包装 `ImmobileIconDrawable` 同理不命中。
      */
     private fun isSplashAnimationDrawable(d: Drawable?): Boolean {
         if (d == null) return false
-        val declared = runCatching { splashIconOf(mTmpAttrsInstance) }.getOrNull()
-        if (declared != null && declared === d) {
-            // 同一实例只证明「来自 mSplashScreenIcon」；静态包装（如
-            // SplashscreenIconDrawableFactory$ImmobileIconDrawable）并不播放动画，
-            // 不能因此把「替换图标获取方式」整条放行掉。
-            if (d is android.graphics.drawable.Animatable ||
-                d.javaClass.name.contains("Animated", ignoreCase = true) ||
-                d.javaClass.name.contains("Animation", ignoreCase = true)
+        val visited = java.util.IdentityHashMap<Drawable, Boolean>()
+        fun hasAnimation(x: Drawable?): Boolean {
+            if (x == null || visited.put(x, true) != null) return false
+            if (x is android.graphics.drawable.Animatable) return true
+            val n = x.javaClass.name
+            if (n.contains("Animated", ignoreCase = true) ||
+                n.contains("Animation", ignoreCase = true) ||
+                n.contains("Animatable", ignoreCase = true)
             ) return true
+            // C17 的静态预渲染包装：内部可能持有未启动的 AVD，但并不播放动画，
+            // 不能递归进去，否则「替换图标获取方式」会被误判放行导致图标空白。
+            if (n.contains("ImmobileIconDrawable", ignoreCase = true) ||
+                n.contains("AdaptiveForegroundDrawable", ignoreCase = true)
+            ) return false
+            when (x) {
+                is android.graphics.drawable.LayerDrawable -> {
+                    for (i in 0 until x.numberOfLayers) {
+                        if (hasAnimation(runCatching { x.getDrawable(i) }.getOrNull())) return true
+                    }
+                }
+                is android.graphics.drawable.AdaptiveIconDrawable -> {
+                    if (hasAnimation(runCatching { x.foreground }.getOrNull())) return true
+                    if (hasAnimation(runCatching { x.background }.getOrNull())) return true
+                }
+            }
+            // 包装类（InsetDrawable / ScaleDrawable / ROM 自定义 DrawableWrapper）
+            // 不直接引用 @hide 的 DrawableWrapper 类型；按字段反射找子 Drawable，
+            // 用 IdentityHashMap 防环，单个字段异常不影响其它字段。
+            runCatching {
+                var c: Class<*>? = x.javaClass
+                while (c != null && c != Drawable::class.java) {
+                    for (f in c.declaredFields) {
+                        if (f.type != Drawable::class.java) continue
+                        f.isAccessible = true
+                        if (hasAnimation(f.get(x) as? Drawable)) return true
+                    }
+                    c = c.superclass
+                }
+            }
+            return false
         }
-        if (d is android.graphics.drawable.Animatable) return true
-        val n = d.javaClass.name
-        return n.contains("Animated", ignoreCase = true) ||
-            n.contains("Animation", ignoreCase = true)
+        return hasAnimation(d)
     }
 
     /** 两个开关都关时的默认取图。 */
@@ -6032,7 +6199,7 @@ class CoSSplashModule : XposedModule() {
                 it.name == "build" && it.parameterCount == 0
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=wm_shell_builder_decor reason=method_not_found")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=wm_shell_builder_decor reason=method_not_found")
                 return
             }
 
@@ -6098,7 +6265,7 @@ class CoSSplashModule : XposedModule() {
 
         val appContext = view.context
         if (appContext == null) {
-            log(Log.WARN, TAG, "event=hook_error id=apply_icon_decor source=$source reason=view_context_null")
+            cseLog(Log.WARN, TAG, "event=hook_error id=apply_icon_decor source=$source reason=view_context_null")
             return
         }
 
@@ -6168,7 +6335,7 @@ class CoSSplashModule : XposedModule() {
                 }
             }
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=apply_icon_decor source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=apply_icon_decor source=$source", it)
         }
     }
 
@@ -6354,7 +6521,7 @@ class CoSSplashModule : XposedModule() {
                     "perApp=${perAppPkg ?: "global"}"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=add_splash_image source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=add_splash_image source=$source", it)
         }
     }
 
@@ -6404,7 +6571,7 @@ class CoSSplashModule : XposedModule() {
                 "event=media_cache result=ok size=${bytes.size} ver=${bg.version} key=${bg.cacheKey} dir=${ctx.filesDir}"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=media_cache result=fail", it)
+            cseLog(Log.WARN, TAG, "event=media_cache result=fail", it)
         }
     }
 
@@ -6465,7 +6632,7 @@ class CoSSplashModule : XposedModule() {
                         prepareAsync()
                     }
                 }.onFailure {
-                    log(Log.WARN, TAG, "event=video_error id=splash_video reason=prepare", it)
+                    cseLog(Log.WARN, TAG, "event=video_error id=splash_video reason=prepare", it)
                 }
             }
 
@@ -6555,7 +6722,7 @@ class CoSSplashModule : XposedModule() {
                 resolveIconAccentColor(morphView, appContext, fallback) { morphView.setTint(it) }
             }
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=add_morph_shape source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=add_morph_shape source=$source", it)
         }
     }
 
@@ -6599,7 +6766,7 @@ class CoSSplashModule : XposedModule() {
                 resolveIconAccentColor(barView, appContext, fallback) { barView.setTint(it) }
             }
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=add_loading_bar source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=add_loading_bar source=$source", it)
         }
     }
 
@@ -6651,7 +6818,7 @@ class CoSSplashModule : XposedModule() {
                 // 跟随系统：已用 monetTint 作初始色
             }
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=add_app_name source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=add_app_name source=$source", it)
         }
     }
 
@@ -6848,7 +7015,7 @@ class CoSSplashModule : XposedModule() {
                 "event=font_cache result=ok size=${bytes.size} ver=$APP_NAME_FONT_VERSION"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=font_cache result=fail", it)
+            cseLog(Log.WARN, TAG, "event=font_cache result=fail", it)
         }
     }
 
@@ -6975,7 +7142,7 @@ class CoSSplashModule : XposedModule() {
                 "event=hook_hit id=icon_offset source=$source dx=$dx dy=$dy"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=icon_offset source=$source", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=icon_offset source=$source", it)
         }
     }
 
@@ -7266,7 +7433,7 @@ class CoSSplashModule : XposedModule() {
      */
     private fun iconSeedFromDrawable(drawable: Drawable): Int? = runCatching {
         val bitmap = GraphicUtils.toSampleBitmap(drawable, 64) ?: run {
-            log(Log.WARN, TAG, "event=hook_error id=morph_icon_color reason=sample_bitmap_null")
+            cseLog(Log.WARN, TAG, "event=hook_error id=morph_icon_color reason=sample_bitmap_null")
             return@runCatching null
         }
         if (bitmap.width <= 0 || bitmap.height <= 0) {
@@ -7278,7 +7445,7 @@ class CoSSplashModule : XposedModule() {
         runCatching { bitmap.recycle() }
         seed
     }.onFailure {
-        log(Log.WARN, TAG, "event=hook_error id=morph_icon_color reason=quantize", it)
+        cseLog(Log.WARN, TAG, "event=hook_error id=morph_icon_color reason=quantize", it)
     }.getOrNull()
 
     /**
@@ -7314,7 +7481,7 @@ class CoSSplashModule : XposedModule() {
                 cursor = cursor.superclass
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=splash_view_attached reason=method_not_found note=fallback_to_build_hooks")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=splash_view_attached reason=method_not_found note=fallback_to_build_hooks")
                 return
             }
 
@@ -7643,7 +7810,7 @@ class CoSSplashModule : XposedModule() {
         if (pkg.isNullOrBlank()) return null
         return runCatching { ctx.packageManager.getApplicationIcon(pkg) }
             .onFailure {
-                log(Log.WARN, TAG, "event=icon_source source=pm_ai_icon result=fail pkg=$pkg", it)
+                cseLog(Log.WARN, TAG, "event=icon_source source=pm_ai_icon result=fail pkg=$pkg", it)
             }.getOrNull()
     }
 
@@ -7668,7 +7835,7 @@ class CoSSplashModule : XposedModule() {
                     "class=${it.javaClass.simpleName}"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=icon_source source=pm_get_application_icon result=fail pkg=$pkg", it)
+            cseLog(Log.WARN, TAG, "event=icon_source source=pm_get_application_icon result=fail pkg=$pkg", it)
         }.getOrNull()
     }
 
@@ -7781,7 +7948,7 @@ class CoSSplashModule : XposedModule() {
         )
         color
     }.onFailure {
-        log(Log.WARN, TAG, "event=bg_color source=monet result=fail", it)
+        cseLog(Log.WARN, TAG, "event=bg_color source=monet result=fail", it)
     }.getOrNull()
 
     /**
@@ -8189,7 +8356,7 @@ class CoSSplashModule : XposedModule() {
                     "bitmap=$bitmapState v=${CSE_VERSION}"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=theme_icon_plate id=$from reason=failed", it)
+            cseLog(Log.WARN, TAG, "event=theme_icon_plate id=$from reason=failed", it)
         }
     }
 
@@ -8389,12 +8556,16 @@ class CoSSplashModule : XposedModule() {
                 // 白名单外/黑名单内的应用直接走系统默认（37 处 FORCE_NATIVE
                 // 使用点不需要任何改动）。
                 val allow = splashScopeAllows(currentPackageName)
+                // 每次启动窗口构建都会走这里；只在作用域判定发生切换时记录，
+                // 避免同一应用反复打 allow=true 造成 2k 行级噪声。
+                if (FORCE_NATIVE != allow || DEBUG_C17_DIAG) {
+                    cseLog(
+                        Log.INFO, TAG,
+                        "event=splash_scope package=$currentPackageName mode=$SCOPE_MODE " +
+                            "allow=$allow size=${SCOPE_PACKAGES.size} via=extract v=${CSE_VERSION}"
+                    )
+                }
                 FORCE_NATIVE = allow
-                cseLog(
-                    Log.INFO, TAG,
-                    "event=splash_scope package=$currentPackageName mode=$SCOPE_MODE " +
-                        "allow=$allow size=${SCOPE_PACKAGES.size} via=extract v=${CSE_VERSION}"
-                )
             } else {
                 // /提取失败（跨应用跳转时 StartingWindowInfo 的 ActivityInfo
                 // 因 hidden API 不可达）。清空**本轮** currentPackageName 与线程身份，
@@ -8421,7 +8592,7 @@ class CoSSplashModule : XposedModule() {
             // 解析异常同样不能沿用上一轮身份去接管。
             currentPackageName = ""
             unbindSplashIdentity()
-            log(Log.WARN, TAG, "event=package_info result=fail reason=extract v=${CSE_VERSION}", it)
+            cseLog(Log.WARN, TAG, "event=package_info result=fail reason=extract v=${CSE_VERSION}", it)
         }
     }
 
@@ -9369,7 +9540,7 @@ class CoSSplashModule : XposedModule() {
                 it.name == "applyExitAnimation" && it.parameterCount == 6
             }
             if (methods.isEmpty()) {
-                log(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=exit_anim_delay")
+                cseLog(Log.WARN, TAG, "event=install_hook result=skip code=CSE-SIG-001 id=exit_anim_delay")
                 return
             }
             methods.forEach { m ->
@@ -9769,7 +9940,7 @@ class CoSSplashModule : XposedModule() {
             val w = host.width
             val h = host.height
             if (w <= 0 || h <= 0) {
-                log(Log.WARN, TAG, "event=hook_error id=exit_particle reason=view_size_zero ${w}x$h")
+                cseLog(Log.WARN, TAG, "event=hook_error id=exit_particle reason=view_size_zero ${w}x$h")
                 return false
             }
 
@@ -9829,7 +10000,7 @@ class CoSSplashModule : XposedModule() {
             )
             true
         } catch (t: Throwable) {
-            log(Log.WARN, TAG, "event=hook_error id=exit_particle reason=setup", t)
+            cseLog(Log.WARN, TAG, "event=hook_error id=exit_particle reason=setup", t)
             false
         }
     }
@@ -10239,7 +10410,7 @@ class CoSSplashModule : XposedModule() {
         try {
             block()
         } catch (t: Throwable) {
-            log(Log.ERROR, TAG, "event=install_hook result=fail stage=$stage id=$errId", t)
+            cseLog(Log.ERROR, TAG, "event=install_hook result=fail stage=$stage id=$errId", t)
         }
     }
 
@@ -10250,7 +10421,7 @@ class CoSSplashModule : XposedModule() {
             is NoSuchFieldException -> "CSE-FLD-001/field_not_found"
             else -> "CSE-HOOK-001/${t.javaClass.simpleName}"
         }
-        log(Log.WARN, TAG, "event=install_hook result=skip code=$code id=$id", t)
+        cseLog(Log.WARN, TAG, "event=install_hook result=skip code=$code id=$id", t)
     }
 
     // ==================================================================
@@ -19518,7 +19689,7 @@ class CoSSplashModule : XposedModule() {
                 "event=pb_c17_probe sdk=${android.os.Build.VERSION.SDK_INT} $sb"
             )
         }.onFailure {
-            log(Log.WARN, TAG, "event=hook_error id=pb_c17_probe", it)
+            cseLog(Log.WARN, TAG, "event=hook_error id=pb_c17_probe", it)
         }
     }
 
@@ -22770,382 +22941,6 @@ class CoSSplashModule : XposedModule() {
                 "event=install_hook result=ok id=unlock_render_opt_${name}_1763 " +
                     "target=$CLS_UNLOCK_RENDER_NEW#$name(ViewGroup,Z)"
             )
-        }
-    }
-
-    // ================================================================ 重启菜单系统栏 scrim
-    //
-    // 重启菜单的 scrim 是 CSE App 窗口内的 Compose Popup，只能压暗应用内容，
-    // 压不到 SystemUI 绘制的状态栏 / 导航栏（它们的窗口 z 序高于应用窗口）。
-    //
-    // 旧方案失败原因：以 TYPE_STATUS_BAR 单独加一个 WindowManager overlay。
-    // WindowManager 按 type 分层排序，TYPE_NAVIGATION_BAR(2019) /
-    // TYPE_STATUS_BAR_ADDITIONAL(2040) 的层级都高于 TYPE_STATUS_BAR(2000)，
-    // 因此新建的 2000 窗口既盖不住导航栏，也盖不住附加状态栏背景；
-    // ColorOS 17 实际系统栏窗口 type 与日志捕获值还可能存在偏差。
-    //
-    // 新方案：**直接把纯黑 Drawable 挂进每个系统栏窗口根 View 的 ViewOverlay**
-    //   · 画在宿主窗口自身画布最上层，天然盖住状态栏 / 导航栏全部背景；
-    //   · 不新增窗口、不依赖 type / z-order / 权限；
-    //   · 不往 ViewGroup 插子 View、不改 LayoutParams，避开 StatusBarWindowView
-    //     对子 View LayoutParams 类型的严格要求；
-    //   · ViewOverlay 的 Drawable 按宿主可见区域铺满，只影响对应系统栏区域，
-    //     与应用内 Popup 的 0.5 scrim 不叠加变过暗。
-
-    private var overlayScrimHookInstalled = false
-    private var overlayScrimReceiverInstalled = false
-    private val overlayScrimLock = Any()
-    private val overlayScrimDrawables =
-        java.util.IdentityHashMap<View, SystemBarOverlayScrimDrawable>()
-    @Volatile
-    private var pendingOverlayScrimAlpha = 0f
-    /** SystemUI 侧高 z 序遮罩窗口（优先），失败时回退到 ViewOverlay 宿主方案。 */
-    @Volatile
-    private var overlayScrimWindowActive = false
-    @Volatile
-    private var overlayScrimWindowContext: android.content.Context? = null
-    private var overlayScrimWindow: View? = null
-    private var overlayScrimWindowType = 0
-    private val overlayScrimMainHandler by lazy {
-        android.os.Handler(android.os.Looper.getMainLooper())
-    }
-
-    /** 画在宿主系统栏 View 画布上的纯黑 scrim（不参与 layout、不拦截触摸）。 */
-    private class SystemBarOverlayScrimDrawable : android.graphics.drawable.Drawable() {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-        }
-
-        override fun draw(canvas: android.graphics.Canvas) {
-            // ViewOverlay 的 canvas 原点已对齐宿主 View，但不会替 Drawable
-            // 设置 bounds，也不能保证自动裁剪到宿主范围；严格按宿主 bounds 绘制，
-            // 避免 StatusBarWindowView 这类全屏宿主被画成整屏压暗。
-            val b = bounds
-            if (b.isEmpty) return
-            paint.alpha = alpha
-            canvas.drawRect(b, paint)
-        }
-
-        override fun setAlpha(value: Int) {
-            paint.alpha = value
-            invalidateSelf()
-        }
-
-        override fun getAlpha(): Int = paint.alpha
-
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
-            paint.colorFilter = colorFilter
-            invalidateSelf()
-        }
-
-        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-    }
-
-    /** 只认 SystemUI 真正的系统栏窗口类型，避免误伤音量条 / 指纹等其它系统浮层。 */
-    private fun isSystemBarWindowType(type: Int): Boolean = when (type) {
-        android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR,            // 2000
-        2019,                                                               // TYPE_NAVIGATION_BAR
-        2040,                                                               // TYPE_STATUS_BAR_ADDITIONAL
-        2020,                                                               // TYPE_NAVIGATION_BAR_PANEL
-        -> true
-        else -> false
-    }
-
-    private fun installOverlayScrimHook(@Suppress("UNUSED_PARAMETER") cl: ClassLoader) {
-        if (overlayScrimHookInstalled) return
-        overlayScrimHookInstalled = true
-        // WindowManagerGlobal.addView 是 SystemUI 所有窗口添加的底层唯一入口，
-        // 不依赖 ROM 私有的 StatusBarWindowView 类名；只观测、不改返回值。
-        // ColorOS 17 的 addView 参数表与 AOSP 不同（写死 4 参导致
-        // result=missing_wm_addview，宿主从未捕获），按「含 View +
-        // WindowManager.LayoutParams 参数」遍历匹配所有重载，兼容各 ROM。
-        fun matchesWindowAdd(m: java.lang.reflect.Method): Boolean =
-            m.parameterTypes.any { p ->
-                p == View::class.java || p.isAssignableFrom(View::class.java)
-            } && m.parameterTypes.any { p ->
-                p == android.view.WindowManager.LayoutParams::class.java ||
-                    android.view.WindowManager.LayoutParams::class.java.isAssignableFrom(p)
-            }
-
-        var installedCount = 0
-        // 捕获点 1：WindowManagerGlobal.addView（SystemUI 所有窗口添加的底层入口）
-        val addViewMethods = runCatching {
-            Class.forName("android.view.WindowManagerGlobal").declaredMethods.filter { m ->
-                m.name == "addView" && matchesWindowAdd(m)
-            }.onEach { it.isAccessible = true }
-        }.getOrDefault(emptyList())
-        // 捕获点 2：ViewRootImpl.setView（兜底，WindowManagerGlobal.addView 内部必调；
-        // 部分 ROM 改写 / 内联 addView 时仍可从这里拿到根 View 与 LayoutParams）。
-        val setViewMethods = runCatching {
-            Class.forName("android.view.ViewRootImpl").declaredMethods.filter { m ->
-                m.name == "setView" && matchesWindowAdd(m)
-            }.onEach { it.isAccessible = true }
-        }.getOrDefault(emptyList())
-
-        (addViewMethods + setViewMethods).forEach { method ->
-            runCatching {
-                hook(method)
-                    .setId("overlay_scrim_wm_addview")
-                    .setPriority(XposedInterface.PRIORITY_DEFAULT)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept { chain ->
-                        val result = chain.proceed()
-                        runCatching {
-                            val v = chain.args.firstOrNull { it is View } as? View
-                            val lp = chain.args.firstOrNull {
-                                it is android.view.WindowManager.LayoutParams
-                            } as? android.view.WindowManager.LayoutParams
-                            if (v != null && lp != null && isSystemBarWindowType(lp.type)) {
-                                // 用宿主 View 自带的 Context 注册接收器，比 ActivityThread
-                                // .currentApplication() 在 SystemUI 早期更可靠。
-                                installOverlayScrimReceiver(v.context)
-                                cseLog(
-                                    Log.INFO, TAG,
-                                    "event=overlay_scrim_host result=found host=${v.javaClass.simpleName} " +
-                                        "type=${lp.type} receiver=$overlayScrimReceiverInstalled " +
-                                        "v=${CSE_VERSION}"
-                                )
-                                v.post { attachScrimToHost(v) }
-                            }
-                        }.onFailure {
-                            cseLog(Log.WARN, TAG, "event=overlay_scrim_host result=fail $it")
-                        }
-                        result
-                    }
-                installedCount++
-            }.onFailure {
-                cseLog(Log.WARN, TAG, "event=overlay_scrim_hook result=hook_fail $it")
-            }
-        }
-        cseLog(
-            if (installedCount > 0) Log.INFO else Log.WARN, TAG,
-            "event=overlay_scrim_hook result=${if (installedCount > 0) "ok" else "missing_wm_addview"} " +
-                "count=$installedCount wmAdd=${addViewMethods.size} rootSet=${setViewMethods.size} " +
-                "v=${CSE_VERSION}"
-        )
-        installOverlayScrimReceiver()
-        // 捕获点 3：hook 安装晚于系统栏窗口创建时，从 WindowManagerGlobal.mRoots
-        // 直接补挂已存在的系统栏宿主，避免「hook ok 但 hosts=0」。
-        discoverExistingSystemBarHosts()
-    }
-
-    /** 直接扫描已存在的 ViewRootImpl，补挂系统栏窗口宿主。 */
-    private fun discoverExistingSystemBarHosts() {
-        var roots: List<Any> = emptyList()
-        var viewField: java.lang.reflect.Field? = null
-        var lpField: java.lang.reflect.Field? = null
-        runCatching {
-            val wmg = Class.forName("android.view.WindowManagerGlobal")
-            val instance = wmg.getMethod("getInstance").invoke(null)
-            @Suppress("UNCHECKED_CAST")
-            roots = (wmg.getDeclaredField("mRoots").apply { isAccessible = true }
-                .get(instance) as? List<Any>) ?: emptyList()
-            val rootClass = roots.firstOrNull()?.javaClass ?: Class.forName("android.view.ViewRootImpl")
-            viewField = runCatching {
-                rootClass.getDeclaredField("mView").apply { isAccessible = true }
-            }.getOrNull()
-            lpField = runCatching {
-                rootClass.getDeclaredField("mWindowAttributes").apply { isAccessible = true }
-            }.getOrNull()
-        }
-        var found = 0
-        roots.forEach { root ->
-            runCatching {
-                val lp = lpField?.get(root) as? android.view.WindowManager.LayoutParams
-                val v = viewField?.get(root) as? View
-                if (lp != null && v != null && isSystemBarWindowType(lp.type)) {
-                    found++
-                    installOverlayScrimReceiver(v.context)
-                    v.post { attachScrimToHost(v) }
-                }
-            }
-        }
-        cseLog(
-            Log.INFO, TAG,
-            "event=overlay_scrim_discover result=ok roots=${roots.size} found=$found " +
-                "v=${CSE_VERSION}"
-        )
-    }
-
-    /** 把 scrim Drawable 挂到系统栏窗口根 View 的 ViewOverlay 上（不参与 layout）。 */
-    private fun attachScrimToHost(view: View) {
-        val root = runCatching { view.rootView }.getOrNull() ?: view
-        val group = (root as? android.view.ViewGroup)
-            ?: (view as? android.view.ViewGroup)
-            ?: (view.parent as? android.view.ViewGroup)
-            ?: return
-        val scrim = synchronized(overlayScrimLock) {
-            // 系统栏窗口重建后清理已脱离窗口的旧宿主，避免持有旧 View 与重复 scrim
-            val stale = overlayScrimDrawables.keys.filter { !it.isAttachedToWindow }
-            stale.forEach { old ->
-                overlayScrimDrawables.remove(old)?.let { runCatching { old.overlay.remove(it) } }
-            }
-            val existing = overlayScrimDrawables[group]
-            if (existing != null) return
-            SystemBarOverlayScrimDrawable().apply {
-                alpha = Math.round(pendingOverlayScrimAlpha.coerceIn(0f, 1f) * 255f)
-                    .coerceIn(0, 255)
-            }.also { d ->
-                group.overlay.add(d)
-                overlayScrimDrawables[group] = d
-            }
-        }
-        // ViewOverlay 不会替 Drawable 同步 bounds；按宿主 View 实际尺寸设置并随布局更新
-        fun syncBounds() {
-            val w = group.width
-            val h = group.height
-            if (w > 0 && h > 0 && scrim.bounds != android.graphics.Rect(0, 0, w, h)) {
-                scrim.bounds = android.graphics.Rect(0, 0, w, h)
-                group.invalidate()
-            }
-        }
-        group.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncBounds() }
-        syncBounds()
-        cseLog(
-            Log.INFO, TAG,
-            "event=overlay_scrim_host result=attached host=${group.javaClass.simpleName} " +
-                "bounds=${scrim.bounds.width()}x${scrim.bounds.height()} alpha=${scrim.alpha} " +
-                "v=${CSE_VERSION}"
-        )
-    }
-
-    private fun installOverlayScrimReceiver(context: android.content.Context? = null): Boolean {
-        if (overlayScrimReceiverInstalled) return true
-        val ctx = context ?: hostAppContext() ?: return false
-        return runCatching {
-            val filter = android.content.IntentFilter(ACTION_OVERLAY_SCRIM)
-            val receiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
-                    if (intent?.action != ACTION_OVERLAY_SCRIM) return
-                    setSystemBarOverlayScrim(
-                        intent.getFloatExtra(EXTRA_OVERLAY_SCRIM_ALPHA, 0f)
-                    )
-                }
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                ctx.registerReceiver(
-                    receiver, filter, android.content.Context.RECEIVER_EXPORTED
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.registerReceiver(receiver, filter)
-            }
-            overlayScrimReceiverInstalled = true
-            overlayScrimWindowContext = ctx.applicationContext ?: ctx
-            true
-        }.getOrDefault(false)
-    }
-
-    /**
-     * 高 z 序全屏遮罩窗口：SystemUI 作为系统应用可直接 addView 系统栏面板层窗口
-     * （TYPE_NAVIGATION_BAR_PANEL=2020 / TYPE_STATUS_BAR_PANEL=2014），窗口层级高于
-     * TYPE_STATUS_BAR / TYPE_NAVIGATION_BAR，能盖住状态栏与导航栏背景；
-     * FLAG_NOT_TOUCHABLE 不拦触摸，点击仍由应用侧 Dialog 处理。
-     *
-     * 若 ROM 禁止该类型窗口（BadToken / Security），返回 false，调用方回退到
-     * ViewOverlay 宿主方案。
-     */
-    private fun updateOverlayScrimWindow(alpha: Float): Boolean {
-        val ctx = overlayScrimWindowContext ?: hostAppContext() ?: return false
-        val wm = runCatching {
-            ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
-        }.getOrNull() ?: return false
-        val a = alpha.coerceIn(0f, 1f)
-        val existing = overlayScrimWindow
-        if (existing != null) {
-            existing.alpha = a
-            if (a <= 0.001f) {
-                runCatching { wm.removeViewImmediate(existing) }.onFailure {
-                    cseLog(Log.WARN, TAG, "event=overlay_scrim_window remove_fail $it")
-                }
-                overlayScrimWindow = null
-                overlayScrimWindowType = 0
-                overlayScrimWindowActive = false
-            } else {
-                overlayScrimWindowActive = true
-            }
-            return overlayScrimWindowActive
-        }
-        if (a <= 0.001f) {
-            overlayScrimWindowActive = false
-            return false
-        }
-        val view = View(ctx).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            this.alpha = a
-            isFocusable = false
-            isClickable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        // 优先导航栏面板层（2020），其次状态栏面板层（2014）：均高于系统栏窗口。
-        for (type in intArrayOf(2020, 2014)) {
-            val lp = android.view.WindowManager.LayoutParams(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                type,
-                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                android.graphics.PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                layoutInDisplayCutoutMode =
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                title = "CSEOverlayScrim"
-            }
-            val err = runCatching { wm.addView(view, lp) }.exceptionOrNull()
-            if (err == null) {
-                overlayScrimWindow = view
-                overlayScrimWindowType = type
-                overlayScrimWindowActive = true
-                cseLog(
-                    Log.INFO, TAG,
-                    "event=overlay_scrim_window result=added type=$type alpha=$a v=${CSE_VERSION}"
-                )
-                return true
-            }
-            cseLog(
-                Log.WARN, TAG,
-                "event=overlay_scrim_window result=fail type=$type error=$err v=${CSE_VERSION}"
-            )
-        }
-        overlayScrimWindowActive = false
-        return false
-    }
-
-    private fun applyOverlayScrimToHosts(alpha: Float) {
-        val alphaInt = Math.round(alpha.coerceIn(0f, 1f) * 255f).coerceIn(0, 255)
-        val drawables = synchronized(overlayScrimLock) {
-            overlayScrimDrawables.values.toList()
-        }
-        drawables.forEach { d ->
-            if (d.alpha != alphaInt) d.alpha = alphaInt
-        }
-    }
-
-    private fun setSystemBarOverlayScrim(alpha: Float) {
-        val a = alpha.coerceIn(0f, 1f)
-        pendingOverlayScrimAlpha = a
-        installOverlayScrimReceiver()
-        val task = Runnable {
-            val ok = runCatching { updateOverlayScrimWindow(a) }.getOrDefault(false)
-            // 窗口可用时把宿主 ViewOverlay 清零，避免两层叠加；
-            // 窗口不可用时才把 alpha 交给宿主 ViewOverlay 兜底。
-            applyOverlayScrimToHosts(if (ok) 0f else a)
-            cseLog(
-                Log.INFO, TAG,
-                "event=overlay_scrim_apply alpha=$a window=${overlayScrimWindowActive} " +
-                    "type=$overlayScrimWindowType hosts=${overlayScrimDrawables.size} " +
-                    "v=${CSE_VERSION}"
-            )
-        }
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            task.run()
-        } else {
-            // 非主线程先按兜底路径更新一次宿主 overlay，等主线程补上窗口后再清零。
-            applyOverlayScrimToHosts(a)
-            overlayScrimMainHandler.post(task)
         }
     }
 }

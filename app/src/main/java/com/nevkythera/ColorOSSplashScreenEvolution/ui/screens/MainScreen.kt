@@ -20,16 +20,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +35,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -913,8 +908,6 @@ private fun AboutPage(
     scrollStateSink: (androidx.compose.foundation.ScrollState) -> (() -> Unit)? = { null },
     appBarScrollSink: ((androidx.compose.ui.input.nestedscroll.NestedScrollConnection, () -> Float) -> (() -> Unit)?)? = null,
 ) {
-    // 作者卡片彩蛋对话框。
-    var showAuthorDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var showDonate by remember { mutableStateOf(false) }
 
@@ -1011,7 +1004,7 @@ private fun AboutPage(
                         iconSize = 40.dp,
                         iconCornerRadius = 12.dp,
                         iconOverlayAligned = true,
-                        onClick = { showAuthorDialog = true }
+                        onClick = {}
                     )
                 }
                 entry("coolapk") {
@@ -1177,96 +1170,6 @@ private fun AboutPage(
         if (showDonate) {
             DonateDialog(onDismiss = { showDonate = false })
         }
-
-        // 作者卡片彩蛋对话框 —— 标题为空，正文为对话脚本（按行列表展示，
-        // 不一次性铺开），底部仅「确定」。
-        if (showAuthorDialog) {
-            AuthorScriptDialog(onDismiss = { showAuthorDialog = false })
-        }
-    }
-}
-
-/** 作者卡片彩蛋对话框（按主题分流 M3E AlertDialog / COUI 标准 Dialog 承载 + COUI 内容）。 */
-@Composable
-private fun AuthorScriptDialog(onDismiss: () -> Unit) {
-    val script = stringResource(R.string.author_dialog_script)
-    val lines = remember(script) { script.split('\n') }
-
-    if (LocalAppUiStyle.current == AppUiStyle.COUI) {
-        val backdrop = LocalCouiOverlayBackdrop.current
-        val hasBlur = backdrop != null
-        // 两阶段关闭，保证 COUI 官方退出动画完整播放后再移除对话框。
-        val currentOnDismiss by rememberUpdatedState(onDismiss)
-        var visible by remember { mutableStateOf(true) }
-        fun requestDismiss() {
-            if (!visible) return
-            visible = false
-        }
-        OverlayDialog(
-            show = visible,
-            onDismissRequest = { requestDismiss() },
-            onDismissFinished = { currentOnDismiss() },
-            backgroundColor = couiDialogBackgroundColor(hasBlur),
-            backgroundModifier = rememberCouiDialogBlur(backdrop),
-            materialStroke = hasBlur,
-            customContent = {
-                // 对话以「列表」形式展示：LazyColumn 只组合可见行，长内容不卡顿。
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    items(lines) { line ->
-                        io.github.suqi8.coui.kmp.basic.Text(
-                            text = line,
-                            color = COUITheme.colorScheme.labelPrimary,
-                            style = COUITheme.textStyles.bodyM,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
-                    }
-                }
-            },
-            content = {
-                DialogButtonBar(
-                    negative = null,
-                    positive = DialogButtonBarAction(
-                        text = stringResource(R.string.ok),
-                        onClick = { requestDismiss() },
-                    ),
-                )
-            },
-        )
-        return
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {},
-        text = {
-            // 对话以「列表」形式展示：LazyColumn 只组合可见行，长内容不卡顿。
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
-                items(lines) { line ->
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ok))
-            }
-        }
-    )
-}
 
 /**
  * 关于页底部的可切换致谢插画。

@@ -348,8 +348,6 @@
     <string name="more">更多</string>
     <string name="scope_search_hint">搜索应用名称或包名</string>
     <string name="unlock_anim_master_desc">进入桌面时的图标动画。</string>
-    <string name="author_dialog_script">（唉...）\n\n怎么啦？\n\n校本课程好麻烦呀...作业好多...\n\n诶...校本课程...话说云涵酱选的是什么课程呀？\n\n嗯...是生物学呢。\n\n你居然选的是生物学诶，我也喜欢！\n\n是啊...但是他们给的作业我有点不太会写啊...\n\n没关系呀，我们一起写嘛。恰好这个作业是小组作业呢，我们一起组个小组吧？\n\n诶...诶...真的嘛！？\n\n真的呢！\n\n好...好呀。\n\n那我们放学后一起完成吧！\n\n嗯。</string>
-    <string name="author_dialog_title"></string>
     <string name="ok">确定</string>
 
     <!-- 强制显示遮罩 -->

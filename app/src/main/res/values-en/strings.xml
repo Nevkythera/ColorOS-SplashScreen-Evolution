@@ -351,8 +351,6 @@
     <string name="more">More</string>
     <string name="scope_search_hint">Search apps or packages</string>
     <string name="unlock_anim_master_desc">Icon animation when entering the home screen.</string>
-    <string name="author_dialog_script"></string>
-    <string name="author_dialog_title"></string>
     <string name="ok">OK</string>
 
     <!-- Force show splash screen -->
